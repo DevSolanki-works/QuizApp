@@ -73,8 +73,8 @@
   }
   .tut-native-apple-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.55); }
   .tut-guest-btn {
-    font-family: var(--font-pixel); font-size: 7px;
-    color: rgba(255,255,255,0.4); background: none; border: none;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+    color: rgba(255,255,255,0.6); background: none; border: none;
     cursor: pointer; padding: 10px; letter-spacing: 0.5px;
     -webkit-tap-highlight-color: transparent;
   }
@@ -114,7 +114,7 @@ function _tutRenderSigninButton() {
 
   if (IS_FIRE_OS) {
     container.innerHTML = `
-      <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.4);line-height:2;">
+      <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);line-height:1.5;">
         GOOGLE SIGN-IN ISN'T AVAILABLE ON THIS DEVICE
       </p>`;
     return;
@@ -149,7 +149,7 @@ function _tutRenderSigninButton() {
       );
     } else {
       container.innerHTML = `
-        <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.3);text-align:center;line-height:2;">
+        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);text-align:center;line-height:1.5;">
           GOOGLE SIGN-IN UNAVAILABLE — CHECK YOUR CONNECTION
         </p>`;
     }

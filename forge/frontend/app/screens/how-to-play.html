@@ -34,7 +34,7 @@
   }
   .htp-back-btn:active { background: rgba(255,255,255,0.18); }
   .htp-title {
-    font-family: var(--font-pixel); font-size: 10px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
     color: var(--white); letter-spacing: 1px; flex: 1;
   }
 
@@ -42,7 +42,7 @@
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 18px 16px 40px;
+    padding: 18px 16px calc(40px + var(--safe-bottom) / var(--ui-zoom));
     display: flex;
     flex-direction: column;
     gap: 22px;
@@ -55,7 +55,7 @@
   .htp-section-header { display: flex; align-items: center; gap: 8px; }
   .htp-section-icon { font-size: 18px; }
   .htp-section-title {
-    font-family: var(--font-pixel); font-size: 9px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 0.5px;
   }
 
@@ -70,12 +70,12 @@
   }
   .htp-card-body { display: flex; flex-direction: column; gap: 3px; }
   .htp-card-name {
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--white); letter-spacing: 0.3px;
   }
   .htp-card-desc {
     font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.6); line-height: 1.55;
+    color: rgba(255,255,255,0.7); line-height: 1.55;
   }
 
   /* Slight tint per mode/currency so it doesn't read as one grey wall */

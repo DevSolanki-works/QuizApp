@@ -43,7 +43,7 @@
   }
   .shop-back-btn:active { background: rgba(255,255,255,0.18); }
   .shop-title {
-    font-family: var(--font-pixel); font-size: 10px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
     color: var(--white); letter-spacing: 1px; flex: 1;
   }
   .shop-coin-pill {
@@ -51,12 +51,12 @@
     background: rgba(255,217,61,0.14); border: 1.5px solid rgba(255,217,61,0.3);
     border-radius: 8px; padding: 6px 10px;
   }
-  .shop-coin-val { font-family: var(--font-pixel); font-size: 8px; color: var(--yellow); }
+  .shop-coin-val { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow); }
 
   /* ── SCROLLABLE CONTENT ───────────────────────────────────── */
   .shop-scroll {
     flex: 1; overflow-y: auto; overflow-x: hidden;
-    padding: 18px 16px 40px;
+    padding: 18px 16px calc(40px + var(--safe-bottom) / var(--ui-zoom));
     display: flex; flex-direction: column; gap: 18px;
   }
   .shop-scroll::-webkit-scrollbar { width: 3px; }
@@ -64,8 +64,8 @@
   .shop-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
 
   .shop-section-label {
-    font-family: var(--font-pixel); font-size: 6px;
-    color: rgba(255,255,255,0.3); letter-spacing: 1.5px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
   }
 
   /* ── TICKET PRODUCT CARD ─────────────────────────────────── */
@@ -75,10 +75,10 @@
     display: flex; flex-direction: column; align-items: center; gap: 16px;
   }
   .shop-ticket-icon { font-size: 40px; line-height: 1; }
-  .shop-ticket-name { font-family: var(--font-pixel); font-size: 11px; color: #c4a0ff; text-align: center; }
+  .shop-ticket-name { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: #c4a0ff; text-align: center; }
   .shop-ticket-desc {
     font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.55); text-align: center; line-height: 1.6;
+    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.6;
   }
 
   /* Quantity stepper */
@@ -101,9 +101,9 @@
 
   .shop-quick-qty-row { display: flex; gap: 8px; }
   .shop-quick-qty-btn {
-    flex: 1; height: 34px; border-radius: var(--radius-pill);
+    flex: 1; min-width: 56px; height: 36px; border-radius: var(--radius-pill);
     background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.14);
-    color: rgba(255,255,255,0.6); font-family: var(--font-pixel); font-size: 7px;
+    color: rgba(255,255,255,0.7); font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
   }
@@ -114,7 +114,7 @@
   .shop-buy-btn {
     width: 100%; height: 54px; border-radius: var(--radius-pill);
     background: var(--yellow); color: var(--text-dark); border: none;
-    font-family: var(--font-pixel); font-size: 9px; letter-spacing: 0.5px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; letter-spacing: 0.5px;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 5px 0 var(--yellow-dark);
     transition: transform 0.1s;
@@ -132,12 +132,12 @@
   }
   .shop-ad-icon { font-size: 24px; flex-shrink: 0; }
   .shop-ad-info { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-  .shop-ad-name { font-family: var(--font-pixel); font-size: 8px; color: var(--white); }
-  .shop-ad-desc { font-family: var(--font-pixel); font-size: 5.5px; color: rgba(255,255,255,0.35); line-height: 1.7; }
+  .shop-ad-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); }
+  .shop-ad-desc { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); line-height: 1.5; }
   .shop-ad-badge {
-    font-family: var(--font-pixel); font-size: 5px; padding: 4px 8px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; padding: 4px 8px;
     border-radius: var(--radius-pill); background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.4);
+    border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.6);
     flex-shrink: 0; white-space: nowrap;
   }
 
@@ -150,26 +150,26 @@
     position: relative;
   }
   .shop-pu-icon  { font-size: 28px; line-height: 1; }
-  .shop-pu-name  { font-family: var(--font-pixel); font-size: 7px; color: #8fc7ff; text-align: center; }
+  .shop-pu-name  { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: #8fc7ff; text-align: center; }
   .shop-pu-desc  {
     font-family: var(--font-body); font-size: 11px; font-weight: 700;
-    color: rgba(255,255,255,0.5); text-align: center; line-height: 1.5;
+    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.5;
     min-height: 33px;
   }
   .shop-pu-owned {
     position: absolute; top: 8px; right: 8px;
-    font-family: var(--font-pixel); font-size: 6px; color: var(--yellow);
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--yellow);
     background: rgba(255,217,61,0.12); border: 1px solid rgba(255,217,61,0.35);
     border-radius: var(--radius-pill); padding: 3px 7px;
   }
   .shop-pu-duel-tag {
-    font-family: var(--font-pixel); font-size: 4.5px; color: var(--red);
+    font-family: var(--font-body); font-weight: 800; font-size: 11px; color: var(--red);
     letter-spacing: 0.5px;
   }
   .shop-pu-buy {
     width: 100%; height: 36px; border-radius: var(--radius-pill);
     background: rgba(255,217,61,0.9); color: var(--text-dark); border: none;
-    font-family: var(--font-pixel); font-size: 6.5px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
   .shop-pu-buy:active { transform: translateY(2px); }
@@ -177,8 +177,8 @@
 
   /* ── INSUFFICIENT COINS NOTE ──────────────────────────────── */
   .shop-insufficient-note {
-    font-family: var(--font-pixel); font-size: 6px; color: var(--red);
-    text-align: center; line-height: 1.8;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--red);
+    text-align: center; line-height: 1.5;
   }
 
   /* ── GUEST GATE ───────────────────────────────────────────── */
@@ -189,7 +189,7 @@
   .shop-guest-icon { font-size: 44px; }
   .shop-guest-text {
     font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.6); line-height: 1.7;
+    color: rgba(255,255,255,0.7); line-height: 1.7;
   }
 </style>
 
@@ -310,7 +310,7 @@ function _shopRender() {
 
     <p class="shop-section-label" style="margin-top:6px;">⚡ POWER-UPS</p>
     <div class="shop-pu-grid" id="shop-pu-grid">
-      <p class="shop-insufficient-note" style="grid-column:1/-1;color:rgba(255,255,255,0.35);">LOADING…</p>
+      <p class="shop-insufficient-note" style="grid-column:1/-1;color:rgba(255,255,255,0.6);">LOADING…</p>
     </div>
 
     <p class="shop-section-label" style="margin-top:6px;">MORE WAYS TO EARN TICKETS</p>
@@ -321,7 +321,7 @@ function _shopRender() {
         <span class="shop-ad-name">WATCH AN AD FOR 1 TICKET</span>
         <span class="shop-ad-desc" id="shop-ad-desc">Up to 5 per day, no coins needed</span>
       </div>
-      <span class="shop-ad-badge" id="shop-ad-badge">▶ WATCH</span>
+      <span class="shop-ad-badge" id="shop-ad-badge">▶︎ WATCH</span>
     </div>
   `;
 
@@ -433,7 +433,7 @@ function _shopUpdateAdRowState() {
   } else {
     row.style.opacity = '1';
     row.style.pointerEvents = 'auto';
-    badge.textContent = '▶ WATCH';
+    badge.textContent = '▶︎ WATCH';
     desc.textContent = `${cap - used} of ${cap} left today, no coins needed`;
   }
 }
