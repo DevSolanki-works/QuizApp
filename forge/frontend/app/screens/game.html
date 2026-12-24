@@ -819,8 +819,7 @@ function _tutCoachPowerup(id, text, fallbackDelayMs) {
   if (!bar) return;
 
   _tutClearPowerupCoachTimers();
-  // Above the bar: it sits at the bottom edge, so below would be off-screen.
-  _tutShowTooltip(`powerup-${id}`, '#powerup-bar', text, false);
+  _tutShowTooltip(`powerup-${id}`, '#powerup-bar', text, false); // bar sits at the bottom edge, so tip goes above
   _tutPowerupCoachTimers[id] = setTimeout(() => {
     if (!_answered && !_puUsedThisQuestion[id] && State._tutDemoPowerupsActive) {
       puUse(id);
@@ -839,8 +838,8 @@ function _tutRevokeDemoPowerups() {
     delete State.user.powerups.fifty_fifty;
     delete State.user.powerups.time_freeze;
   }
-  // Guests got a placeholder user just to hold the demo power-ups; leaving
-  // it behind makes the rest of the app treat them as signed in.
+  // _tutGrantDemoPowerups() gives guests a placeholder user to hold the demo
+  // items. Drop it, or they count as signed in with no account behind it.
   if (State.user && !State.user.id) State.user = null;
   State._tutDemoPowerupsActive = false;
 }
@@ -1750,6 +1749,7 @@ function leaveModalConfirm() {
   _stopTimer();
   _clearLeaderboardTimers();
   _hideStreak(true);
+  _tutRevokeDemoPowerups();
   WS.off('QUESTION');
   WS.off('ANSWER_REVEAL');
   WS.off('INTERMISSION_LEADERBOARD');
