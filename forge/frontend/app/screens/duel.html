@@ -244,15 +244,22 @@ function duelFindOpponent() {
   _duelConnectQueue();
 }
 
-function _duelConnectQueue() {
+async function _duelConnectQueue() {
   _duelCleanupQueue();
   _duelMatch = null;  // a leftover match would hide a dropped queue connection
   _duelSetState('queue');
   const name = State.user?.name || State.playerName || 'Player';
   State.playerName = name;
+  // Holds the socket slot while the ticket loads; cancelling clears it.
+  const pending = { readyState: WebSocket.CONNECTING, close() {} };
+  _duelQueueWs = pending;
+  const userId = State.user.id;
+  const ticket = await getPlayTicket(userId);
+  if (_duelQueueWs !== pending) return;
   const url = `${WS_BASE}/ws/duel/queue`
-    + `?user_id=${encodeURIComponent(State.user.id)}`
-    + `&name=${encodeURIComponent(name)}`;
+    + `?user_id=${encodeURIComponent(userId)}`
+    + `&name=${encodeURIComponent(name)}`
+    + `&ticket=${encodeURIComponent(ticket)}`;
   _duelQueueWs = new WebSocket(url);
 
   _duelQueueWs.onmessage = (e) => {

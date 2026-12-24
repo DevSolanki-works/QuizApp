@@ -8,25 +8,12 @@ from fastapi import APIRouter, HTTPException, Request, Header
 from pydantic import BaseModel
 from typing import Optional
 
-import jwt as pyjwt
-from jwt import PyJWKClient
-
-_jwks_client: PyJWKClient | None = None
-
-
-def _get_jwks_client() -> PyJWKClient:
-    """Lazily fetch + cache Supabase's public signing-key set."""
-    global _jwks_client
-    if _jwks_client is None:
-        _jwks_client = PyJWKClient(f"{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json")
-    return _jwks_client
-
 from app.core import state
-from app.core.config import settings
 from app.core.limiter import is_rate_limited, extract_real_ip
 from app.core.sanitize import MAX_NAME_LEN, sanitize_string
 from app.models.quiz import DEFAULT_PLAY_MODE, GameStatus, PlayMode, Room
 from app.routers.websocket import expire_if_unused
+from app.services.identity import create_play_ticket, require_owner
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -99,75 +86,6 @@ def _generate_room_code() -> str:
         code = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
         if code not in state.rooms:
             return code
-
-
-def _verify_google_token(credential: str) -> str:
-    """
-    Verify a Supabase-issued access token and return the original Google
-    user ID (sub) — NOT Supabase's own internal user UUID.
-
-    WHY THIS SHAPE (July 2026 — replaces raw Google ID token verification):
-      Native Google Sign-In ID tokens are short-lived (~1hr) with no
-      reliable silent-refresh path on the installed Capacitor plugin
-      version, which caused repeated forced-reauth interruptions in
-      production. Supabase Auth's own session model (signInWithIdToken)
-      solves this: supabase-js manages long-lived refresh entirely
-      client-side, silently, forever — the backend just needs to verify
-      whatever access token that session currently holds.
-
-      Supabase's JWT `sub` claim is Supabase's OWN user UUID, not
-      Google's — but the original Google sub survives, unchanged, inside
-      user_metadata.sub (confirmed against a real decoded token). Every
-      existing profiles.json / leaderboard.google_id / challenge record
-      is keyed on the Google sub, so THIS function must keep returning
-      that exact same value — not Supabase's UUID — to avoid treating
-      every existing user as a brand-new account.
-
-    Raises HTTPException 401 if the token is missing, expired, or tampered.
-    """
-    if not credential:
-        raise HTTPException(status_code=401, detail="Authentication required.")
-
-    try:
-        # Supabase's actual token header (confirmed against a real decoded
-        # token, July 2026) uses ES256 with a rotating asymmetric signing
-        # key, identified by 'kid' — NOT the legacy HS256 shared secret
-        # the dashboard's "JWT Secret" field suggests. Fetch the matching
-        # public key from Supabase's JWKS endpoint (cached by PyJWKClient
-        # after the first call) and verify against that.
-        signing_key = _get_jwks_client().get_signing_key_from_jwt(credential)
-        payload = pyjwt.decode(
-            credential,
-            signing_key.key,
-            algorithms=["ES256"],
-            audience="authenticated",
-        )
-        user_metadata = payload.get("user_metadata", {}) or {}
-        app_metadata = payload.get("app_metadata", {}) or {}
-        provider = str(app_metadata.get("provider") or "").lower()
-
-        raw_sub = user_metadata.get("sub") or user_metadata.get("provider_id")
-        if not raw_sub:
-            logger.warning("Supabase token verified but no provider sub found in user_metadata.")
-            raise HTTPException(status_code=401, detail="Token missing account identity.")
-
-        # Apple Sign-In accounts get a distinct, prefixed ID namespace so
-        # they can never collide with an existing Google-sub-keyed profile
-        # (Google subs are pure digits; this makes the two spaces provably
-        # disjoint regardless). Every downstream store — profiles.json,
-        # Supabase leaderboard.google_id, challenges, push_tokens — is
-        # keyed on whatever string this function returns, so this is the
-        # ONLY place that needs to know about the distinction. Deliberately
-        # not merged with a same-email Google account — see resubmission
-        # plan doc for why.
-        if provider == "apple":
-            return f"apple:{raw_sub}"
-        return raw_sub
-    except pyjwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Invalid or expired authentication token.")
-    except pyjwt.InvalidTokenError as e:
-        logger.warning("Invalid Supabase token on economy endpoint: %s", e)
-        raise HTTPException(status_code=401, detail="Invalid or expired authentication token.")
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -250,16 +168,7 @@ async def buy_tickets(
     authorization: Optional[str] = Header(default=None),
 ):
     """Buy generation tickets with coins after verifying account ownership."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.tickets import buy_tickets_with_coins
@@ -277,16 +186,7 @@ async def grant_bonus_generation_endpoint(
     authorization: Optional[str] = Header(default=None),
 ):
     """Grant one bonus free generation from the Custom Topic Rewarded Interstitial."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.tickets import grant_bonus_generation
@@ -302,16 +202,7 @@ async def grant_ticket_for_ad(
     authorization: Optional[str] = Header(default=None),
 ):
     """Grant one generation ticket after a rewarded ad completes."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.tickets import grant_ad_ticket
@@ -332,16 +223,7 @@ async def grant_daily_reward_tickets_endpoint(
     authorization: Optional[str] = Header(default=None),
 ):
     """Grant the ticket part of a claimed daily reward after ownership check."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.tickets import grant_daily_reward_tickets
@@ -351,22 +233,23 @@ async def grant_daily_reward_tickets_endpoint(
         raise HTTPException(status_code=500, detail="Daily reward ticket grant failed")
 
 
+@router.post("/play-ticket")
+async def play_ticket(
+    body: TicketUserRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Issue the signed proof of account the app sends when opening a game socket."""
+    await require_owner(authorization, body.user_id)
+    return create_play_ticket(body.user_id)
+
+
 @router.post("/lucky-draw/state")
 async def lucky_draw_state(
     body: TicketUserRequest,
     authorization: Optional[str] = Header(default=None),
 ):
     """Return today's spin availability + wheel layout."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.lucky_draw import get_state
@@ -382,16 +265,7 @@ async def lucky_draw_spin(
     authorization: Optional[str] = Header(default=None),
 ):
     """Roll the daily lucky draw server-side and apply the prize."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.lucky_draw import LuckyDrawError, spin
@@ -411,16 +285,7 @@ async def powerups_state(
     authorization: Optional[str] = Header(default=None),
 ):
     """Return the power-up catalog plus this user's owned counts."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.powerups import get_state
@@ -436,16 +301,7 @@ async def powerups_buy(
     authorization: Optional[str] = Header(default=None),
 ):
     """Buy one power-up with coins (server-authoritative balance check)."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.powerups import PowerupError, buy
@@ -465,16 +321,7 @@ async def sync_tickets_endpoint(
     authorization: Optional[str] = Header(default=None),
 ):
     """Hydrate backend ticket counters from the saved Supabase profile."""
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.tickets import sync_tickets
@@ -499,13 +346,7 @@ async def tutorial_claim_reward(
     (not per-device) so uninstall/reinstall cannot be used to farm this
     repeatedly with the same Google account.
     """
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(status_code=403, detail="Token does not match the requested user account.")
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.profiles import get_profile, apply_delta
@@ -540,18 +381,7 @@ async def ad_coin_reward(
 
     Header format:  Authorization: Bearer <google_id_token>
     """
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-
-    # Ensure the token belongs to the account being rewarded
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.profiles import apply_delta
@@ -577,17 +407,7 @@ async def sync_profile_endpoint(
 
     Header format:  Authorization: Bearer <google_id_token>
     """
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     # Clamp values to sane bounds — defence in depth even after auth
     coins    = max(0.0, min(float(body.coins),    1_000_000.0))
@@ -617,16 +437,7 @@ async def delete_account(
     since writes to that table already happen client-side with the anon
     key (see supabase-client.js).
     """
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         from app.services.profiles import delete_profile

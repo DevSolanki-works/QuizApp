@@ -35,6 +35,7 @@ from app.services.duels import (
     queue_size,
     remove_from_queue,
 )
+from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
     can_afford_entry,
@@ -97,6 +98,7 @@ async def duel_queue_endpoint(
     websocket: WebSocket,
     user_id: str = "",
     name: str = "",
+    ticket: str | None = None,
 ) -> None:
     """Hold a matchmaking socket open until matched, cancelled, or disconnected."""
 
@@ -111,6 +113,11 @@ async def duel_queue_endpoint(
     clean_name = sanitize_string(name, MAX_NAME_LEN)
     if not user_id or not clean_name:
         await _send(websocket, "ERROR", {"message": "Sign in with Google to play Duels."})
+        await websocket.close()
+        return
+
+    if not socket_identity_ok(user_id, ticket):
+        await _send(websocket, "ERROR", {"message": UNPROVEN_ACCOUNT_MESSAGE})
         await websocket.close()
         return
 

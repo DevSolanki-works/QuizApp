@@ -13,12 +13,11 @@ WHY SUPABASE INSTEAD OF A LOCAL JSON FILE:
   traffic. Supabase is reachable identically from every instance, so it
   removes the cross-instance problem entirely with zero new infra.
 
-WHY THE ANON KEY:
-  Same public key already used client-side (supabase-client.js) — safe
-  to reuse since it's gated by Row Level Security, not secrecy. The
-  `/complete` write below uses a `completed_at=is.null` filter, which is
-  what actually enforces one-shot-per-challenge atomically at the
-  database level, not RLS.
+WHICH KEY:
+  Only this server touches the table, so it uses the server-side secret key
+  (see settings.supabase_server_key). The `/complete` write below uses a
+  `completed_at=is.null` filter, which is what enforces one-shot-per-challenge
+  atomically at the database level.
 """
 
 from __future__ import annotations
@@ -44,8 +43,8 @@ _TABLE = "challenges"
 
 def _headers() -> dict[str, str]:
     return {
-        "apikey": settings.SUPABASE_ANON_KEY,
-        "Authorization": f"Bearer {settings.SUPABASE_ANON_KEY}",
+        "apikey": settings.supabase_server_key,
+        "Authorization": f"Bearer {settings.supabase_server_key}",
         "Content-Type": "application/json",
     }
 
