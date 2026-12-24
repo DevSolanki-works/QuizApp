@@ -191,7 +191,8 @@ runpy.run_path({str(SQL / "backup.py")!r}, run_name="__main__")
     env = {**os.environ, "SUPABASE_URL": url, "SUPABASE_SECRET_KEY": settings.SUPABASE_SECRET_KEY}
     powerups.buy("ana", "time_freeze")
     subprocess.run([*script, "save"], check=True, env=env)
-    sql("delete from leaderboard; delete from player_wallets")
+    sql("delete from leaderboard; delete from player_wallets; delete from donations")
     subprocess.run([*script, "restore"], check=True, env=env)
     assert (leaderboard(url)["coins"], leaderboard(url)["trophies"]) == (490, 60)
     assert powerups.get_state("ana")["inventory"]["time_freeze"] == 1
+    assert sql("select display_name || amount_inr || status from donations") == "Ana100approved"

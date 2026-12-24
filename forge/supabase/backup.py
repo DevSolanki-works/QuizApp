@@ -20,8 +20,9 @@ import sys
 import urllib.error
 import urllib.request
 
-# (table, primary key). Wallets come first because the leaderboard copies them.
-TABLES = [("player_wallets", "google_id"), ("leaderboard", "google_id"), ("donations", "id")]
+# (table, column that identifies a row). Wallets come first because the
+# leaderboard copies them.
+TABLES = [("player_wallets", "google_id"), ("leaderboard", "google_id"), ("donations", "upi_txn_id")]
 PAGE = 1000
 
 
@@ -61,6 +62,8 @@ def restore(path):
         data = json.load(fh)
     for table, key in TABLES:
         rows = data[table]
+        for row in rows:
+            row.pop("id", None)  # donation numbers are handed out by the database
         for start in range(0, len(rows), PAGE):
             call("POST", f"{table}?on_conflict={key}", rows[start:start + PAGE],
                  "resolution=merge-duplicates,return=minimal")
