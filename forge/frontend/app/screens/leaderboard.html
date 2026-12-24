@@ -411,8 +411,9 @@
   </div>
 
   <!-- SCROLLABLE LIST -->
-  <div class="lb-list-wrap z1" id="lb-list">
-    <!-- populated by _lbRender() -->
+  <div class="lb-list-wrap z1" id="lb-rank-list">
+    <!-- populated by _lbRender(). All screens share one page, so this id must
+         differ from the in-game board's "lb-list" or rows land over there. -->
   </div>
 
 </div>
@@ -533,7 +534,7 @@ async function _lbLoad(tab) {
 /* ── RENDER LIST ──────────────────────────────────────────── */
 
 function _lbRender(data, tab) {
-  const list = document.getElementById('lb-list');
+  const list = document.getElementById('lb-rank-list');
   if (!list) return;
 
   const myId    = State.user?.id || null;
@@ -661,7 +662,7 @@ function _lbRenderMyCard(tab) {
 /* ── LOADING / EMPTY STATES ───────────────────────────────── */
 
 function _lbShowLoading() {
-  const list = document.getElementById('lb-list');
+  const list = document.getElementById('lb-rank-list');
   if (!list) return;
   list.innerHTML = `
     <div class="lb-loading">
@@ -673,7 +674,7 @@ function _lbShowLoading() {
 }
 
 function _lbShowEmpty(msg) {
-  const list = document.getElementById('lb-list');
+  const list = document.getElementById('lb-rank-list');
   if (!list) return;
   list.innerHTML = `<div class="lb-empty">${msg.replace(/\n/g,'<br>')}</div>`;
 }
