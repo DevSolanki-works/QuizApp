@@ -59,6 +59,13 @@
   }
   </script>
 
+  <!-- Notes a blocked Google sign-in script, so waitForGoogleSignIn() can stop early -->
+  <script>
+    window.addEventListener('error', (e) => {
+      if (e.target?.src?.startsWith('https://accounts.google.com/gsi/')) window._gsiFailed = true;
+    }, true);
+  </script>
+
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- Supabase JS SDK — bundled and pinned, so a slow or blocked CDN can't
@@ -2381,6 +2388,22 @@ window.nativeGoogleSignIn = nativeGoogleSignIn;
 /* ══════════════════════════════════════════════════════════
    SUPABASE READY HELPER
    ══════════════════════════════════════════════════════════ */
+/**
+ * Resolves true once Google's sign-in script is ready (website only). It loads
+ * async, so on a slow first visit a screen can render before it arrives.
+ */
+function waitForGoogleSignIn(timeoutMs = 10000) {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const check = () => {
+      if (window.google?.accounts?.id) resolve(true);
+      else if (window._gsiFailed || Date.now() - start >= timeoutMs) resolve(false);
+      else setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
 function waitForSupabase(timeoutMs = 3000) {
   return new Promise((resolve) => {
     if (typeof lbFetchProfile === 'function') { resolve(true); return; }

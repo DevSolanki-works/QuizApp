@@ -108,7 +108,7 @@ function onTutorialIntroShow() {
   _tutRenderSigninButton();
 }
 
-function _tutRenderSigninButton() {
+async function _tutRenderSigninButton() {
   const container = document.getElementById('tut-google-btn-container');
   if (!container) return;
 
@@ -134,8 +134,17 @@ function _tutRenderSigninButton() {
         Continue with Google
       </button>`;
   } else {
-    container.innerHTML = `<div id="tut-gsi-btn"></div>`;
-    if (window.google?.accounts?.id) {
+    container.innerHTML = `
+      <div id="tut-gsi-btn">
+        <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.3);text-align:center;line-height:2;">
+          LOADING GOOGLE SIGN-IN...
+        </p>
+      </div>`;
+    const slot = document.getElementById('tut-gsi-btn');
+    const ready = await waitForGoogleSignIn();
+    if (!slot.isConnected) return;  // the button was rendered again meanwhile
+    if (ready) {
+      slot.innerHTML = '';
       google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         callback: async (response) => {
@@ -144,7 +153,7 @@ function _tutRenderSigninButton() {
         },
       });
       google.accounts.id.renderButton(
-        document.getElementById('tut-gsi-btn'),
+        slot,
         { theme: 'outline', size: 'large', width: 280 }
       );
     } else {

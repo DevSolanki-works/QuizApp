@@ -1487,7 +1487,7 @@ function _hDismissSigninModal() {
   if (modal) modal.style.display = 'none';
 }
 
-function _hRenderSigninButton() {
+async function _hRenderSigninButton() {
   const container = document.getElementById('h-google-btn-container');
   if (!container) return;
 
@@ -1528,8 +1528,17 @@ function _hRenderSigninButton() {
         Continue with Google
       </button>`;
   } else {
-    container.innerHTML = `<div id="h-gsi-btn"></div>`;
-    if (window.google?.accounts?.id) {
+    container.innerHTML = `
+      <div id="h-gsi-btn">
+        <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.3);text-align:center;line-height:2;">
+          LOADING GOOGLE SIGN-IN...
+        </p>
+      </div>`;
+    const slot = document.getElementById('h-gsi-btn');
+    const ready = await waitForGoogleSignIn();
+    if (!slot.isConnected) return;  // the button was rendered again meanwhile
+    if (ready) {
+      slot.innerHTML = '';
       google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         callback: async (response) => {
@@ -1542,7 +1551,7 @@ function _hRenderSigninButton() {
         },
       });
       google.accounts.id.renderButton(
-        document.getElementById('h-gsi-btn'),
+        slot,
         { theme: 'outline', size: 'large', width: 280 }
       );
     } else {
