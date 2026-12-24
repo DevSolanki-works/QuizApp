@@ -8,7 +8,28 @@
   .game-wrap {
     width: 100%; min-height: 100%;
     display: flex; flex-direction: column;
-    align-items: center; padding: 0 20px 32px;
+    align-items: center; padding: 0 20px 84px; /* room for the power-up bar */
+  }
+
+  .game-wrap { flex-shrink: 0; }
+  /* Duels stack two bars at the bottom */
+  .game-wrap:has(.powerup-bar.raised) { padding-bottom: 140px; }
+  /* Short screens (small phones, landscape tablets): tighten the page so the
+     floating bars don't cover the answers */
+  @media (max-height: 850px) {
+    .game-wrap .game-topbar { padding: 8px 0 8px; }
+    .game-wrap .game-phase-label { margin-top: 8px; }
+    .game-wrap .timer-wrap { margin: 6px 0 8px; zoom: 0.8; }
+    .game-wrap .game-question-card { padding: 12px 16px; }
+    .game-wrap .game-question-number { margin-bottom: 6px; }
+    .game-wrap .game-options-grid { margin-top: 12px; gap: 10px; }
+    .game-wrap .option-btn { min-height: 58px; padding: 8px 12px; }
+  }
+
+  @media (max-height: 700px) {
+    .game-wrap .timer-wrap { zoom: 0.65; }
+    .game-wrap .game-question-text { font-size: 16px; line-height: 1.35; }
+    .game-wrap .option-btn { min-height: 52px; }
   }
 
   /* ── TOP STATUS BAR ─────────────────────────────────────── */
@@ -18,20 +39,20 @@
     padding: 18px 0 12px;
   }
   .game-q-counter {
-    font-family: var(--font-pixel); font-size: 8px;
-    color: rgba(255,255,255,0.55); letter-spacing: 0.5px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 0.5px;
   }
   .game-score-chip {
     display: flex; align-items: center; gap: 6px;
     padding: 6px 14px; border-radius: var(--radius-pill);
     background: rgba(255,217,61,0.15);
     border: 1px solid rgba(255,217,61,0.3);
-    font-family: var(--font-pixel); font-size: 9px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow);
   }
   .game-topic-chip {
-    font-family: var(--font-pixel); font-size: 7px;
-    color: rgba(255,255,255,0.45); letter-spacing: 0.3px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
     max-width: 100px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
@@ -56,24 +77,24 @@
     100% { background: rgba(33,150,243,0.2); }
   }
   .team-score-name {
-    font-family: var(--font-pixel); font-size: 7px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
   }
   .team-score-pts {
-    font-family: var(--font-pixel); font-size: 11px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
     color: var(--white);
   }
   .team-score-divider {
     display: flex; align-items: center; padding: 0 10px;
     background: rgba(0,0,0,0.2);
-    font-family: var(--font-pixel); font-size: 8px;
-    color: rgba(255,255,255,0.4);
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
+    color: rgba(255,255,255,0.6);
   }
 
   /* ── DUEL IN-GAME EMOJI BAR (duel mode only) ────────────── */
   .duel-emoji-bar {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 50%; transform: translateX(-50%);
     display: none; gap: 10px; z-index: 400;
     background: rgba(9,15,80,0.85); backdrop-filter: blur(6px);
     border: 1px solid rgba(255,255,255,0.15);
@@ -103,14 +124,14 @@
 
   /* ── POWER-UP BAR (signed-in players, all modes) ────────── */
   .powerup-bar {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 50%; transform: translateX(-50%);
     display: none; gap: 10px; z-index: 401;
     background: rgba(9,15,80,0.85); backdrop-filter: blur(6px);
     border: 1px solid rgba(33,150,243,0.4);
     border-radius: var(--radius-pill); padding: 6px 10px;
   }
   /* In duels the emoji bar owns the bottom slot — power-ups sit above it */
-  .powerup-bar.raised { bottom: 68px; }
+  .powerup-bar.raised { bottom: calc(76px + var(--safe-bottom) / var(--ui-zoom)); }
   .powerup-btn {
     position: relative;
     width: 42px; height: 42px; border-radius: 50%;
@@ -122,14 +143,14 @@
   .powerup-btn:disabled { opacity: 0.3; pointer-events: none; }
   .powerup-count {
     position: absolute; top: -4px; right: -4px;
-    font-family: var(--font-pixel); font-size: 5px; color: var(--text-dark);
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--text-dark);
     background: var(--yellow); border-radius: var(--radius-pill);
     padding: 2px 5px; pointer-events: none;
   }
   /* 2X badge shown while DOUBLE_POINTS is armed for this question */
   #powerup-2x-badge {
     position: fixed; top: 20%; right: 12px; z-index: 402; display: none;
-    font-family: var(--font-pixel); font-size: 9px; color: var(--yellow);
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow);
     background: rgba(255,217,61,0.14); border: 1.5px solid rgba(255,217,61,0.5);
     border-radius: var(--radius-pill); padding: 8px 12px;
     animation: pu-2x-pulse 1.2s ease infinite;
@@ -147,10 +168,10 @@
   /* ── DUEL SCORE GAP CHIP ───────────────────────────────── */
   .duel-gap-chip {
     display: none; margin: 4px auto 0; width: fit-content;
-    font-family: var(--font-pixel); font-size: 7px; letter-spacing: 1px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; letter-spacing: 1px;
     padding: 4px 10px; border-radius: var(--radius-pill);
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
-    color: rgba(255,255,255,0.6);
+    color: rgba(255,255,255,0.7);
   }
   .duel-gap-chip.ahead  { color: var(--green, #2ecc71); border-color: rgba(46,204,113,0.4); }
   .duel-gap-chip.behind { color: var(--red, #ef233c);   border-color: rgba(239,35,60,0.4); }
@@ -169,7 +190,7 @@
     text-shadow: 0 0 18px rgba(239,35,60,0.8); margin-top: 12px; letter-spacing: 2px;
   }
   .sd-flash .sd-sub {
-    font-family: var(--font-pixel); font-size: 8px; color: rgba(255,255,255,0.85);
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: rgba(255,255,255,0.85);
     margin-top: 10px; letter-spacing: 1px;
   }
   @keyframes sd-flash-in { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -182,7 +203,7 @@
   .final-stretch-banner {
     position: fixed; top: 24%; left: 50%; transform: translateX(-50%);
     z-index: 9997; pointer-events: none;
-    font-family: var(--font-pixel); font-size: 13px; color: #ffd166;
+    font-family: var(--font-pixel); font-size: 13px; line-height: 1.4; color: #ffd166;
     text-shadow: 0 0 16px rgba(255,209,102,0.9); letter-spacing: 2px;
     padding: 12px 18px; border-radius: 10px;
     background: rgba(0,0,0,0.75); border: 2px solid rgba(255,209,102,0.6);
@@ -196,7 +217,7 @@
   }
   .final-stretch-tag {
     display: none; margin: 4px auto 0; width: fit-content;
-    font-family: var(--font-pixel); font-size: 6px; letter-spacing: 1px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
     padding: 3px 8px; border-radius: var(--radius-pill);
     color: #ffd166; background: rgba(255,209,102,0.12);
     border: 1px solid rgba(255,209,102,0.4);
@@ -208,14 +229,14 @@
   .speed-tier-chip {
     position: fixed; top: 30%; left: 50%; transform: translateX(-50%);
     z-index: 9996; pointer-events: none;
-    font-family: var(--font-pixel); font-size: 10px; letter-spacing: 1px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; letter-spacing: 1px;
     padding: 8px 14px; border-radius: var(--radius-pill);
     background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.25);
     animation: tier-pop 1.6s ease both;
   }
   .speed-tier-chip.fast { color: #ffd166; border-color: rgba(255,209,102,0.6); }
   .speed-tier-chip.mid  { color: #8fc7ff; border-color: rgba(143,199,255,0.6); }
-  .speed-tier-chip.slow { color: rgba(255,255,255,0.6); }
+  .speed-tier-chip.slow { color: rgba(255,255,255,0.7); }
   @keyframes tier-pop {
     0% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.7); }
     15% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
@@ -236,7 +257,7 @@
   }
   .game-phase-label {
     margin-top: 12px;
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 0.8px;
   }
 
@@ -326,12 +347,12 @@
   }
   .streak-fire { font-size: 18px; line-height: 1; }
   .streak-count {
-    font-family: var(--font-pixel); font-size: 9px;
+    font-family: var(--font-pixel); font-size: 10px;
     color: #fff; line-height: 1;
     text-shadow: 0 1px 0 rgba(0,0,0,0.5);
   }
   #streak-label {
-    font-family: var(--font-pixel); font-size: 6px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
     color: rgba(255,140,0,0.9); letter-spacing: 0.3px;
     white-space: nowrap;
     text-shadow: 0 0 8px rgba(255,140,0,0.8);
@@ -360,7 +381,7 @@
 
   /* Streak level label inside badge */
   .streak-level-tag {
-    font-family: var(--font-pixel); font-size: 6px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
     padding: 2px 6px; border-radius: 4px;
     background: rgba(0,0,0,0.3); color: #FFD93D;
     letter-spacing: 0.3px; white-space: nowrap;
@@ -375,7 +396,7 @@
     text-align: center;
   }
   .game-question-number {
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 0.5px;
     margin-bottom: 12px;
   }
@@ -383,12 +404,6 @@
     font-family: var(--font-body); font-size: 18px;
     font-weight: 800; color: var(--white);
     line-height: 1.45;
-  }
-  @media (min-width: 1024px) {
-    .game-question-text { font-size: 28px; }
-    .game-options-grid  { gap: 20px; }
-    .option-btn         { min-height: 84px; }
-    .option-text        { font-size: 18px; }
   }
 
   /* ── ANSWER OPTIONS GRID ────────────────────────────────── */
@@ -430,7 +445,7 @@
     width: 28px; height: 28px; border-radius: 6px;
     background: rgba(0,0,0,0.22); flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
-    font-family: var(--font-pixel); font-size: 11px; color: #fff;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: #fff;
   }
   .option-text {
     flex: 1; font-family: var(--font-body);
@@ -505,7 +520,7 @@
     transform: translateY(0); visibility: visible; pointer-events: auto;
   }
   .leaderboard-overlay .lb-title {
-    font-family: var(--font-pixel); font-size: 12px;
+    font-family: var(--font-pixel); font-size: 12px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 1px;
     margin-bottom: 24px; text-align: center;
   }
@@ -531,7 +546,7 @@
   .leaderboard-overlay .lb-row.rank-1 { background: rgba(255,217,61,0.18); border-color: rgba(255,217,61,0.4); }
   .leaderboard-overlay .lb-row.rank-2 { background: rgba(192,192,192,0.12); border-color: rgba(192,192,192,0.3); }
   .leaderboard-overlay .lb-row.rank-3 { background: rgba(205,127,50,0.12); border-color: rgba(205,127,50,0.3); }
-  .lb-rank { font-family: var(--font-pixel); font-size: 10px; color: rgba(255,255,255,0.5); width: 24px; text-align: center; }
+  .lb-rank { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: rgba(255,255,255,0.7); width: 24px; text-align: center; }
   .lb-rank.rank-1 { color: var(--yellow); }
   .lb-rank.rank-2 { color: #C0C0C0; }
   .lb-rank.rank-3 { color: #CD7F32; }
@@ -542,8 +557,8 @@
     display: none;
   }
   .lb-streak.visible { display: inline; }
-  .lb-score { font-family: var(--font-pixel); font-size: 10px; color: var(--white); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-  .lb-gain { font-family: var(--font-pixel); font-size: 7px; color: var(--green); }
+  .lb-score { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  .lb-gain { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: var(--green); }
   .lb-next-btn { margin-top: 28px; width: 100%; max-width: var(--max-w); }
 
   /* ── TEAM INTERMISSION SECTION ───────────────────────────── */
@@ -563,7 +578,7 @@
   .team-lb-card.team-b { background: rgba(33,150,243,0.15); border-color: rgba(33,150,243,0.4); }
   .team-lb-card.leading { border-width: 3px; box-shadow: 0 0 20px rgba(255,217,61,0.3); }
   .team-lb-card-name {
-    font-family: var(--font-pixel); font-size: 7px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
     color: rgba(255,255,255,0.7); margin-bottom: 6px;
   }
   .team-lb-card-score {
@@ -571,7 +586,7 @@
     color: var(--white);
   }
   .team-lb-card-label {
-    font-family: var(--font-pixel); font-size: 7px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
     color: var(--yellow); margin-top: 4px;
   }
 
@@ -581,8 +596,8 @@
     align-items: center; gap: 18px; padding: 60px 0;
   }
   .game-loading-text {
-    font-family: var(--font-pixel); font-size: 9px;
-    color: rgba(255,255,255,0.6); text-align: center;
+    font-family: var(--font-pixel); font-size: 10px;
+    color: rgba(255,255,255,0.7); text-align: center;
     letter-spacing: 0.5px; line-height: 2;
   }
   .big-emoji { font-size: 52px; animation: trophy-bounce 2s infinite ease-in-out; }
@@ -614,7 +629,7 @@
       <button onclick="leaveModalOpen()" style="
         background:rgba(239,35,60,0.15); border:1px solid rgba(239,35,60,0.35);
         border-radius:var(--radius-pill); color:var(--red);
-        font-family:var(--font-pixel); font-size:6px;
+        font-family:var(--font-body);font-weight:800; font-size:12px;
         padding:6px 10px; cursor:pointer; flex-shrink:0;
         -webkit-tap-highlight-color:transparent;
       ">✕ LEAVE</button>
@@ -691,14 +706,14 @@
       <div style="text-align:center;">
         <div style="font-size:40px; margin-bottom:12px;">🚪</div>
         <p style="font-family:var(--font-pixel); font-size:11px; color:var(--white); line-height:1.7;">LEAVE GAME?</p>
-        <p style="font-family:var(--font-body); font-size:14px; font-weight:700; color:rgba(255,255,255,0.6); margin-top:6px;">This cannot be undone.</p>
+        <p style="font-family:var(--font-body); font-size:14px; font-weight:700; color:rgba(255,255,255,0.7); margin-top:6px;">This cannot be undone.</p>
       </div>
 
       <div id="leave-warning-box" style="
         background:rgba(239,35,60,0.12); border:1px solid rgba(239,35,60,0.35);
         border-radius:var(--radius-md); padding:16px; display:flex; flex-direction:column; gap:10px;
       ">
-        <p style="font-family:var(--font-pixel); font-size:8px; color:var(--red); margin-bottom:4px;">YOU WILL LOSE:</p>
+        <p style="font-family:var(--font-pixel); font-size:10px;line-height:1.4; color:var(--red); margin-bottom:4px;">YOU WILL LOSE:</p>
         <div id="leave-warning-items" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
 
@@ -728,7 +743,7 @@
     <div class="dot-loader" style="justify-content:center;margin-top:8px">
       <span></span><span></span><span></span>
     </div>
-    <p id="lb-next-label" style="font-family:var(--font-pixel);font-size:8px;color:rgba(255,255,255,0.4);
+    <p id="lb-next-label" style="font-family:var(--font-pixel);font-size:10px;line-height:1.4;color:rgba(255,255,255,0.6);
               text-align:center;margin-top:10px;letter-spacing:0.5px;">
       NEXT QUESTION LOADING...
     </p>
@@ -785,7 +800,7 @@ function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
     position:fixed; z-index:500; left:16px; right:16px;
     background:var(--bg-mid); border:1.5px solid rgba(255,217,61,0.45);
     border-radius:var(--radius-md); padding:12px 14px;
-    font-family:var(--font-body); font-size:13px; font-weight:700; color:#fff;
+    font-family:var(--font-body); font-size:calc(13px * var(--ui-zoom)); font-weight:700; color:#fff;
     text-align:center; animation:fade-up 0.25s ease both;
   `;
   tip.textContent = text;
@@ -1025,7 +1040,7 @@ function _hideStreak(instant) {
 function _spawnFireParticles(streak) {
   const badge = document.getElementById('streak-badge');
   if (!badge) return;
-  const rect = badge.getBoundingClientRect();
+  const rect = screenRect(badge);
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const count = Math.min(streak, 8);
@@ -1378,7 +1393,7 @@ function _onIntermissionLeaderboard(data) {
         : '';
       // Small team tag
       const teamId  = teams[name];
-      const teamTag = teamId ? `<small style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.45);margin-left:4px;">[${_escHtml(teamNames[teamId] || teamId)}]</small>` : '';
+      const teamTag = teamId ? `<small style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.7);margin-left:4px;">[${_escHtml(teamNames[teamId] || teamId)}]</small>` : '';
       return `
         <div class="lb-row ${rankCls}">
           <span class="lb-rank ${rankCls}">${medal}</span>

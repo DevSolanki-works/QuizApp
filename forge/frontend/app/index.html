@@ -19,7 +19,7 @@
       console.error('[BootCatch]', msg);
     });
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1B2EAD" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Forge is a free AI trivia game where you create live quizzes on any topic, play solo or with friends, and compete through real-time multiplayer rooms." />
@@ -112,17 +112,35 @@
 
       --max-w:        430px;
       --desktop-w:    1024px;
+      --sheet-w:      min(var(--max-w), 640px); /* pop-up sheets stay readable on wide screens */
       --radius-sm:    8px;
       --radius-md:    14px;
       --radius-lg:    20px;
       --radius-pill:  999px;
 
-      --footer-h:     32px;
+      --footer-h:     0px;
       --header-h:     0px;
+
+      /* How much .screen (and the sheets/toasts outside it) are scaled up.
+         Text sizes are set for phones; bigger devices scale the whole
+         layout instead of stretching a phone column. */
+      --ui-zoom:      1;
     }
 
-    @media (min-width: 1024px) {
-      :root { --max-w: 900px; }
+    /* Tablets, portrait: the column fills the full width */
+    @media (min-width: 700px) and (min-height: 700px) {
+      :root { --ui-zoom: 1.4; --max-w: 640px; }
+    }
+    @media (min-width: 1000px) and (min-height: 1200px) {
+      :root { --ui-zoom: 1.75; }
+    }
+    /* Tablets, landscape: height is what runs out, so scale less and let
+       the screens use the full width */
+    @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+      :root { --ui-zoom: 1.25; --max-w: 1120px; }
+    }
+    @media (min-width: 1300px) and (min-height: 950px) and (orientation: landscape) {
+      :root { --ui-zoom: 1.5; --max-w: 1120px; }
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -133,6 +151,19 @@
       --safe-left:   env(safe-area-inset-left, 0px);
       --safe-right:  env(safe-area-inset-right, 0px);
     }
+
+    /* Behave like an app, not a web page: no pinch or double-tap zoom
+       (Capacitor only turns off pinch on iOS, so a double tap used to
+       enlarge the page and leave it shifted), no page bounce, and no text
+       selection or callout menu on long press. */
+    * { touch-action: pan-x pan-y; }
+    input[type="range"] { touch-action: pan-y; }
+    html, body {
+      overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea { -webkit-user-select: text; user-select: text; }
 
     html, body {
       height: 100%;
@@ -164,10 +195,6 @@
       inset: 0;
     }
 
-    @media (min-width: 1024px) {
-      #app { padding: 40px; }
-    }
-
     .screen {
       width: 100%;
       max-width: var(--max-w);
@@ -179,45 +206,36 @@
       overflow-y: auto;
       overflow-x: hidden;
       position: relative;
+      /* No backdrop-filter/transform here: either one makes .screen the
+         containing block for the position:fixed popups inside it, which
+         traps them in the column and scrolls them away with the content. */
       background: rgba(13,27,142,0.4);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
       border-right: 1px solid rgba(255,255,255,0.05);
       border-left:  1px solid rgba(255,255,255,0.05);
       /* Pushes every screen's own top bar (back/profile buttons, etc.)
          below the iPhone notch/status bar. Applied here once instead of
          to every individual screen's topbar class so nothing gets missed. */
-      padding-top: var(--safe-top);
+      padding-top: calc(var(--safe-top) / var(--ui-zoom));
+      padding-bottom: calc(var(--safe-bottom) / var(--ui-zoom));
+      zoom: var(--ui-zoom);
     }
 
-    @media (min-width: 1024px) {
-      .screen {
-        height: calc(100% - var(--footer-h) - var(--header-h));
-        max-height: 900px;
-        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-        border: 1px solid rgba(255,255,255,0.1);
-        border-bottom: none;
-        box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-      }
+    /* Screens with a solid top bar: carry its colour up behind the status
+       bar. Home's bottom nav does the same at the bottom itself. */
+    #screen-home, #screen-leaderboard, #screen-settings, #screen-shop, #screen-how-to-play {
+      background: linear-gradient(var(--bg-mid), var(--bg-mid)) top / 100% calc(var(--safe-top) / var(--ui-zoom)) no-repeat var(--bg);
     }
+    /* These scroll inside themselves, so their own lists carry the bottom gap */
+    #screen-home, #screen-leaderboard, #screen-settings, #screen-shop, #screen-how-to-play { padding-bottom: 0; }
     .screen.active { display: flex; }
     .screen:not(.active) { pointer-events: none; }
-
-    /* EXPERIMENTAL — iOS text/UI scale-up. WKWebView renders this app's
-       fixed-px layout noticeably smaller/crisper than Android's Chrome
-       WebView at identical CSS values. Tune this single number and
-       rebuild to test; 1.0 = fully off/reverted. Not verified visually
-       yet — report back what value (if any) looks right. */
-    html[data-forge-os="ios"] .screen {
-      zoom: 1.15;
-    }
 
     /* ── BUTTONS ─────────────────────────────────────────── */
     .btn {
       display: flex; align-items: center; justify-content: center;
       gap: 8px; width: 100%; min-height: 56px;
       border: none; border-radius: var(--radius-pill);
-      font-family: var(--font-pixel); font-size: 10px;
+      font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
       letter-spacing: 0.5px; cursor: pointer;
       transition: transform 0.1s ease;
       -webkit-tap-highlight-color: transparent;
@@ -240,7 +258,7 @@
 
     /* ── INPUTS ──────────────────────────────────────────── */
     .input-label {
-      font-family: var(--font-pixel); font-size: 8px;
+      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
       color: var(--yellow); letter-spacing: 0.5px;
       margin-bottom: 6px; display: block;
     }
@@ -254,7 +272,7 @@
       padding: 0 18px; outline: none;
       transition: border-color 0.2s, box-shadow 0.2s;
     }
-    .input-field::placeholder { color: rgba(255,255,255,0.3); font-weight: 400; }
+    .input-field::placeholder { color: rgba(255,255,255,0.6); font-weight: 400; }
     .input-field:focus {
       border-color: var(--yellow);
       box-shadow: 0 0 0 4px rgba(255,217,61,0.18);
@@ -271,7 +289,7 @@
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 5px 14px; border-radius: var(--radius-pill);
-      font-family: var(--font-pixel); font-size: 8px;
+      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     }
     .badge-yellow { background: rgba(255,217,61,0.18); color: var(--yellow); border: 1px solid rgba(255,217,61,0.4); }
     .badge-green  { background: rgba(6,214,160,0.18);  color: var(--green);  border: 1px solid rgba(6,214,160,0.4); }
@@ -280,8 +298,8 @@
     /* ── DIVIDER ─────────────────────────────────────────── */
     .divider-text {
       display: flex; align-items: center; gap: 12px;
-      color: rgba(255,255,255,0.4);
-      font-family: var(--font-pixel); font-size: 8px; width: 100%;
+      color: rgba(255,255,255,0.6);
+      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; width: 100%;
     }
     .divider-text::before, .divider-text::after {
       content: ''; flex: 1; height: 1px;
@@ -290,16 +308,17 @@
 
     /* ── TOAST ───────────────────────────────────────────── */
     #toast-container {
-      position: fixed; top: 16px; left: 50%;
+      position: fixed; top: calc(var(--safe-top) + 12px); left: 50%;
       transform: translateX(-50%);
       z-index: 9999; display: flex;
       flex-direction: column; gap: 8px;
       pointer-events: none;
-      width: calc(min(var(--max-w), 100vw) - 32px);
+      width: calc(min(var(--sheet-w), 100vw) - 32px);
     }
     .toast {
+      zoom: var(--ui-zoom);
       padding: 12px 18px; border-radius: var(--radius-md);
-      font-family: var(--font-pixel); font-size: 8px; line-height: 1.8;
+      font-family: var(--font-pixel); font-size: 10px; line-height: 1.8;
       animation: toast-in 0.25s ease forwards; pointer-events: all;
     }
     .toast-error   { background: var(--red);    color: #fff; }
@@ -309,6 +328,9 @@
       from { opacity: 0; transform: translateY(-8px); }
       to   { opacity: 1; transform: translateY(0); }
     }
+
+    /* Tutorial tips live on <body>, outside .screen's zoom */
+    #h-highlight-tooltip > *, #lobby-tutorial-tip > * { zoom: var(--ui-zoom); }
 
     /* ── DOT LOADER ──────────────────────────────────────── */
     .dot-loader { display: flex; gap: 6px; align-items: center; }
@@ -369,7 +391,7 @@
     #app-footer {
       position: fixed; bottom: 0; left: 50%;
       transform: translateX(-50%);
-      width: 100%; max-width: var(--max-w);
+      width: 100%; max-width: var(--sheet-w);
       height: calc(var(--footer-h) + var(--safe-bottom));
       padding-bottom: var(--safe-bottom);
       z-index: 400;
@@ -384,8 +406,8 @@
     }
     #app-footer::-webkit-scrollbar { display: none; }
     #app-footer a, #app-footer span {
-      font-family: var(--font-pixel); font-size: 6px;
-      color: rgba(255,255,255,0.38); text-decoration: none;
+      font-family: var(--font-body); font-weight: 800; font-size: 12px;
+      color: rgba(255,255,255,0.6); text-decoration: none;
       letter-spacing: 0.3px; white-space: nowrap; transition: color 0.15s;
     }
     #app-footer a:hover { color: var(--yellow); }
@@ -424,7 +446,7 @@
     .cookie-actions { display: flex; gap: 9px; }
     .cookie-btn {
       flex: 1; height: 38px; border: none; border-radius: 999px;
-      font-family: 'Press Start 2P', monospace; font-size: 6.5px;
+      font-family: var(--font-body); font-weight: 800; font-size: 12px;
       letter-spacing: 0.3px; cursor: pointer;
       transition: transform 0.1s, opacity 0.1s;
       -webkit-tap-highlight-color: transparent;
@@ -433,8 +455,8 @@
     .cookie-accept { background: #FFD93D; color: #1A1A2E; box-shadow: 0 3px 0 #b89a00; }
     .cookie-accept:hover { opacity: 0.92; }
     .cookie-decline {
-      background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.55);
-      border: 1px solid rgba(255,255,255,0.18) !important; font-size: 5.5px;
+      background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.7);
+      border: 1px solid rgba(255,255,255,0.18) !important; font-size: 11px;
     }
     .cookie-decline:hover { background: rgba(255,255,255,0.14); }
 
@@ -445,11 +467,12 @@
       align-items: flex-end; justify-content: center;
     }
     .notif-sheet {
-      width: 100%; max-width: var(--max-w);
+      width: 100%; max-width: var(--sheet-w);
       background: var(--bg-mid);
       border: 1.5px solid rgba(255,255,255,0.12);
       border-bottom: none; border-radius: 20px 20px 0 0;
-      padding: 28px 24px 44px;
+      padding: 28px 24px calc(28px + var(--safe-bottom));
+      zoom: var(--ui-zoom);
       display: flex; flex-direction: column; gap: 20px;
       animation: sheet-up 0.35s cubic-bezier(0.22,1,0.36,1) both;
     }
@@ -474,12 +497,12 @@
       color: rgba(255,255,255,0.75); line-height: 1.4;
     }
     .notif-close {
-      font-family: var(--font-pixel); font-size: 7px;
-      color: rgba(255,255,255,0.3); text-align: center;
+      font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+      color: rgba(255,255,255,0.6); text-align: center;
       cursor: pointer; padding: 4px;
       -webkit-tap-highlight-color: transparent;
     }
-    .notif-close:active { color: rgba(255,255,255,0.55); }
+    .notif-close:active { color: rgba(255,255,255,0.7); }
   </style>
 </head>
 <body>
@@ -495,13 +518,12 @@
 ">
   <div style="font-size:52px;line-height:1;margin-bottom:24px;animation:splash-trophy 1.2s cubic-bezier(0.34,1.56,0.64,1) both;">🏆</div>
   <div style="font-family:'Press Start 2P',monospace;font-size:32px;color:#FFD93D;letter-spacing:8px;line-height:1;animation:splash-title 0.8s cubic-bezier(0.34,1.56,0.64,1) 0.15s both;">FORGE</div>
-  <div style="font-family:'Press Start 2P',monospace;font-size:6px;color:rgba(255,255,255,0.3);letter-spacing:3px;margin-top:10px;animation:splash-title 0.8s ease 0.3s both;">AI TRIVIA SHOWDOWN</div>
+  <div style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);letter-spacing:0.5px;margin-top:10px;animation:splash-title 0.8s ease 0.3s both;">AI TRIVIA SHOWDOWN</div>
   <div style="display:flex;gap:7px;margin-top:48px;animation:splash-title 0.6s ease 0.5s both;">
     <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 0.6s infinite ease-in-out;"></div>
     <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 0.8s infinite ease-in-out;"></div>
     <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 1.0s infinite ease-in-out;"></div>
   </div>
-  <div style="position:absolute;bottom:32px;font-family:'Press Start 2P',monospace;font-size:5px;color:rgba(255,255,255,0.15);letter-spacing:1px;">v1.0.4</div>
 </div>
 
 <style>
@@ -963,6 +985,77 @@ if (_savedSession) {
     if (State.user.reward_day       === undefined) State.user.reward_day       = 0;
   }
 }
+
+/**
+ * On-screen box of an element inside a zoomed .screen, in viewport pixels.
+ * Engines disagree on getBoundingClientRect() under CSS `zoom`: current
+ * Chromium returns real viewport pixels, older WebKit returns them divided
+ * by the zoom. Measuring a probe of known size tells us which one this is.
+ */
+const _screenRectScale = {}; // zoom level -> correction, so the probe runs once per level
+function screenRect(target) {
+  const r = target.getBoundingClientRect();
+  const screen = target.closest('.screen');
+  const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
+  let k = zoom === 1 ? 1 : _screenRectScale[zoom];
+  if (!k) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:0;visibility:hidden;';
+    screen.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    k = width ? (100 * zoom) / width : 1;
+    if (width) _screenRectScale[zoom] = k;
+  }
+  return {
+    top: r.top * k, left: r.left * k, right: r.right * k, bottom: r.bottom * k,
+    width: r.width * k, height: r.height * k, x: r.left * k, y: r.top * k,
+  };
+}
+
+/** Scrolls `target` into its scrolling parents, if any part of it is cut off. */
+function revealTarget(target) {
+  const screen = target.closest('.screen');
+  const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
+  for (let box = target.parentElement; box && screen?.contains(box); box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const t = screenRect(target);
+    const b = screenRect(box);
+    if (t.top >= b.top + 8 && t.bottom <= b.bottom - 8) continue;
+    const delta = t.height > b.height - 16
+      ? t.top - b.top - 8
+      : (t.top + t.bottom) / 2 - (b.top + b.bottom) / 2;
+    box.scrollTop += delta / zoom;
+  }
+}
+
+/**
+ * Calls `onMove(rect)` now and every time `target` moves or resizes, or the
+ * visible area changes. Scrolling, rotation, the keyboard, late data and
+ * fonts all move things, and no single event covers them, so this compares
+ * the position once per frame. Returns a stop function.
+ */
+function followTarget(target, onMove) {
+  let last = '';
+  let frame = 0;
+  const check = () => {
+    if (!target.isConnected) return;
+    const rect = screenRect(target);
+    const vv = window.visualViewport;
+    const key = [rect.top, rect.left, rect.width, rect.height, vv?.height, vv?.offsetTop, window.innerWidth, window.innerHeight].map(Math.round).join();
+    if (key !== last) { last = key; onMove(rect); }
+    frame = requestAnimationFrame(check);
+  };
+  check();
+  return () => cancelAnimationFrame(frame);
+}
+
+// iOS ignores touch-action in some views, and can leave the page shifted
+// after the keyboard closes.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) window.scrollTo(0, 0);
+}, 100));
 
 /**
  * clip-path for a full-screen tutorial dim layer with a hole over `rect`.

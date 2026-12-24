@@ -28,14 +28,14 @@
     text-shadow: 0 2px 0 rgba(0,0,0,0.3);
   }
   .results-subtitle {
-    font-family: var(--font-pixel); font-size: 8px;
-    color: rgba(255,255,255,0.45); letter-spacing: 1px; margin-top: 6px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 1px; margin-top: 6px;
   }
   .results-topic-badge {
     margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;
     padding: 5px 14px; border-radius: var(--radius-pill);
     background: rgba(255,217,61,0.12); border: 1px solid rgba(255,217,61,0.25);
-    font-family: var(--font-pixel); font-size: 7px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 0.3px;
   }
 
@@ -63,8 +63,8 @@
   }
   .team-winner-emoji { font-size: 48px; }
   .team-winner-label {
-    font-family: var(--font-pixel); font-size: 8px;
-    color: rgba(255,255,255,0.55); letter-spacing: 1px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 1px;
   }
   .team-winner-name {
     font-family: var(--font-pixel); font-size: 18px;
@@ -77,9 +77,9 @@
   .team-score-cell { padding: 10px; border-radius: var(--radius-md); text-align: center; }
   .team-score-cell.team-a { background: rgba(230,57,70,0.2); }
   .team-score-cell.team-b { background: rgba(33,150,243,0.2); }
-  .team-score-cell-name { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.55); margin-bottom: 4px; }
+  .team-score-cell-name { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: rgba(255,255,255,0.7); margin-bottom: 4px; }
   .team-score-cell-pts  { font-family: var(--font-pixel); font-size: 14px; color: var(--white); }
-  .team-vs-divider { font-family: var(--font-pixel); font-size: 10px; color: rgba(255,255,255,0.4); }
+  .team-vs-divider { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: rgba(255,255,255,0.6); }
 
   /* ── PODIUM ─────────────────────────────────────────────── */
   .podium-wrap { width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 10px 0; }
@@ -90,7 +90,7 @@
     text-align: center; max-width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .podium-name.is-you { color: var(--yellow); }
-  .podium-pts { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.6); }
+  .podium-pts { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: rgba(255,255,255,0.7); }
   .podium-block {
     border-radius: var(--radius-sm) var(--radius-sm) 0 0; width: 80px;
     display: flex; align-items: center; justify-content: center;
@@ -108,7 +108,7 @@
   }
   @media (max-width: 400px) { .results-lb-card { padding: 16px 12px; } }
   .results-lb-title {
-    font-family: var(--font-pixel); font-size: 9px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 0.5px; margin-bottom: 16px; text-align: center;
   }
   .results-lb-row {
@@ -118,10 +118,10 @@
   }
   .results-lb-row.is-you { background: rgba(255,217,61,0.1); border: 1px solid rgba(255,217,61,0.25); }
   .rlb-main { display: flex; align-items: center; gap: 10px; width: 100%; }
-  .rlb-rank { font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.4); width: 22px; text-align: center; flex-shrink: 0; }
+  .rlb-rank { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: rgba(255,255,255,0.6); width: 22px; text-align: center; flex-shrink: 0; }
   .rlb-name { flex: 1; font-family: var(--font-body); font-size: 14px; font-weight: 800; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rlb-name.is-you { color: var(--yellow); }
-  .rlb-score { font-family: var(--font-pixel); font-size: 9px; color: var(--white); }
+  .rlb-score { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); }
   .rlb-bar-wrap { width: 100%; background: rgba(255,255,255,0.05); height: 3px; border-radius: 2px; margin-top: 8px; overflow: hidden; }
   .rlb-bar-fill { height: 100%; background: var(--yellow); transition: width 1s ease; }
   /* Team colour stripe on LB row */
@@ -137,14 +137,14 @@
     background: rgba(255,217,61,0.08); border: 2px solid rgba(255,217,61,0.3);
     display: flex; flex-direction: column; gap: 8px;
   }
-  .my-result-label { font-family: var(--font-pixel); font-size: 8px; color: rgba(255,255,255,0.5); }
+  .my-result-label { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: rgba(255,255,255,0.7); }
   .my-result-score {
     font-family: var(--font-pixel); font-size: 32px; color: var(--yellow);
     text-shadow: 0 0 20px rgba(255,217,61,0.4);
   }
   .my-result-rank { font-family: var(--font-body); font-size: 16px; font-weight: 800; color: rgba(255,255,255,0.8); }
   .my-economy-delta {
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px;
     color: var(--green); line-height: 1.8;
   }
   .results-save-note {
@@ -174,11 +174,11 @@
   .duel-result-banner.tie  { background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.2); }
   .duel-result-emoji { font-size: 48px; }
   .duel-result-title { font-family: var(--font-pixel); font-size: 15px; color: var(--white); letter-spacing: 1px; line-height: 1.5; }
-  .duel-result-sub   { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.55); letter-spacing: 0.5px; line-height: 2; }
+  .duel-result-sub   { font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.7); letter-spacing: 0.5px; line-height: 2; }
   .duel-score-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-top: 6px; }
   .duel-score-cell { padding: 10px; border-radius: var(--radius-md); background: rgba(255,255,255,0.05); }
   .duel-score-cell.me { background: rgba(255,217,61,0.12); }
-  .duel-score-cell-name { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.55); margin-bottom: 4px; word-break: break-word; }
+  .duel-score-cell-name { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: rgba(255,255,255,0.7); margin-bottom: 4px; word-break: break-word; }
   .duel-score-cell-pts  { font-family: var(--font-pixel); font-size: 14px; color: var(--white); }
   .duel-reactions-row { display: flex; justify-content: center; gap: 14px; margin-top: 4px; }
   .duel-reaction-btn {
@@ -198,7 +198,7 @@
     20%  { opacity: 1; }
     to   { transform: translate(-50%, -140px) scale(1.25); opacity: 0; }
   }
-  .duel-rematch-note { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.5); text-align: center; letter-spacing: 0.5px; line-height: 2; }
+  .duel-rematch-note { font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.7); text-align: center; letter-spacing: 0.5px; line-height: 2; }
 </style>
 
 <div class="results-wrap" id="results-wrap">
@@ -234,12 +234,12 @@
       <div id="solo-stats-nest" style="display:none;">
         <div class="solo-stat-grid">
           <div class="solo-stat">
-            <span id="solo-accuracy" style="display:block;font-family:var(--font-pixel);font-size:12px;margin-bottom:6px;">0%</span>
-            <span style="font-family:var(--font-pixel);font-size:7px;color:rgba(255,255,255,0.4);">ACCURACY</span>
+            <span id="solo-accuracy" style="display:block;font-family:var(--font-pixel);font-size:12px;line-height:1.4;margin-bottom:6px;">0%</span>
+            <span style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:rgba(255,255,255,0.6);">ACCURACY</span>
           </div>
           <div class="solo-stat">
-            <span id="solo-high-score" style="display:block;font-family:var(--font-pixel);font-size:12px;margin-bottom:6px;">0</span>
-            <span style="font-family:var(--font-pixel);font-size:7px;color:rgba(255,255,255,0.4);">HIGH SCORE</span>
+            <span id="solo-high-score" style="display:block;font-family:var(--font-pixel);font-size:12px;line-height:1.4;margin-bottom:6px;">0</span>
+            <span style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:rgba(255,255,255,0.6);">HIGH SCORE</span>
           </div>
         </div>
         <p id="solo-best-note" style="margin-top:16px;font-family:var(--font-body);font-size:13px;font-weight:800;color:var(--green);text-align:center;"></p>
@@ -254,12 +254,12 @@
       <p class="my-economy-delta" id="my-economy-delta"></p>
       <p class="results-save-note" id="results-save-note"></p>
       <div id="entry-fee-recovery" style="display:none;margin-top:10px;width:100%;">
-        <button class="btn btn-secondary" style="height:44px;font-size:8px;" onclick="recoverEntryFee()" id="entry-fee-recovery-btn">
+        <button class="btn btn-secondary" style="height:44px;font-size:10px;" onclick="recoverEntryFee()" id="entry-fee-recovery-btn">
           🎥 &nbsp;WATCH AD TO RECOVER ENTRY FEE
         </button>
       </div>
       <div id="double-winnings" style="display:none;margin-top:10px;width:100%;">
-        <button class="btn btn-secondary" style="height:44px;font-size:8px;" onclick="doubleWinnings()" id="double-winnings-btn">
+        <button class="btn btn-secondary" style="height:44px;font-size:10px;" onclick="doubleWinnings()" id="double-winnings-btn">
           🎥 &nbsp;WATCH AD TO DOUBLE YOUR WINNINGS
         </button>
       </div>
