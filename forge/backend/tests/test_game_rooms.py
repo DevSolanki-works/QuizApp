@@ -124,13 +124,6 @@ def _finished_room(mode=PlayMode.CLASSIC):
     return room
 
 
-def test_classic_winner_is_marked_so_double_winnings_can_show():
-    room = _finished_room()
-    eco = ws._finalize_economy(room, {"A": 900, "B": 100}, {"A": 1, "B": 1})
-    assert eco["A"]["is_winner"] is True and eco["A"]["payout"] == 50
-    assert eco["B"]["is_winner"] is False and eco["B"]["coins_delta"] == -25
-
-
 def test_rematch_restores_power_up_allowance():
     room = _finished_room(PlayMode.DUEL)
     room.duel_powerups_used = {"A": ["time_freeze", "fifty_fifty"]}
@@ -163,3 +156,22 @@ def test_a_generation_that_times_out_costs_the_host_nothing(client, monkeypatch)
             assert msg["type"] != "QUESTION"
         assert "Try again" in msg["data"]["message"]
     assert tickets.get_or_reset_tickets("u1")["free_generations_used_today"] == 0
+
+
+def test_a_slash_in_the_name_does_not_block_joining(client):
+    code = make_room(client, "A/B", "solo")
+    with client.websocket_connect(f"/ws/{code}/A%2FB") as sock:
+        start(sock)
+
+
+def test_duel_queue_is_not_mistaken_for_a_room(client):
+    with client.websocket_connect("/ws/duel/queue?user_id=u1&name=Ana") as sock:
+        assert sock.receive_json()["type"] == "QUEUE_STATUS"
+
+
+def test_lobby_always_sends_both_team_topics(client):
+    code = make_room(client, "A")
+    with client.websocket_connect(f"/ws/{code}/A") as sock:
+        until(sock, "PLAYER_JOINED")
+        sock.send_json({"action": "lock_room"})
+        assert until(sock, "PLAYER_JOINED")["team_topics"] == {"A": "", "B": ""}

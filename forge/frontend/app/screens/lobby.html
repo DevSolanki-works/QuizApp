@@ -788,7 +788,7 @@ function onLobbyShow() {
       }
     }
     if (data.team_names)  _teamNames  = data.team_names;
-    if (data.team_topics) _teamTopics = data.team_topics;
+    if (data.team_topics) _teamTopics = { A:'', B:'', ...data.team_topics };
     
     // Always update mode from server
     if (data.lobby_mode) {
@@ -814,6 +814,7 @@ function onLobbyShow() {
   });
 
   WS.on('GAME_STARTING', (data) => {
+    _clearLobbyTutorialGuide();  // lives on <body>, so it would cover the game
     State.topic       = data.topic;
     State.playMode    = data.play_mode    || 'classic';
     State.mode        = data.mode         || 'medium';
@@ -1326,7 +1327,7 @@ function _renderTeamColumns() {
         </div>
       </div>` : (topicVal
         ? `<p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.3);text-align:center;">${_escHtml(topicVal)}</p>`
-        : (teamHost ? `<p class="team-empty-note">WAITING FOR ${teamHost.toUpperCase()}<br>TO PICK A TOPIC</p>` : ''));
+        : (teamHost ? `<p class="team-empty-note">WAITING FOR ${_escHtml(teamHost.toUpperCase())}<br>TO PICK A TOPIC</p>` : ''));
 
     // Join button: show if not yet in any team; show "✓ JOINED" if on this team
     // SWAP TEAM button: show if joined other team AND NOT that team's host
@@ -1675,5 +1676,4 @@ function lobbyGoHome() {
   WS.off('PLAYER_JOINED'); WS.off('GAME_STARTING'); WS.off('ERROR'); WS.off('LOBBY_MODE_CHANGED');
   goTo('home');
 }
-function _escHtml(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
 </script>

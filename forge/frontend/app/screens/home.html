@@ -1593,8 +1593,7 @@ function hSignOut() {
 
 async function hStartSolo() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'solo');
     _hSetRoomState(data, name, 'solo');
@@ -1605,8 +1604,7 @@ async function hStartSolo() {
 
 async function hCreateRoom() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'classic');
     _hSetRoomState(data, name, 'classic');
@@ -1635,8 +1633,7 @@ function hEnterDuel() {
 
 async function hCreateTeamRoom() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'classic');
     _hSetRoomState(data, name, 'classic');
@@ -1685,8 +1682,7 @@ async function hJoinRoomConfirm() {
     Toast.error('Enter a 4-character room code!');
     return;
   }
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
 
   const btn = document.getElementById('h-join-btn');
   if (btn) { btn.textContent = '⏳'; btn.disabled = true; }

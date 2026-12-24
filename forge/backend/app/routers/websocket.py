@@ -501,7 +501,6 @@ def _finalize_economy(
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
                         "payout":         info["payout"],
-                        "is_winner":      True,
                     }
                 else:
                     economy[name] = {
@@ -510,7 +509,6 @@ def _finalize_economy(
                         "coins":          profile_after["coins"],
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
-                        "is_winner":      False,
                     }
 
     room.economy_finalized = True
@@ -1049,7 +1047,8 @@ async def _handle_disconnect(room_code: str, room, player_name: str, websocket: 
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────
 
-@router.websocket("/ws/{room_code}/{player_name}")
+# ":path" lets a name containing "/" through; without it those players get a 403.
+@router.websocket("/ws/{room_code}/{player_name:path}")
 async def websocket_endpoint(
     websocket: WebSocket,
     room_code: str,

@@ -642,8 +642,6 @@ async function doubleSoloCoins() {
       }
     }
     if (data) {
-            State.user.free_generations_used_today = data.free_generations_used_today;
-            Session.save();
             if (typeof Analytics !== 'undefined') {
               Analytics.track('ad_reward_granted', { trigger: 'solo_double_coins', amount: bonus });
             }
@@ -1090,9 +1088,5 @@ async function duelResultsHome() {
     try { await Interstitial.show(); } catch (e) { console.warn('[Ad] Duel-exit interstitial skipped:', e); }
   }
   resultsGoHome();
-}
-
-function _escHtml(s) {
-  return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
 }
 </script>

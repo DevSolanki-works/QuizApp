@@ -127,7 +127,8 @@ class Room(BaseModel):
     )
     # team_topics: { "A" → "Movies", "B" → "Cricket" }
     # Host triggers a random pick; the winner becomes room.topic
-    team_topics: dict[str, str] = Field(default_factory=dict)
+    # Both keys always exist: released apps crash in the lobby without them.
+    team_topics: dict[str, str] = Field(default_factory=lambda: {"A": "", "B": ""})
     # The resolved topic after randomisation (also used by classic/solo)
     topic: str = ""
 
