@@ -1,6 +1,6 @@
 -- PERMANENT: deletes the challenges table and its daily cleanup job.
 -- Challenge a Friend was removed from the app and server in December 2026.
--- Run only after the server without it is live. There is no undo file.
+-- Run on the live database on 2026-12-24, when the table was empty. No undo file.
 
 begin;
 

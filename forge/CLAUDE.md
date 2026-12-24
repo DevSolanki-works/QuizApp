@@ -130,7 +130,7 @@ Wrapper: `frontend/app/app-update.js`, via `@capawesome/capacitor-app-update`. Z
 
 ### Phase 1 — Async Challenge Mode ("Challenge a Friend") — REMOVED (December 2026)
 
-Dev removed it because it got almost no use. Don't rebuild it without asking. Released apps up to Android 1.6.9 / iOS 1.1.3 still show the button: the server answers `/challenges/*` with FastAPI's default 404, which those apps handle (a toast on create; pending ones are dropped because the message contains "not found"). Dropping the database table is `supabase/03_drop_challenges.sql`.
+Dev removed it because it got almost no use. Don't rebuild it without asking. Released apps up to Android 1.6.9 / iOS 1.1.3 still show the button: the server answers `/challenges/*` with FastAPI's default 404, which those apps handle (a toast on create; pending ones are dropped because the message contains "not found"). The database table and the `forge-app` Vercel project were deleted too.
 
 ### Phase 2 — Sync 1v1 Duel Queue
 
