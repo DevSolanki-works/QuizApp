@@ -18,7 +18,6 @@ create table public.donations (
   id bigint generated always as identity primary key, display_name text, google_id text,
   amount_inr numeric, upi_txn_id text unique, status text default 'pending');
 create table public.push_tokens (user_id text primary key, fcm_token text);
-create table public.challenges (code text primary key, completed_at float8);
 create view public.donor_leaderboard as
   select display_name, sum(amount_inr) as total_donated from public.donations where status = 'approved' group by 1;
 create function public.rls_auto_enable() returns void language sql as 'select';
@@ -26,14 +25,12 @@ create function public.rls_auto_enable() returns void language sql as 'select';
 alter table public.leaderboard enable row level security;
 alter table public.donations   enable row level security;
 alter table public.push_tokens enable row level security;
-alter table public.challenges  enable row level security;
 create policy a on public.leaderboard for select using (true);
 create policy b on public.leaderboard for insert with check (true);
 create policy c on public.leaderboard for update using (true);
 create policy d on public.donations for insert with check (true);
 create policy e on public.donations for select using (true);
 create policy f on public.push_tokens for all using (true);
-create policy g on public.challenges for all using (true);
 
 insert into public.leaderboard values ('ana','Ana',500,60), ('ben','Ben',300,50), ('apple:cat','Cat',100,50);
 insert into public.donations (display_name, amount_inr, upi_txn_id, status) values ('Ana', 100, 'txn-0', 'approved');
