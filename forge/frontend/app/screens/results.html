@@ -518,8 +518,8 @@ async function resultsBackToHome() {
   const alreadyShowedRewardedAd = _soloDoubleUsed || _doubleWinAdUsed || _entryFeeAdUsed;
   if (!alreadyShowedRewardedAd && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
     try {
-      await Interstitial.show();
-      if (typeof Analytics !== 'undefined') {
+      const shown = await Interstitial.show();
+      if (shown && typeof Analytics !== 'undefined') {
         Analytics.logEvent('interstitial_shown', { trigger: 'results_exit', play_mode: State.playMode });
       }
     } catch (e) {
