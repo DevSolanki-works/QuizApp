@@ -4,8 +4,8 @@ Power-Ups for Forge — coin-purchased, inventory-held, used mid-game.
 DESIGN (July 2026):
   Power-ups are a pure COIN SINK — the first recurring one in the economy
   (coins previously only left via room entry fees). Players buy them in the
-  Shop, hold them as an inventory dict inside the file-backed profile store
-  (same pattern as tickets), and spend them in-game via the room WebSocket's
+  Shop, hold them as an inventory dict in their saved profile (see
+  profiles.py), and spend them in-game via the room WebSocket's
   "use_powerup" action.
 
 MODE RULES (enforced in websocket.py, catalogued here):
@@ -77,78 +77,68 @@ class PowerupError(ValueError):
     """Raised when a purchase or consumption cannot be performed."""
 
 
-def _inventory(profile: dict[str, Any]) -> dict[str, int]:
-    inv = profile.setdefault("powerups", {})
-    if not isinstance(inv, dict):
-        inv = profile["powerups"] = {}
-    return inv
+def _counts(profile: dict[str, Any]) -> dict[str, int]:
+    """How many of each power-up a player owns."""
+    owned = profile.get("powerups") or {}
+    return {pid: int(owned.get(pid, 0)) for pid in POWERUP_CATALOG}
 
 
 def catalog_payload() -> list[dict[str, Any]]:
     """Catalog in a stable, client-renderable shape."""
-    return [
-        {"id": pid, **{k: v for k, v in entry.items()}}
-        for pid, entry in POWERUP_CATALOG.items()
-    ]
+    return [{"id": pid, **entry} for pid, entry in POWERUP_CATALOG.items()]
 
 
 def get_state(user_id: str) -> dict[str, Any]:
     """Return the catalog plus this user's owned counts."""
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        inv = _inventory(profile)
-        return {
-            "catalog": catalog_payload(),
-            "inventory": {pid: int(inv.get(pid, 0)) for pid in POWERUP_CATALOG},
-        }
+    return {"catalog": catalog_payload(), "inventory": _counts(profiles.get_profile(user_id))}
 
 
 def buy(user_id: str, powerup_id: str) -> dict[str, Any]:
-    """Buy one power-up with coins. Raises PowerupError on any failure."""
+    """Buy one power-up with coins. Raises ValueError if that isn't possible."""
     entry = POWERUP_CATALOG.get(powerup_id)
     if not entry:
         raise PowerupError("Unknown power-up.")
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        coins = float(profile.get("coins", profiles.INITIAL_COINS))
-        price = float(entry["price"])
-        if coins < price:
-            raise PowerupError(f"Not enough coins — {entry['name']} costs {entry['price']} 🪙.")
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        profiles.spend_coins(
+            profile, entry["price"], f"Not enough coins — {entry['name']} costs {entry['price']} 🪙."
+        )
+        counts = _counts(profile)
+        counts[powerup_id] += 1
+        profile["powerups"] = counts
+        return {"coins": profile["coins"], "inventory": counts}
 
-        profile["coins"] = coins - price
-        inv = _inventory(profile)
-        inv[powerup_id] = int(inv.get(powerup_id, 0)) + 1
-
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return {
-            "coins": float(profile["coins"]),
-            "inventory": {pid: int(inv.get(pid, 0)) for pid in POWERUP_CATALOG},
-        }
+    return profiles.update(user_id, change)
 
 
 def consume(user_id: str, powerup_id: str) -> bool:
-    """
-    Spend one owned power-up. Returns True if one was available and consumed,
-    False otherwise (never raises — the WS caller turns False into an ERROR).
-    """
+    """Spend one owned power-up. Returns False if the player has none."""
     if powerup_id not in POWERUP_CATALOG:
         return False
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id)
-        if not profile:
-            return False
-        inv = _inventory(profile)
-        if int(inv.get(powerup_id, 0)) < 1:
-            return False
-        inv[powerup_id] = int(inv[powerup_id]) - 1
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return True
+
+    def change(profile: dict[str, Any]) -> None:
+        counts = _counts(profile)
+        if counts[powerup_id] < 1:
+            raise PowerupError("None left.")
+        counts[powerup_id] -= 1
+        profile["powerups"] = counts
+
+    try:
+        profiles.update(user_id, change)
+    except PowerupError:
+        return False
+    return True
+
+
+def give_back(user_id: str, powerup_id: str) -> None:
+    """Return a power-up that was spent but never took effect."""
+
+    def change(profile: dict[str, Any]) -> None:
+        counts = _counts(profile)
+        counts[powerup_id] += 1
+        profile["powerups"] = counts
+
+    profiles.update(user_id, change)
 
 
 def allowed_in_mode(powerup_id: str, play_mode: str) -> bool:

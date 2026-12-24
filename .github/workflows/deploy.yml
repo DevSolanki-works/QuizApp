@@ -48,6 +48,16 @@ jobs:
           docker push us-central1-docker.pkg.dev/quiz-app-forge/forge/backend:latest
           docker push us-central1-docker.pkg.dev/quiz-app-forge/forge/backend:${{ github.sha }}
 
+      # The new server keeps balances in player_wallets, so stop here rather than
+      # go live without it. Fix: run forge/supabase/04_wallets.sql, then re-run this.
+      - name: Check that the balances table exists
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/player_wallets?select=google_id&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not
@@ -60,7 +70,7 @@ jobs:
             --platform managed \
             --region us-central1 \
             --allow-unauthenticated \
-            --set-env-vars GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},GEMINI_MODEL=gemini-2.5-flash-lite,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false \
+            --set-env-vars GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},GEMINI_MODEL=gemini-2.5-flash-lite,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false,WALLETS_IN_DATABASE=true \
             --update-secrets FIREBASE_SERVICE_ACCOUNT_JSON=FIREBASE_SERVICE_ACCOUNT_JSON:latest,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest \
             --min-instances 0 \
             --max-instances 1 \

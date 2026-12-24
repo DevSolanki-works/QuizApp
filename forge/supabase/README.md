@@ -2,6 +2,7 @@
 
 SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself.
 `00` to `02` don't change or delete player data; they only change who may do what.
+`04` and `05` copy balances to a new table without changing them.
 
 | File | What it does | Run it when |
 | --- | --- | --- |
@@ -9,10 +10,37 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `01_players_and_donations.sql` | Players can write only their own leaderboard row. Donations can only be submitted as pending, and can't be read. | The website change is live. Released apps already work with it. |
 | `02_server_only_tables.sql` | Only the server can touch `push_tokens`. | The server is running with `SUPABASE_SECRET_KEY` set. Otherwise notifications can't be set up. |
 | `03_drop_challenges.sql` | **Permanent.** Deletes the `challenges` table and its daily cleanup job. | Already run on the live database on 2026-12-24. |
+| `04_wallets.sql` | Adds `player_wallets`, where the server keeps the real balances. Apps can't read or change it. The leaderboard row becomes a copy. | **Before** deploying the server with `WALLETS_IN_DATABASE=true`. Changes nothing until then. |
+| `05_finish_wallets.sql` | Opens a wallet for everyone else, with the balance they have now. | Right after that deploy. |
 
-`01_undo.sql` and `02_undo.sql` put the old open rules back if something breaks.
+`01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 
 `tests/run.sh` checks all of this against a throwaway local Postgres.
 
-A player's own balance is still sent by their own app, so these rules stop people
-changing *other* players' coins, not inflating their own.
+## Balances
+
+`player_wallets` is the only place balances count. To correct one by hand, edit
+it there: numbers typed into `leaderboard` are replaced by the wallet's.
+
+Apps up to Android 1.6.9 and iOS 1.1.3 still write balances to their
+`leaderboard` row. The write succeeds, so they keep working, but the database
+swaps in the real numbers. Claiming the daily reward is also such a write: the
+database checks the date and pays the reward itself.
+
+Still possible with a modified app: collecting an ad reward without watching the
+ad. The server limits those to 5 tickets a day and one bonus per finished game.
+
+## Backups
+
+`.github/workflows/backup.yml` runs `backup.py` every night and stores the file
+in the private bucket `gs://quiz-app-forge-backups`, which keeps 30 days.
+GitHub emails the repository owner if a run fails.
+
+To put a backup back (it overwrites the rows in the file):
+
+```
+gcloud storage ls gs://quiz-app-forge-backups/
+gcloud storage cp gs://quiz-app-forge-backups/<file> .
+SUPABASE_URL=https://ffstsbwkianjcjpqvmtv.supabase.co SUPABASE_SECRET_KEY=... \
+  python3 backup.py restore <file>
+```

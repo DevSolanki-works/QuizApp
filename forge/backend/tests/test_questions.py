@@ -1,24 +1,8 @@
-"""Saved balances after a server restart, and question sourcing."""
+"""Question sourcing."""
 
 import asyncio
 
-import pytest
-
-from app.services import ai, profiles, quick_picks, tickets
-
-
-def test_balance_is_restored_when_the_server_store_was_wiped(monkeypatch):
-    saved = {"coins": 5000, "trophies": 310, "tickets_today": 7,
-             "ad_tickets_used_today": 1, "last_ticket_date": "2026-01-01"}
-    monkeypatch.setattr(profiles, "_fetch_saved_balances", lambda uid: saved, raising=False)
-    after = profiles.apply_delta("u1", coins_delta=10)
-    assert (after["coins"], after["trophies"]) == (5010, 310)
-    assert tickets.get_or_reset_tickets("u1")["tickets_today"] == 7
-
-
-def test_brand_new_player_gets_starter_balance(monkeypatch):
-    monkeypatch.setattr(profiles, "_fetch_saved_balances", lambda uid: None, raising=False)
-    assert profiles.get_profile("new")["coins"] == profiles.INITIAL_COINS
+from app.services import ai, quick_picks
 
 
 def test_general_knowledge_is_served_from_the_bank():

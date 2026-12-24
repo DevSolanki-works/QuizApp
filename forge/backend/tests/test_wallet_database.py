@@ -1,0 +1,197 @@
+"""The same balances against a real Postgres and PostgREST, the software Supabase runs.
+
+Skipped unless both are around: put `postgrest` on the PATH or set POSTGREST_BIN,
+and set PGBIN if PostgreSQL's server programs aren't on the PATH.
+"""
+
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from pathlib import Path
+
+import httpx
+import jwt
+import pytest
+
+from app.core.config import settings
+from app.services import powerups, profiles, tickets
+from test_economy import play_classic
+
+SQL = Path(__file__).resolve().parents[2] / "supabase"
+PGBIN = os.environ.get("PGBIN", "")
+POSTGREST = os.environ.get("POSTGREST_BIN") or shutil.which("postgrest")
+INITDB = shutil.which("initdb", path=PGBIN or None)
+SECRET = "a-test-secret-that-is-at-least-32-characters"
+
+pytestmark = pytest.mark.skipif(not (POSTGREST and INITDB), reason="needs PostgreSQL and PostgREST")
+
+
+def token(role, sub=""):
+    return jwt.encode({"role": role, "sub": f"00000000-0000-0000-0000-00000000000{sub}"}, SECRET, "HS256")
+
+
+@pytest.fixture(scope="module")
+def supabase(tmp_path_factory):
+    """A database with every rule applied, behind the REST API. Yields (url, run_sql)."""
+    tmp = tmp_path_factory.mktemp("pg")
+    # Postgres refuses to run as root.
+    as_user = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else []
+    if as_user:
+        for folder in (tmp, *tmp.parents[:2]):
+            folder.chmod(0o777)
+    tool = lambda name: os.path.join(os.path.dirname(INITDB), name)
+    run = lambda *cmd: subprocess.run([*as_user, *map(str, cmd)], check=True, capture_output=True, text=True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    run(INITDB, "-D", tmp / "db", "-U", "postgres", "-A", "trust")
+    run(tool("pg_ctl"), "-D", tmp / "db", "-o", f"-k {tmp} -c listen_addresses=''", "-l", tmp / "log", "-w", "start")
+    psql = ["psql", "-h", str(tmp), "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-qtA"]
+    sql = lambda text: subprocess.run([*psql, "-c", text], check=True, capture_output=True, text=True).stdout.strip()
+    api = None
+    try:
+        for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets"):
+            subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
+        api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
+            "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
+            "PGRST_DB_ANON_ROLE": "anon", "PGRST_JWT_SECRET": SECRET, "PGRST_SERVER_PORT": str(port),
+        })
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(100):
+            try:
+                if httpx.get(f"{url}/leaderboard").status_code == 200:
+                    break
+            except httpx.TransportError:
+                pass
+            time.sleep(0.1)
+        yield url, sql
+    finally:
+        if api:
+            api.kill()
+        run(tool("pg_ctl"), "-D", tmp / "db", "-m", "immediate", "stop")
+
+
+@pytest.fixture
+def db(supabase, monkeypatch):
+    """Point the server at that database, with Ana back at 500 coins, 60 trophies, 3 tickets."""
+    url, sql = supabase
+    sql("update public.player_wallets set coins = 500, trophies = 60, tickets_today = 3, data = '{}', "
+        "last_reward_date = '', reward_day = 0 where google_id = 'ana'")
+
+    def drop_prefix(request):
+        request.url = request.url.copy_with(path=request.url.path.removeprefix("/rest/v1"))
+
+    monkeypatch.setattr(settings, "WALLETS_IN_DATABASE", True)
+    monkeypatch.setattr(settings, "SUPABASE_URL", url)
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", token("service_role"))
+    monkeypatch.setattr(profiles, "_http", httpx.Client(event_hooks={"request": [drop_prefix]}))
+    return url, sql
+
+
+def as_app(url, method, path, **kwargs):
+    """What a released app sends: Ana's own session, straight to the database."""
+    headers = {"Authorization": f"Bearer {token('authenticated', 'a')}",
+               "Prefer": "return=representation,resolution=merge-duplicates"}
+    return httpx.request(method, f"{url}/{path}", headers=headers, **kwargs)
+
+
+def leaderboard(url):
+    return httpx.get(f"{url}/leaderboard?google_id=eq.ana").json()[0]
+
+
+def test_changes_are_saved_and_shown_on_the_leaderboard(db):
+    url, _ = db
+    assert profiles.apply_delta("ana", coins_delta=30, trophies_delta=-100)["trophies_delta"] == -60
+    powerups.buy("ana", "time_freeze")
+    assert powerups.get_state("ana")["inventory"]["time_freeze"] == 1
+    row = leaderboard(url)
+    assert (row["coins"], row["trophies"], row["tickets_today"]) == (520, 0, 3)
+
+
+def test_simultaneous_changes_all_count(db):
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: profiles.apply_delta("ana", coins_delta=1), range(4)))
+    assert profiles.get_profile("ana")["coins"] == 504
+
+
+def test_a_save_that_landed_but_timed_out_is_not_repeated(db, monkeypatch):
+    real, lost = profiles._db, []
+
+    def flaky(method, path, **kwargs):
+        result = real(method, path, **kwargs)
+        if method == "PATCH" and not lost:
+            lost.append(1)
+            raise httpx.ReadTimeout("answer lost")
+        return result
+
+    monkeypatch.setattr(profiles, "_db", flaky)
+    assert profiles.apply_delta("ana", coins_delta=10)["coins"] == 510
+    assert profiles.get_profile("ana")["coins"] == 510
+
+
+def test_unknown_account_reads_as_new_but_cannot_be_changed(db):
+    assert profiles.get_profile("nobody")["coins"] == 200
+    with pytest.raises(profiles.WalletError):
+        profiles.apply_delta("nobody", coins_delta=10)
+
+
+def test_released_app_cannot_raise_its_balance(db):
+    url, _ = db
+    r = as_app(url, "POST", "leaderboard?on_conflict=google_id", json={
+        "google_id": "ana", "display_name": "Ana", "coins": 99999, "trophies": 999, "tickets_today": 99})
+    assert r.status_code == 200
+    assert (r.json()[0]["coins"], r.json()[0]["trophies"], r.json()[0]["tickets_today"]) == (500, 60, 3)
+    assert as_app(url, "GET", "player_wallets").status_code in (401, 403)
+    assert as_app(url, "POST", "rpc/wallet_open", json={"p_google_id": "ana"}).status_code in (401, 403)
+
+
+def test_released_app_daily_reward_still_pays(db):
+    url, _ = db
+    today = date.today().isoformat()
+    claim = {"google_id": "ana", "display_name": "Ana", "last_reward_date": today, "reward_day": 1,
+             "coins": 510, "trophies": 60}
+    for _ in range(2):  # the second is a double tap
+        r = as_app(url, "POST", "leaderboard?on_conflict=google_id&select=coins,reward_day,last_reward_date", json=claim)
+        assert r.json() == [{"coins": 510, "reward_day": 1, "last_reward_date": today}]
+    state = tickets.daily_reward_tickets("ana")
+    assert (state["ok"], state["granted"], state["tickets_today"]) == (True, 1, 4)
+    assert profiles.get_profile("ana")["coins"] == 510
+
+
+def test_a_whole_game_is_paid_out(db, client):
+    url, sql = db
+    before = profiles.get_profile("ben")["coins"]
+    economy = play_classic(client, "ana", "ben")
+    assert (economy["Ana"]["coins"], leaderboard(url)["coins"]) == (525, 525)
+    assert profiles.get_profile("ben")["coins"] == before - 25
+
+
+def test_deleting_an_account_removes_everything(db):
+    url, sql = db
+    profiles.delete_profile("ben")
+    assert sql("select (select count(*) from leaderboard where google_id = 'ben') + "
+               "(select count(*) from player_wallets where google_id = 'ben')") == "0"
+
+
+def test_a_backup_can_be_restored(db, tmp_path):
+    url, sql = db
+    folder = Path(tmp_path) / "backup.json.gz"
+    script = [sys.executable, "-c", f"""
+import runpy, sys, urllib.request
+real = urllib.request.Request
+urllib.request.Request = lambda url, **kw: real(url.replace("/rest/v1", ""), **kw)
+sys.argv = ["backup.py", sys.argv[1], {str(folder)!r}]
+runpy.run_path({str(SQL / "backup.py")!r}, run_name="__main__")
+"""]
+    env = {**os.environ, "SUPABASE_URL": url, "SUPABASE_SECRET_KEY": settings.SUPABASE_SECRET_KEY}
+    powerups.buy("ana", "time_freeze")
+    subprocess.run([*script, "save"], check=True, env=env)
+    sql("delete from leaderboard; delete from player_wallets")
+    subprocess.run([*script, "restore"], check=True, env=env)
+    assert (leaderboard(url)["coins"], leaderboard(url)["trophies"]) == (490, 60)
+    assert powerups.get_state("ana")["inventory"]["time_freeze"] == 1

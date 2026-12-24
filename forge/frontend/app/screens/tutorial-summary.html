@@ -90,17 +90,12 @@ async function _tsumGrantRewardIfSignedIn() {
       if (typeof _markLocalEconomyWrite === 'function') _markLocalEconomyWrite();
 
       try {
+        // The claim above already added the bonus ticket.
         const ticketState = await API.getTickets(State.user.id);
-        await API.syncTickets(
-          State.user.id,
-          Number(ticketState.tickets_today || 0) + 1,
-          ticketState.ad_tickets_used_today || 0,
-          ticketState.last_ticket_date || ''
-        );
-        State.user.tickets_today = Number(ticketState.tickets_today || 0) + 1;
+        State.user.tickets_today = ticketState.tickets_today;
         Session.save();
       } catch (e) {
-        console.warn('[Tutorial] Ticket reward grant failed (non-fatal):', e);
+        console.warn('[Tutorial] Ticket refresh failed (non-fatal):', e);
       }
       if (typeof lbUpsertPlayer === 'function') {
         lbUpsertPlayer(State.user.id, State.user.name, State.user.coins, State.user.trophies).catch(() => {});

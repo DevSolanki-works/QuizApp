@@ -155,7 +155,7 @@ def test_a_generation_that_times_out_costs_the_host_nothing(client, monkeypatch)
         while (msg := sock.receive_json())["type"] != "ERROR":
             assert msg["type"] != "QUESTION"
         assert "Try again" in msg["data"]["message"]
-    assert tickets.get_or_reset_tickets("u1")["free_generations_used_today"] == 0
+    assert tickets.get_tickets("u1")["free_generations_used_today"] == 0
 
 
 def test_a_slash_in_the_name_does_not_block_joining(client):

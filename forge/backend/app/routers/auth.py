@@ -2,6 +2,7 @@
 Authentication router for Google Login.
 """
 
+import asyncio
 import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -9,7 +10,7 @@ from google.oauth2 import id_token
 from google.auth.transport import requests
 
 from app.core.config import settings
-from app.services.profiles import get_or_create_profile
+from app.services.profiles import get_profile
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -49,7 +50,7 @@ async def google_auth(body: GoogleAuthRequest):
 
         logger.info("Successfully authenticated user %s (%s)", name, email)
 
-        profile = get_or_create_profile(userid, email=email, name=name, picture=picture)
+        profile = await asyncio.to_thread(get_profile, userid)
 
         return UserInfo(
             id=userid,

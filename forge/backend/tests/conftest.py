@@ -8,7 +8,6 @@ from pathlib import Path
 _TMP = tempfile.mkdtemp(prefix="forge-tests-")
 os.environ["PROFILE_STORE_PATH"] = os.path.join(_TMP, "data", "profiles.json")
 os.environ["GEMINI_API_KEY"] = ""
-os.environ["PROFILE_HYDRATE_FROM_SUPABASE"] = "false"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest

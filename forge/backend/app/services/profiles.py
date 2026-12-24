@@ -1,9 +1,13 @@
 """
-File-backed Google profile balances for Forge.
+Player balances: coins, trophies, tickets, power-ups and daily allowances.
 
-The project intentionally avoids paid infrastructure and heavy databases. This
-module keeps a tiny JSON document keyed by Google account ID so coins and
-trophies can survive normal app navigation and server-process lifetime.
+In production they live in the Supabase table player_wallets, which only this
+server can touch (see supabase/04_wallets.sql). The leaderboard row the apps
+read is a copy that the database keeps up to date. Without
+WALLETS_IN_DATABASE, as in tests and local runs, they live in a JSON file.
+
+Every change goes through update(). These functions wait on the network, so
+async code must call them with asyncio.to_thread.
 """
 
 from __future__ import annotations
@@ -11,35 +15,60 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
+import uuid
 from threading import RLock
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 import httpx
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 INITIAL_TROPHIES = 50
 INITIAL_COINS = 200
+INITIAL_TICKETS = 3
 ROOM_ENTRY_FEE = 25
 SOLO_PASSING_COIN_REWARD = 10
-HYDRATE_TIMEOUT_SECONDS = 2.0
-_SAVED_COLUMNS = ("coins", "trophies", "tickets_today", "ad_tickets_used_today", "last_ticket_date")
+TUTORIAL_COINS = 20
+TUTORIAL_TICKETS = 1
+AD_BONUS_TTL_SECONDS = 3600
 
-_lock = RLock()
+# Columns of player_wallets. Every other profile key is stored in its `data`.
+_COLUMNS = (
+    "coins", "trophies", "tickets_today", "ad_tickets_used_today", "last_ticket_date",
+    "last_reward_date", "reward_day", "reward_cycle_completed",
+)
+_TIMEOUT_SECONDS = 5.0
+_ATTEMPTS = 5
 
 
-def _store_path() -> str:
-    """Return the configured profile JSON path."""
-
-    return settings.PROFILE_STORE_PATH
+class WalletError(RuntimeError):
+    """A balance could not be read or saved."""
 
 
-def _load_profiles() -> dict[str, dict[str, Any]]:
-    """Load all profiles from disk, returning an empty store if absent."""
+class NotEnoughCoins(ValueError):
+    """The player can't afford this."""
 
-    path = _store_path()
+
+def _new_profile(user_id: str) -> dict[str, Any]:
+    return {
+        "id": user_id,
+        "coins": float(INITIAL_COINS),
+        "trophies": INITIAL_TROPHIES,
+        "tickets_today": INITIAL_TICKETS,
+    }
+
+
+# ── File store (tests and local runs) ─────────────────────────────────────────
+
+_file_lock = RLock()
+
+
+def _load_file() -> dict[str, dict[str, Any]]:
+    path = settings.PROFILE_STORE_PATH
     if not os.path.exists(path):
         return {}
     with open(path, "r", encoding="utf-8") as fh:
@@ -50,174 +79,205 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
     return data if isinstance(data, dict) else {}
 
 
-def _save_profiles(profiles: dict[str, dict[str, Any]]) -> None:
-    """Atomically write all profile balances to disk."""
-
-    path = _store_path()
+def _save_file(store: dict[str, dict[str, Any]]) -> None:
+    path = settings.PROFILE_STORE_PATH
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp_path = f"{path}.tmp"
     with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(profiles, fh, ensure_ascii=True, indent=2, sort_keys=True)
+        json.dump(store, fh, indent=2, sort_keys=True)
     os.replace(tmp_path, path)
 
 
-def _fetch_saved_balances(user_id: str) -> dict[str, Any] | None:
-    """Return the balances mirrored to Supabase, or None if there are none."""
+# ── Database store ────────────────────────────────────────────────────────────
 
-    if not settings.PROFILE_HYDRATE_FROM_SUPABASE:
-        return None
-    key = settings.SUPABASE_ANON_KEY
-    try:
-        response = httpx.get(
-            f"{settings.SUPABASE_URL}/rest/v1/leaderboard",
-            params={"google_id": f"eq.{user_id}", "select": ",".join(_SAVED_COLUMNS), "limit": "1"},
-            headers={"apikey": key, "Authorization": f"Bearer {key}"},
-            timeout=HYDRATE_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-        rows = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("Could not restore a saved balance: %s", type(exc).__name__)
-        return None
+_http = httpx.Client(timeout=_TIMEOUT_SECONDS)
+
+
+def _db(method: str, path: str, **kwargs: Any) -> Any:
+    """Call the Supabase REST API with the server's secret key."""
+    key = settings.SUPABASE_SECRET_KEY
+    response = _http.request(
+        method,
+        f"{settings.SUPABASE_URL}/rest/v1/{path}",
+        headers={"apikey": key, "Authorization": f"Bearer {key}", "Prefer": "return=representation"},
+        **kwargs,
+    )
+    response.raise_for_status()
+    return response.json() if response.content else None
+
+
+def _open_row(user_id: str) -> dict[str, Any] | None:
+    """The player's wallet row, or None if they have never signed in."""
+    rows = _db("POST", "rpc/wallet_open", json={"p_google_id": user_id})
     return rows[0] if rows else None
 
 
-def ensure_loaded(user_id: str) -> None:
-    """Restore a player's saved balance if this instance doesn't know them yet.
+def _row_to_profile(row: dict[str, Any]) -> dict[str, Any]:
+    return {**row["data"], "id": row["google_id"], **{c: row[c] for c in _COLUMNS}, "coins": float(row["coins"])}
 
-    Does the network lookup without holding the store lock, so call it in a
-    thread before touching the profile from the event loop.
+
+def _retry_pause(attempt: int) -> None:
+    time.sleep(0.1 * 2 ** attempt)
+
+
+def _update_row(user_id: str, change: Callable[[dict[str, Any]], T]) -> T:
+    """Apply `change` to a wallet exactly once, whatever else is writing it.
+
+    The save only goes through if the row is still the version that was read.
+    `last_op` tells a save that timed out but did land from one that didn't.
     """
+    op = uuid.uuid4().hex
+    result: Any = None
+    for attempt in range(_ATTEMPTS):
+        try:
+            row = _open_row(user_id)
+            if row is None:
+                raise WalletError("No saved balance for this account. Please sign in again.")
+            if row["last_op"] == op:
+                return result
+            profile = _row_to_profile(row)
+            result = change(profile)
+            saved = _db(
+                "PATCH",
+                "player_wallets",
+                params={"google_id": f"eq.{user_id}", "version": f"eq.{row['version']}"},
+                json={
+                    **{c: profile[c] for c in _COLUMNS},
+                    "data": {k: v for k, v in profile.items() if k not in _COLUMNS and k != "id"},
+                    "version": row["version"] + 1,
+                    "last_op": op,
+                    "updated_at": "now",
+                },
+            )
+            if saved:
+                return result
+        except httpx.HTTPError as exc:
+            logger.warning("Balance save attempt %d failed: %s", attempt + 1, type(exc).__name__)
+        _retry_pause(attempt)
+    raise WalletError("Could not reach your saved balance. Please try again.")
 
-    with _lock:
-        if user_id in _load_profiles():
-            return
-    profile = _new_profile(user_id)
-    with _lock:
-        profiles = _load_profiles()
-        if user_id not in profiles:
-            profiles[user_id] = profile
-            _save_profiles(profiles)
 
-
-def _new_profile(user_id: str, email: str = "", name: str = "", picture: str = "") -> dict[str, Any]:
-    """Build a profile for a player this instance hasn't seen.
-
-    Uses their saved balances when they have any, else the starter economy.
-    """
-
-    saved = _fetch_saved_balances(user_id) or {}
-    profile = {
-        "id": user_id,
-        "email": email,
-        "name": name,
-        "picture": picture,
-        "coins": float(INITIAL_COINS),
-        "trophies": INITIAL_TROPHIES,
-    }
-    profile.update({k: saved[k] for k in _SAVED_COLUMNS if saved.get(k) is not None})
-    return profile
-
-
-def get_or_create_profile(
-    user_id: str,
-    email: str = "",
-    name: str = "",
-    picture: str = "",
-) -> dict[str, Any]:
-    """Return a Google profile, creating it with starter balances if needed."""
-
-    with _lock:
-        profiles = _load_profiles()
-        profile = profiles.get(user_id)
-        if not profile:
-            profile = _new_profile(user_id, email, name, picture)
-        else:
-            profile.setdefault("coins", float(INITIAL_COINS))
-            profile.setdefault("trophies", INITIAL_TROPHIES)
-            if email:
-                profile["email"] = email
-            if name:
-                profile["name"] = name
-            if picture:
-                profile["picture"] = picture
-        profiles[user_id] = profile
-        _save_profiles(profiles)
-        return dict(profile)
-
+# ── Public API ────────────────────────────────────────────────────────────────
 
 def get_profile(user_id: str) -> dict[str, Any]:
-    """Return an existing profile or initialize a minimal one."""
+    """Read a player's balances. Someone unknown reads as a new player."""
 
-    return get_or_create_profile(user_id)
+    if not settings.WALLETS_IN_DATABASE:
+        with _file_lock:
+            return _load_file().get(user_id) or _new_profile(user_id)
+    for attempt in range(2):
+        try:
+            row = _open_row(user_id)
+            return _row_to_profile(row) if row else _new_profile(user_id)
+        except httpx.HTTPError as exc:
+            logger.warning("Balance read failed: %s", type(exc).__name__)
+            _retry_pause(attempt)
+    raise WalletError("Could not reach your saved balance. Please try again.")
 
 
-def sync_profile(user_id: str, coins: float, trophies: int) -> dict[str, Any]:
-    """Force-update a profile to match external state (e.g. Supabase sync)."""
+def update(user_id: str, change: Callable[[dict[str, Any]], T]) -> T:
+    """Change a player's balances and return what `change` returns.
 
-    with _lock:
-        profiles = _load_profiles()
-        profile = profiles.get(user_id) or _new_profile(user_id)
-        profile["coins"] = float(coins)
-        profile["trophies"] = int(trophies)
-        profiles[user_id] = profile
-        _save_profiles(profiles)
-        return dict(profile)
-
-def delete_profile(user_id: str) -> bool:
-    """Permanently remove a user's profile from the file-backed store.
-
-    This also removes generation-ticket fields, since tickets.py stores
-    them as keys inside the same profile dict rather than a separate file.
-    Returns True if a profile existed and was removed, False if there was
-    nothing to delete.
+    `change` edits the profile it is given. It may run again if someone else
+    saved first, so it must not have other side effects. If it raises, nothing
+    is saved.
     """
 
-    with _lock:
-        profiles = _load_profiles()
-        existed = user_id in profiles
-        profiles.pop(user_id, None)
-        _save_profiles(profiles)
-        return existed
+    if settings.WALLETS_IN_DATABASE:
+        return _update_row(user_id, change)
+    with _file_lock:
+        store = _load_file()
+        profile = store.get(user_id) or _new_profile(user_id)
+        result = change(profile)
+        store[user_id] = profile
+        _save_file(store)
+        return result
+
+
+def delete_profile(user_id: str) -> None:
+    """Permanently remove a player's balances and leaderboard row."""
+
+    if settings.WALLETS_IN_DATABASE:
+        try:
+            _db("POST", "rpc/wallet_delete", json={"p_google_id": user_id})
+        except httpx.HTTPError as exc:
+            raise WalletError("Could not delete the saved balance.") from exc
+        return
+    with _file_lock:
+        store = _load_file()
+        store.pop(user_id, None)
+        _save_file(store)
+
 
 def can_afford_entry(user_id: str) -> bool:
-    """Return whether a profile has enough coins for a room entry fee."""
+    """Return whether a player has enough coins for a room entry fee."""
 
-    profile = get_profile(user_id)
-    return float(profile.get("coins", 0)) >= ROOM_ENTRY_FEE
-
-
-def apply_delta(user_id: str, coins_delta: float = 0, trophies_delta: int = 0) -> dict[str, Any]:
-    """Apply an economy delta and clamp trophies so they never drop below zero."""
-
-    return apply_batch_deltas({user_id: {"coins_delta": coins_delta, "trophies_delta": trophies_delta}})[user_id]
+    return float(get_profile(user_id)["coins"]) >= ROOM_ENTRY_FEE
 
 
-def apply_batch_deltas(deltas: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def spend_coins(profile: dict[str, Any], amount: float, message: str = "Not enough coins.") -> None:
+    """Take coins from a profile inside update(), or raise NotEnoughCoins."""
+
+    if float(profile["coins"]) < amount:
+        raise NotEnoughCoins(message)
+    profile["coins"] = float(profile["coins"]) - amount
+
+
+def charge_entry_fee(user_id: str) -> None:
+    """Take one room entry fee, or raise NotEnoughCoins."""
+
+    update(user_id, lambda profile: spend_coins(profile, ROOM_ENTRY_FEE))
+
+
+def apply_delta(
+    user_id: str, coins_delta: float = 0, trophies_delta: int = 0, ad_bonus: float = 0
+) -> dict[str, Any]:
+    """Pay out a game or a refund. Neither balance can drop below zero.
+
+    `ad_bonus` is the extra the player may collect once, by watching an ad on
+    the results screen; see claim_ad_bonus().
     """
-    Apply multiple economy deltas in a single read/write cycle.
-    deltas: { user_id: { "coins_delta": float, "trophies_delta": int } }
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        trophies_before = int(profile["trophies"])
+        profile["coins"] = max(0.0, float(profile["coins"]) + coins_delta)
+        profile["trophies"] = max(0, trophies_before + trophies_delta)
+        if ad_bonus > 0:
+            profile["ad_bonus"] = {"coins": ad_bonus, "expires": time.time() + AD_BONUS_TTL_SECONDS}
+        return {**profile, "trophies_delta": profile["trophies"] - trophies_before}
+
+    return update(user_id, change)
+
+
+def claim_ad_bonus(user_id: str, coins: float) -> dict[str, Any]:
+    """Pay the ad bonus the player's last game left them, at most once.
+
+    `coins` is what the app asks for; it can lower the payout, never raise it.
     """
 
-    with _lock:
-        profiles = _load_profiles()
-        results = {}
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        bonus = profile.pop("ad_bonus", None)
+        if not bonus or bonus["expires"] < time.time() or not coins > 0:
+            raise ValueError("There is no bonus to collect.")
+        profile["coins"] = float(profile["coins"]) + min(coins, bonus["coins"])
+        return dict(profile)
 
-        for user_id, delta in deltas.items():
-            profile = profiles.get(user_id) or _new_profile(user_id)
+    return update(user_id, change)
 
-            coins_delta = float(delta.get("coins_delta", 0))
-            trophies_delta = int(delta.get("trophies_delta", 0))
 
-            profile["coins"] = float(profile.get("coins", INITIAL_COINS)) + coins_delta
-            trophies = int(profile.get("trophies", INITIAL_TROPHIES)) + trophies_delta
-            profile["trophies"] = max(0, trophies)
+def claim_tutorial_reward(user_id: str) -> dict[str, Any]:
+    """Pay the tutorial reward, once per account."""
 
-            profiles[user_id] = profile
-            results[user_id] = dict(profile)
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        already = bool(profile.get("tutorial_reward_claimed"))
+        if not already:
+            profile["tutorial_reward_claimed"] = True
+            profile["coins"] = float(profile["coins"]) + TUTORIAL_COINS
+            profile["tickets_today"] = int(profile["tickets_today"]) + TUTORIAL_TICKETS
+        return {"ok": not already, "already_claimed": already,
+                "coins": profile["coins"], "trophies": profile["trophies"]}
 
-        _save_profiles(profiles)
-        return results
+    return update(user_id, change)
 
 
 def solo_rewards(correct_answers: int) -> tuple[float, int]:

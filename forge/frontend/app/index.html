@@ -762,7 +762,8 @@ function _markLocalEconomyWrite() {
 window._markLocalEconomyWrite = _markLocalEconomyWrite;
 
 /**
- * Fetch the signed-in user's current generation ticket state.
+ * Fetch the signed-in user's current generation ticket state. The server
+ * owns every balance; the app only ever reads them.
  * Tickets now come from: 3 free/day (reset at midnight), the Daily Reward
  * login cycle (see daily-reward.html), rewarded ads (once live), or buying
  * with coins in the Shop. There is no separate sign-in bonus — that was
@@ -772,15 +773,6 @@ window._markLocalEconomyWrite = _markLocalEconomyWrite;
 async function syncTicketsForUser() {
   if (!State.user?.id) return;
   try {
-    const savedTickets = _safeEconomyNumber(State.user.tickets_today);
-    if (savedTickets !== null) {
-      await API.syncTickets(
-        State.user.id,
-        savedTickets,
-        _safeEconomyNumber(State.user.ad_tickets_used_today) ?? 0,
-        State.user.last_ticket_date || ''
-      );
-    }
     const tickets = await API.getTickets(State.user.id);
     State.user.tickets_today         = tickets.tickets_today;
     State.user.ad_tickets_used_today = tickets.ad_tickets_used_today;
@@ -903,9 +895,9 @@ async function applyUserEconomy(economy) {
   Session.save();
   if (typeof _markLocalEconomyWrite === 'function') _markLocalEconomyWrite();
 
-  // Mirror the new balances to the Supabase leaderboard in the background.
-  // Nothing here blocks the results screen, and a failure only delays the
-  // mirror — the backend store already holds the truth.
+  // Refresh the ticket counts and the leaderboard name in the background.
+  // Nothing here blocks the results screen. The database already copied the
+  // new balances to the leaderboard and ignores any numbers sent here.
   (async () => {
     let tickets = null;
     try {
@@ -927,25 +919,6 @@ async function applyUserEconomy(economy) {
       }
     }
   })();
-}
-
-async function syncBackendFromTrustedProfile(profile = null) {
-  if (!State.user?.id || !_hasTrustedEconomy()) {
-    throw new Error('Cannot sync backend without trusted Supabase economy');
-  }
-
-  await API.syncProfile(State.user.id, State.user.coins, State.user.trophies);
-
-  const source = profile || State.user;
-  const tickets = _safeEconomyNumber(source.tickets_today);
-  if (tickets !== null) {
-    await API.syncTickets(
-      State.user.id,
-      tickets,
-      _safeEconomyNumber(source.ad_tickets_used_today) ?? 0,
-      source.last_ticket_date || ''
-    );
-  }
 }
 
 // Restore session state on boot
@@ -1257,21 +1230,6 @@ const API = {
     return r.json();
   },
 
-  async syncProfile(userId, coins, trophies) {
-    const credential = State.user?._credential;
-    if (!credential) return;
-    const r = await fetch(`${API_BASE}/economy/sync`, {
-      method  : 'POST',
-      headers : {
-        'Content-Type' : 'application/json',
-        'Authorization': `Bearer ${credential}`,
-      },
-      body: JSON.stringify({ user_id: userId, coins, trophies }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  },
-
   async deleteAccount(userId) {
     const credential = State.user?._credential;
     if (!credential) throw new Error('Not signed in');
@@ -1282,26 +1240,6 @@ const API = {
         'Authorization': `Bearer ${credential}`,
       },
       body: JSON.stringify({ user_id: userId }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  },
-
-  async syncTickets(userId, ticketsToday, adTicketsUsedToday = 0, lastTicketDate = '') {
-    const credential = State.user?._credential;
-    if (!credential) return;
-    const r = await fetch(`${API_BASE}/tickets/sync`, {
-      method  : 'POST',
-      headers : {
-        'Content-Type' : 'application/json',
-        'Authorization': `Bearer ${credential}`,
-      },
-      body: JSON.stringify({
-        user_id: userId,
-        tickets_today: ticketsToday,
-        ad_tickets_used_today: adTicketsUsedToday,
-        last_ticket_date: lastTicketDate,
-      }),
     });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
@@ -2026,7 +1964,6 @@ if (document.readyState === 'loading') {
    GOOGLE LOGIN HANDLER
    ══════════════════════════════════════════════════════════ */
 async function handleGoogleLogin(response) {
-  let freshProfile = null;
   try {
     const ready = await waitForSupabase();
     if (!ready || typeof _initSupabase !== 'function') {
@@ -2099,7 +2036,6 @@ async function handleGoogleLogin(response) {
     State.user = user;
     State.playerName = user.name;
     _watchSupabaseSession(db);
-    freshProfile = fresh;
     if (typeof Analytics !== 'undefined') {
       Analytics.identify(user.id).catch(() => {});
     }
@@ -2125,19 +2061,12 @@ async function handleGoogleLogin(response) {
     return;
   }
 
-  try {
-    await syncBackendFromTrustedProfile(freshProfile);
-    await syncTicketsForUser();
-  } catch (e) {
-    console.warn('[Login] Backend sync failed:', e);
-    Toast.error('Signed in, but syncing your saved data failed. Some balances may look out of date until this succeeds.');
-  }
+  await syncTicketsForUser();
   if (typeof _hRenderCurrency === 'function') _hRenderCurrency();
   if (typeof Push !== 'undefined') Push.initAndRegister().catch(() => {});
 }
 
 async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
-  let freshProfile = null;
   try {
     const ready = await waitForSupabase();
     if (!ready || typeof _initSupabase !== 'function') {
@@ -2210,7 +2139,6 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
     State.user = user;
     State.playerName = user.name;
     _watchSupabaseSession(db);
-    freshProfile = fresh;
     if (typeof Analytics !== 'undefined') Analytics.identify(user.id).catch(() => {});
     Session.save();
     Toast.success(`Signed in as ${user.name}`);
@@ -2229,13 +2157,7 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
     return;
   }
 
-  try {
-    await syncBackendFromTrustedProfile(freshProfile);
-    await syncTicketsForUser();
-  } catch (e) {
-    console.warn('[AppleLogin] Backend sync failed:', e);
-    Toast.error('Signed in, but syncing your saved data failed. Some balances may look out of date until this succeeds.');
-  }
+  await syncTicketsForUser();
   if (typeof _hRenderCurrency === 'function') _hRenderCurrency();
   if (typeof Push !== 'undefined') Push.initAndRegister().catch(() => {});
 }
@@ -2448,12 +2370,6 @@ function waitForSupabase(timeoutMs = 3000) {
         State.user.trophies = null;
         Session.save();
         console.warn('[Boot] Could not fetch saved Supabase balance — will retry on next sync.');
-      } else {
-        try {
-          await syncBackendFromTrustedProfile(fresh);
-        } catch (e) {
-          console.warn('[Boot] Backend mirror sync failed (non-fatal, will retry later):', e);
-        }
       }
       if (typeof _hLoadStats === 'function') _hLoadStats();
 

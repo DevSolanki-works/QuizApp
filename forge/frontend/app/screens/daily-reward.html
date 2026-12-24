@@ -416,7 +416,8 @@ async function drClaim(day, coins, tickets) {
       payload.reward_cycle_completed = true;
     }
 
-    // 1. Coins + date/day tracking — Supabase upsert (also the display mirror)
+    // 1. Claim — the database sees the new date, checks it, works out the day
+    //    and pays the coins and tickets itself. The amounts sent are ignored.
     let { data, error } = await db
       .from('leaderboard')
       .upsert(payload, { onConflict: 'google_id' })
@@ -447,21 +448,8 @@ async function drClaim(day, coins, tickets) {
     if (day === 7) State.user.reward_cycle_completed = true;
     if (typeof _markLocalEconomyWrite === 'function') _markLocalEconomyWrite();
 
-    // Backend mirror sync is best-effort — a Cloud Run cold start here must
-    // never make an already-successful claim look like a failure to the
-    // player. This was exactly the bug: this call used to be unguarded, so
-    // if it threw, the whole claim jumped to the outer catch and showed a
-    // generic error — even though coins + last_reward_date were already
-    // safely written to Supabase moments earlier.
-    try {
-      await API.syncProfile(State.user.id, State.user.coins, State.user.trophies);
-    } catch (e) {
-      console.warn('[DailyReward] Backend profile mirror sync failed (non-fatal):', e);
-    }
-
-    // 2. Tickets — real backend call so the grant lands in the store that
-    //    actually enforces spend_ticket() on game start, not just the
-    //    Supabase display mirror.
+    // 2. Tickets — the database added them together with the coins, so this
+    //    only asks the server how many there were.
     let ticketsGranted = tickets;
     let ticketGrantOk  = false;
     let ticketAuthExpired = false;

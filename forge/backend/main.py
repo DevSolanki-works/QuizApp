@@ -2,9 +2,13 @@
 Forge — AI Trivia Showdown
 FastAPI application entry point.
 """
+import asyncio
 import json
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -36,7 +40,17 @@ if settings.FIREBASE_SERVICE_ACCOUNT_JSON:
 else:
     logger.warning("FIREBASE_SERVICE_ACCOUNT_JSON not set — push notifications disabled")
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Balance reads and saves wait on the network in threads. Python's default
+    # on one CPU is 5 threads, so one full room would hold up everyone else.
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=32))
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Forge — AI Trivia Showdown",
     description="Real-time multiplayer AI quiz game backend",
     version="0.5.0",
