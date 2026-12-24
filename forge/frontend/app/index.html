@@ -971,6 +971,34 @@ if (_savedSession) {
   }
 }
 
+/**
+ * clip-path for a full-screen tutorial dim layer with a hole over `rect`.
+ * The dim layers sit on document.body, above every .screen, so raising the
+ * target's z-index can't lift it over them (.screen is its own stacking
+ * context). Clipping leaves the target visible AND tappable, because
+ * clipped-out areas don't receive pointer events.
+ */
+function tutorialDimHole(rect, inset = 6) {
+  const l = `${Math.round(rect.left - inset)}px`;
+  const t = `${Math.round(rect.top - inset)}px`;
+  const r = `${Math.round(rect.right + inset)}px`;
+  const b = `${Math.round(rect.bottom + inset)}px`;
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l} ${t}, ${r} ${t}, ${r} ${b}, ${l} ${b}, ${l} ${t})`;
+}
+
+/**
+ * Name to play under. Guests have no account to take one from, so they get
+ * a generated "GuestNNNN" that sticks for the session. Without it, every
+ * guest dead-ended on "No player name set." when starting any game,
+ * including the tutorial's own guided Solo round.
+ */
+function ensurePlayerName() {
+  if (!State.playerName) {
+    State.playerName = State.user?.name || `Guest${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+  return State.playerName;
+}
+
 /* ══════════════════════════════════════════════════════════
    ROUTER
    ══════════════════════════════════════════════════════════ */
@@ -1058,6 +1086,10 @@ async function goTo(name, skipHash = false) {
 
 window.addEventListener('hashchange', () => {
   const h = window.location.hash.replace('#', '') || 'home';
+  // goTo() sets the hash itself, which lands back here. Without this check
+  // every screen's on*Show() ran twice; on Game the second run wiped the
+  // power-up bar just after question 1 had drawn it.
+  if (h === State.currentScreen) return;
   goTo(h, true);
 });
 

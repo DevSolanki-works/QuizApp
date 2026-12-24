@@ -1126,6 +1126,8 @@ function _hSyncHighlightLayout(target, ring, tooltip) {
   const rect = _hMeasureTarget(target);
 
   const { ringInset, tooltipMargin, tooltipMaxWidth, rectRadius } = _hGetHighlightMetrics(rect);
+  const dim = document.getElementById('h-highlight-dim');
+  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset);
   ring.style.top = `${Math.round(rect.top - ringInset)}px`;
   ring.style.left = `${Math.round(rect.left - ringInset)}px`;
   ring.style.width = `${Math.round(rect.width + (ringInset * 2))}px`;
@@ -1253,7 +1255,7 @@ function _hPaintHighlightStep(step, target, index) {
 
   const releaseGuard = step.isFinal
     ? _hBindHighlightInteractionGuard([target, tooltip, dim])
-    : _hBindHighlightInteractionGuard([tooltip, dim]);
+    : _hBindHighlightInteractionGuard([target, tooltip, dim]); // target taps are caught by onTargetTap below
   const releaseViewportTracking = _hTrackHighlightViewport(target, ring, tooltip);
 
   target._highlightReleaseViewportTracking = releaseViewportTracking;
@@ -1593,8 +1595,7 @@ function hSignOut() {
 
 async function hStartSolo() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'solo');
     _hSetRoomState(data, name, 'solo');
@@ -1605,8 +1606,7 @@ async function hStartSolo() {
 
 async function hCreateRoom() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'classic');
     _hSetRoomState(data, name, 'classic');
@@ -1635,8 +1635,7 @@ function hEnterDuel() {
 
 async function hCreateTeamRoom() {
   Sound.click();
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'classic');
     _hSetRoomState(data, name, 'classic');
@@ -1685,8 +1684,7 @@ async function hJoinRoomConfirm() {
     Toast.error('Enter a 4-character room code!');
     return;
   }
-  const name = State.playerName || State.user?.name;
-  if (!name) { Toast.error('No player name set.'); return; }
+  const name = ensurePlayerName();
 
   const btn = document.getElementById('h-join-btn');
   if (btn) { btn.textContent = '⏳'; btn.disabled = true; }

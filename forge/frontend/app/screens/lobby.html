@@ -675,6 +675,7 @@ let _lobbyMode  = State.playMode || 'classic'; // 'classic' | 'team'
 let _isLocked   = false;  // Room lock state
 let _pushTimer  = null;   // Debounce for set_team_info
 let _lobbyTutFinalCleanup = null;
+let _lobbyTutStopSync = null;
 
 const LOBBY_TUTORIAL_STEPS = [
   {
@@ -903,7 +904,6 @@ function _paintLobbyTutorialStep(step, target, index) {
   if (ring.parentElement !== document.body) document.body.appendChild(ring);
   if (tip.parentElement !== document.body) document.body.appendChild(tip);
 
-  const rect = _lobbyMeasureTarget(target);
   overlay.style.display = 'block';
   // The dim layer must never sit ON TOP of the real element being
   // highlighted — every step (not just the final one) needs its target
@@ -915,14 +915,32 @@ function _paintLobbyTutorialStep(step, target, index) {
   overlay.onclick = () => _runLobbyTutorialStep(index + 1);
 
   ring.style.display = 'block';
-  ring.style.top = `${rect.top - 6}px`;
-  ring.style.left = `${rect.left - 6}px`;
-  ring.style.width = `${rect.width + 12}px`;
-  ring.style.height = `${rect.height + 12}px`;
-
-  const tipTop = rect.bottom + 14 < window.innerHeight - 90 ? rect.bottom + 14 : Math.max(14, rect.top - 86);
   tip.style.display = 'flex';
-  tip.style.top = `${tipTop}px`;
+
+  // Targets are live, so picking a topic mid-tour shows the cost hint and
+  // pushes everything below it down. Keep the hole, ring and tip on the
+  // target when that happens (and when the keyboard resizes the viewport).
+  const sync = () => {
+    const rect = _lobbyMeasureTarget(target);
+    overlay.style.clipPath = tutorialDimHole(rect);
+    ring.style.top = `${rect.top - 6}px`;
+    ring.style.left = `${rect.left - 6}px`;
+    ring.style.width = `${rect.width + 12}px`;
+    ring.style.height = `${rect.height + 12}px`;
+    const tipTop = rect.bottom + 14 < window.innerHeight - 90 ? rect.bottom + 14 : Math.max(14, rect.top - 86);
+    tip.style.top = `${tipTop}px`;
+  };
+  sync();
+  const screenEl = document.getElementById('screen-lobby');
+  const mutations = new MutationObserver(() => requestAnimationFrame(sync));
+  mutations.observe(screenEl, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', sync);
+  screenEl.addEventListener('scroll', sync, true);
+  _lobbyTutStopSync = () => {
+    mutations.disconnect();
+    window.removeEventListener('resize', sync);
+    screenEl.removeEventListener('scroll', sync, true);
+  };
 
   // Elevate the real target above the dim overlay on EVERY step, so it
   // stays genuinely interactive (typeable/tappable) the whole way
@@ -955,6 +973,8 @@ function _paintLobbyTutorialStep(step, target, index) {
 }
 
 function _clearLobbyTutorialGuide() {
+  _lobbyTutStopSync?.();
+  _lobbyTutStopSync = null;
   const overlay = document.getElementById('lobby-tutorial-overlay');
   const ring = document.getElementById('lobby-tutorial-ring');
   const tip = document.getElementById('lobby-tutorial-tip');
