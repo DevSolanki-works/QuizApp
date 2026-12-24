@@ -30,7 +30,7 @@
     "name": "Forge: AI Trivia Showdown",
     "url": "https://forgetrivia.online/",
     "applicationCategory": "GameApplication",
-    "operatingSystem": "Web, Android",
+    "operatingSystem": "Web, Android, iOS",
     "description": "A free AI trivia game that creates multiplayer quiz rooms from any topic.",
     "offers": {
       "@type": "Offer",
@@ -350,6 +350,29 @@
     ::-webkit-scrollbar { width: 3px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
+
+    /* ── APP STORE LINKS (landing + home) ────────────────── */
+    .store-links {
+      display: flex; gap: 10px;
+      width: 100%; max-width: 340px; margin: 0 auto;
+    }
+    .store-link {
+      flex: 1; min-height: 56px; padding: 8px 10px;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 2px;
+      border-radius: var(--radius-md);
+      background: rgba(9,19,100,0.75);
+      border: 1.5px solid rgba(255,255,255,0.35);
+      color: var(--white); text-decoration: none;
+      font-family: var(--font-body);
+      transition: border-color 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .store-link:hover { border-color: var(--yellow); }
+    .store-link:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+    .store-link:active { transform: translateY(2px); }
+    .store-link-for  { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.75); }
+    .store-link-name { font-size: 17px; font-weight: 900; line-height: 1.2; white-space: nowrap; }
 
     /* ── PERSISTENT FOOTER NAV ───────────────────────────── */
     #app-footer {
@@ -1165,6 +1188,10 @@ function waitForSupabase(timeoutMs = 5000) {
   <div class="ns-wrap">
     <div class="ns-title">🏆 FORGE — AI Trivia Showdown</div>
     <p class="ns-body">Forge is a free, real-time multiplayer trivia game powered by Google Gemini AI. JavaScript is required to play. Please enable JavaScript in your browser to continue.</p>
+    <div class="ns-links" style="margin-bottom:16px">
+      <a href="https://apps.apple.com/app/id6798197821">App Store</a>
+      <a href="https://play.google.com/store/apps/details?id=com.devsolanki.forge">Google Play</a>
+    </div>
     <div class="ns-links">
       <a href="/about.html">About</a>
       <a href="/privacy.html">Privacy Policy</a>

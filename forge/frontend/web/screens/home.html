@@ -558,8 +558,6 @@ function _setLoading(id, on) {
  * platform.js already computes; native app builds are entirely
  * unaffected since ForgePlatform.config.isWebsite is false there.
  */
-const FORGE_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.devsolanki.forge';
-
 function _isWebGated() {
   return !!(window.ForgePlatform && window.ForgePlatform.config && window.ForgePlatform.config.isWebsite);
 }
@@ -580,22 +578,26 @@ function _renderWebGateBanner() {
       🌐 WEB PREVIEW ONLY
     </p>
     <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.75);line-height:1.6;">
-      Playing live is available on the Forge Android app — free, with your saved coins, trophies, and progress.
+      Playing live is available in the Forge app for iPhone and Android — free, with your saved coins, trophies, and progress.
     </p>
-    <button class="btn btn-primary" onclick="_webGateOpenStore()">📲 &nbsp;GET THE APP</button>
+    <div class="store-links" role="group" aria-label="Get the Forge app">
+      <a class="store-link" href="https://apps.apple.com/app/id6798197821" target="_blank" rel="noopener">
+        <span class="store-link-for">iPhone</span>
+        <span class="store-link-name">App Store</span>
+      </a>
+      <a class="store-link" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge" target="_blank" rel="noopener">
+        <span class="store-link-for">Android</span>
+        <span class="store-link-name">Google Play</span>
+      </a>
+    </div>
   `;
   card.insertBefore(banner, card.firstChild.nextSibling); // just under "✦ LET'S PLAY ✦"
-}
-
-function _webGateOpenStore() {
-  Sound.click();
-  window.open(FORGE_PLAY_STORE_URL, '_blank', 'noopener');
 }
 
 /** Single choke point — every mode-start function below calls this first. */
 function _blockIfWebGated() {
   if (!_isWebGated()) return false;
-  Toast.info('Playing is available on the Forge Android app — tap "GET THE APP" below!');
+  Toast.info('Playing is available in the Forge app — get it on the App Store or Google Play!');
   const banner = document.getElementById('web-gate-banner');
   if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return true;
