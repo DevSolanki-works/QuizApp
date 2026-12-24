@@ -121,6 +121,8 @@
     gap: 4px;
   }
   .lnd-scroll-arrow { font-size: 12px; }
+  /* No room under the store links on short screens */
+  @media (max-height: 640px) { .lnd-scroll-hint { display: none; } }
 
   /* ── SEO CONTENT SECTION ─────────────────────────────────── */
   .lnd-seo-intro {
@@ -628,6 +630,17 @@
         <span aria-hidden="true">⚡</span>
         <span>PLAY FOR FREE</span>
       </button>
+    </div>
+
+    <div class="store-links" role="group" aria-label="Get the Forge app">
+      <a class="store-link" href="https://apps.apple.com/app/id6798197821" target="_blank" rel="noopener">
+        <span class="store-link-for">iPhone</span>
+        <span class="store-link-name">App Store</span>
+      </a>
+      <a class="store-link" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge" target="_blank" rel="noopener">
+        <span class="store-link-for">Android</span>
+        <span class="store-link-name">Google Play</span>
+      </a>
     </div>
 
     <!-- Minimal Scroll Indicator -->
@@ -1167,11 +1180,10 @@
       <article class="lnd-faq-item" role="listitem">
         <h3 class="lnd-faq-q">Does Forge work on mobile phones?</h3>
         <p class="lnd-faq-a">
-          Forge was designed mobile-first. The interface is fully responsive, all
-          tap targets meet the minimum 56-pixel touch-area standard, and the game
-          runs smoothly on any modern Android or iOS browser. No app installation
-          is required — open the browser, navigate to forgetrivia.online, and play
-          instantly.
+          Yes. Forge is a free app for iPhone and Android. Download it from the
+          <a href="https://apps.apple.com/app/id6798197821" target="_blank" rel="noopener" style="color:var(--yellow)">App Store</a>
+          or <a href="https://play.google.com/store/apps/details?id=com.devsolanki.forge" target="_blank" rel="noopener" style="color:var(--yellow)">Google Play</a>
+          to play live games and save your coins, trophies, and progress.
         </p>
       </article>
 
@@ -1207,6 +1219,17 @@
             onclick="landingPlayNow()">
       ⚡ &nbsp;START PLAYING — IT'S FREE
     </button>
+
+    <div class="store-links" role="group" aria-label="Get the Forge app">
+      <a class="store-link" href="https://apps.apple.com/app/id6798197821" target="_blank" rel="noopener">
+        <span class="store-link-for">iPhone</span>
+        <span class="store-link-name">App Store</span>
+      </a>
+      <a class="store-link" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge" target="_blank" rel="noopener">
+        <span class="store-link-for">Android</span>
+        <span class="store-link-name">Google Play</span>
+      </a>
+    </div>
   </footer>
 
 </main>
