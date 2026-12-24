@@ -21,7 +21,7 @@ import unicodedata
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 MAX_TOPIC_LEN   = 60
-MAX_NAME_LEN    = 20
+MAX_NAME_LEN    = 40   # Google display names routinely pass 20
 MAX_TEAM_NAME   = 20
 MAX_ACTION_LEN  = 32   # longest valid action string is "intermission_leaderboard" (24)
 

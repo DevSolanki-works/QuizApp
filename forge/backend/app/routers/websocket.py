@@ -64,12 +64,12 @@ from app.core.sanitize import (
     validate_play_mode,
     validate_game_mode,
     sanitize_string,
+    MAX_NAME_LEN,
     MAX_TOPIC_LEN,
     MAX_TEAM_NAME,
 )
 from app.models.quiz import (
     DEFAULT_GAME_MODE,
-    Question,
     GameMode,
     GameStatus,
     PlayMode,
@@ -77,12 +77,13 @@ from app.models.quiz import (
     RoundPhase,
     time_limit_for_mode,
 )
-from app.services.ai import generate_questions, FALLBACK_QUESTIONS
+from app.services.ai import generate_questions
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
     apply_delta,
     apply_batch_deltas,
     can_afford_entry,
+    ensure_loaded,
     get_profile,
     solo_rewards,
 )
@@ -120,6 +121,7 @@ BASE_POINTS                      = 1000
 ANSWER_REVEAL_SECONDS            = 4
 INTERMISSION_LEADERBOARD_SECONDS = 5
 GENERATION_TIMEOUT_SECONDS       = 30
+UNUSED_ROOM_TTL_SECONDS          = 600
 REJOIN_MIN_REMAINING_MS          = 1000  # floor so a reconnect never insta-expires
 
 _round_timeout_tasks: dict[str, asyncio.Task] = {}
@@ -127,6 +129,18 @@ _round_timeout_tasks: dict[str, asyncio.Task] = {}
 # Tracks which rooms are currently mid-resolve to prevent duplicate concurrent
 # calls to resolve_round() (e.g. from expire_question + answer handler racing).
 _resolving_rounds: set[str] = set()
+
+# Strong references to fire-and-forget tasks. The event loop only keeps weak
+# ones, so without this a running round could be garbage-collected mid-game.
+_background_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> asyncio.Task:
+    """Run a coroutine in the background and keep it alive until it finishes."""
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+    return task
 
 
 # ── Broadcast helpers ─────────────────────────────────────────────────────────
@@ -139,30 +153,30 @@ async def broadcast(room_code: str, message: dict[str, Any]) -> None:
 
     encoded_message = json.dumps(message)
     tasks = []
-    player_names = []
+    targets: list[tuple[str, Any]] = []
 
     for name, player in list(room.players.items()):
         if player.websocket is not None:
             tasks.append(player.websocket.send_text(encoded_message))
-            player_names.append(name)
+            targets.append((name, player.websocket))
 
     if not tasks:
         return
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
-    dead: list[str] = []
-    for i, result in enumerate(results):
+    dead: list[tuple[str, Any]] = []
+    for (name, sock), result in zip(targets, results):
         if isinstance(result, Exception):
-            name = player_names[i]
-            dead.append(name)
+            dead.append((name, sock))
             logger.warning(
                 "Failed to send message to '%s' in room '%s': %s", name, room_code, result
             )
 
-    for name in dead:
+    for name, sock in dead:
         player = room.players.get(name)
-        if player:
+        # They may already be back on a new socket — never detach that one.
+        if player and player.websocket is sock:
             player.websocket = None
         logger.warning(
             "Marked player '%s' as disconnected in room '%s' due to send failure",
@@ -186,6 +200,11 @@ async def _delayed_room_cleanup(room_code: str, delay: int = 60) -> None:
         _cancel_round_timeout(room_code)
         rooms.pop(room_code, None)
         logger.info("Room '%s' deleted after grace period", room_code)
+
+
+def expire_if_unused(room_code: str) -> None:
+    """Delete a new room later if nobody ever connects to it."""
+    _spawn(_delayed_room_cleanup(room_code, delay=UNUSED_ROOM_TTL_SECONDS))
 
 
 def _cancel_round_timeout(room_code: str) -> None:
@@ -482,6 +501,7 @@ def _finalize_economy(
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
                         "payout":         info["payout"],
+                        "is_winner":      True,
                     }
                 else:
                     economy[name] = {
@@ -490,6 +510,7 @@ def _finalize_economy(
                         "coins":          profile_after["coins"],
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
+                        "is_winner":      False,
                     }
 
     room.economy_finalized = True
@@ -573,7 +594,14 @@ async def _send_rejoin_resync(websocket: WebSocket, room) -> None:
     reconnecting client's local countdown lines back up with the server's
     authoritative round timer (which keeps running server-side regardless
     of any single player's connection state).
+
+    If the game ended while they were away, the stored final result is sent
+    so they land on the results screen instead of a frozen question.
     """
+    if room.status == GameStatus.FINISHED and room.game_over_payload:
+        await send_to(websocket, {"type": "GAME_OVER", "data": room.game_over_payload})
+        return
+
     if room.status != GameStatus.ACTIVE:
         return
 
@@ -706,6 +734,8 @@ def _reset_room_for_rematch(room) -> None:
     room.duel_forfeit_winner  = ""
     room.duel_picks           = {}
     room.duel_rematch_votes   = set()
+    room.duel_powerups_used   = {}
+    room.game_over_payload    = {}
     from app.services.duels import _duel_topic_options
     room.duel_topic_options   = _duel_topic_options()
     for p in room.players.values():
@@ -776,17 +806,20 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
     _maybe_schedule_bot_answer(room_code)
 
 
-def _required_answer_count(room) -> int:
-    """How many answers must arrive before a round can resolve early.
+def _everyone_answered(room) -> bool:
+    """Whether the round can resolve early: nobody still playing owes an answer.
 
-    The practice bot has no WebSocket, so _connected_players() never counts
-    it — without this, a lone human answering would instantly resolve the
-    round before the bot's scheduled answer lands.
+    Checks names rather than counting answers: an answer from someone who has
+    since left must not stand in for a player who is still thinking.
+
+    The practice bot has no WebSocket, so it is added explicitly — without
+    this, a lone human answering would instantly resolve the round before the
+    bot's scheduled answer lands.
     """
-    count = len(_connected_players(room))
+    waiting_for = {p.name for p in _connected_players(room)}
     if room.play_mode == PlayMode.DUEL and room.duel_is_bot:
-        count += 1
-    return count
+        waiting_for.add(room.duel_bot_name)
+    return waiting_for <= room.answers_this_round.keys()
 
 
 def _maybe_schedule_bot_answer(room_code: str) -> None:
@@ -794,7 +827,7 @@ def _maybe_schedule_bot_answer(room_code: str) -> None:
     room = rooms.get(room_code)
     if not room or room.play_mode != PlayMode.DUEL or not room.duel_is_bot:
         return
-    asyncio.create_task(_bot_answer_task(room_code, room.current_q_index))
+    _spawn(_bot_answer_task(room_code, room.current_q_index))
 
 
 async def _bot_answer_task(room_code: str, question_index: int) -> None:
@@ -836,7 +869,7 @@ async def _bot_answer_task(room_code: str, question_index: int) -> None:
         "data": {"name": bot.name},
     })
 
-    if len(room.answers_this_round) >= _required_answer_count(room):
+    if _everyone_answered(room):
         _cancel_round_timeout(room_code)
         await resolve_round(room_code, question_index)
 
@@ -938,8 +971,80 @@ async def _finish_game(room_code: str) -> None:
         game_over["team_scores"] = _team_scores(room)
         game_over["teams"]       = dict(room.teams)
         game_over["team_names"]  = dict(room.team_names)
+    room.game_over_payload = game_over
     await broadcast(room_code, {"type": "GAME_OVER", "data": game_over})
     logger.info("Game over in room '%s'. Scores: %s", room_code, final_scores)
+
+
+# ── Seat ownership ────────────────────────────────────────────────────────────
+
+def _can_take_over_seat(room, player: Player, user_id: str | None) -> bool:
+    """Whether a new connection may replace a seat whose old socket is still open.
+
+    When a phone drops off the network the server often doesn't notice for a
+    while, so the player's own reconnect finds their seat "taken". Letting the
+    same account back in fixes that. Guests have no identity to compare, so
+    they only qualify in Solo once the game has begun, where nobody else is
+    in the room.
+    """
+    if user_id or player.user_id:
+        return user_id == player.user_id
+    return room.play_mode == PlayMode.SOLO and room.status != GameStatus.WAITING
+
+
+async def _close_quietly(websocket: Any) -> None:
+    """Close a socket that may already be gone."""
+    try:
+        await websocket.close()
+    except Exception:
+        pass
+
+
+async def _handle_disconnect(room_code: str, room, player_name: str, websocket: WebSocket) -> None:
+    """Detach a player whose connection ended and keep the game moving."""
+    player = room.players.get(player_name)
+    if player and player.websocket is not None and player.websocket is not websocket:
+        return  # they already reconnected on a newer socket
+    if player:
+        player.websocket = None
+    logger.info("Player '%s' disconnected from room '%s'", player_name, room_code)
+
+    if not _connected_players(room):
+        _spawn(_delayed_room_cleanup(room_code))
+        return
+
+    # ── Duel forfeit ──────────────────────────────────────────────────────────
+    # Head-to-head has no "play on without them": if the leaver does not
+    # reconnect within the grace window, the player who stayed wins the pot
+    # outright. Grace matches the client's auto-reconnect ladder so a flaky
+    # network never insta-loses a duel.
+    if (
+        room.play_mode == PlayMode.DUEL
+        and not room.duel_is_bot
+        and room.status == GameStatus.ACTIVE
+    ):
+        _spawn(_duel_forfeit_check(room_code, player_name))
+
+    dc_data: dict[str, Any] = {
+        "players":    list(room.players.keys()),
+        "lobby_mode": room.play_mode.value,
+    }
+    if room.play_mode == PlayMode.TEAM:
+        dc_data["teams"]       = dict(room.teams)
+        dc_data["team_names"]  = dict(room.team_names)
+        dc_data["team_topics"] = dict(room.team_topics)
+    await broadcast(room_code, {"type": "PLAYER_JOINED", "data": dc_data})
+
+    if (
+        room.status == GameStatus.ACTIVE
+        and room.phase == RoundPhase.QUESTION
+        and _everyone_answered(room)
+    ):
+        # Same cancel-before-resolve discipline as the answer handler. A
+        # disconnecting player can trigger this path at the same time the
+        # expire_question task fires, causing a duplicate resolve.
+        _cancel_round_timeout(room_code)
+        _spawn(resolve_round(room_code, room.current_q_index))
 
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────
@@ -965,6 +1070,11 @@ async def websocket_endpoint(
         await websocket.close()
         return
 
+    if user_id:
+        # Restore a saved balance off the event loop, so a slow lookup never
+        # stalls games already in progress.
+        await asyncio.to_thread(ensure_loaded, user_id)
+
     room = rooms.get(room_code)
     if not room:
         await send_to(websocket, {"type": "ERROR", "data": {"message": "Room not found"}})
@@ -972,7 +1082,7 @@ async def websocket_endpoint(
         return
 
     # Sanitize the player name from the URL path
-    clean_name = sanitize_string(player_name, 20)
+    clean_name = sanitize_string(player_name, MAX_NAME_LEN)
     if not clean_name:
         await send_to(websocket, {"type": "ERROR", "data": {"message": "Invalid player name."}})
         await websocket.close()
@@ -983,7 +1093,8 @@ async def websocket_endpoint(
     is_rejoin = False
     existing = room.players.get(player_name)
     if existing:
-        if existing.websocket is not None:
+        stale_socket = existing.websocket
+        if stale_socket is not None and not _can_take_over_seat(room, existing, user_id):
             await send_to(websocket, {
                 "type": "ERROR",
                 "data": {"message": "Name already taken in this room"},
@@ -991,6 +1102,8 @@ async def websocket_endpoint(
             await websocket.close()
             return
         existing.websocket = websocket
+        if stale_socket is not None:
+            _spawn(_close_quietly(stale_socket))
         if user_id:
             existing.user_id = user_id
         is_rejoin = True
@@ -1275,7 +1388,7 @@ async def websocket_endpoint(
                             "confirm_ms": 3500,
                         },
                     })
-                    asyncio.create_task(_start_duel_game(room_code, delay=4.0 if spin else 3.5))
+                    _spawn(_start_duel_game(room_code, delay=4.0 if spin else 3.5))
 
             # ── duel_rematch ──────────────────────────────────────────────────
             elif action == "duel_rematch":
@@ -1604,19 +1717,21 @@ async def websocket_endpoint(
                         )
 
                 if not served_from_bank:
+                    generation_error = ""
                     try:
                         room.questions = await asyncio.wait_for(
                             generate_questions(topic),
                             timeout=GENERATION_TIMEOUT_SECONDS,
                         )
                     except asyncio.TimeoutError:
-                        logger.warning(
-                            "Question generation timed out for room '%s'; using fallback", room_code
-                        )
-                        room.questions = [Question(**q) for q in FALLBACK_QUESTIONS]
+                        generation_error = "timed out"
                     except Exception as exc:
+                        generation_error = str(exc) or type(exc).__name__
+
+                    if generation_error:
                         logger.error(
-                            "Question generation failed for room '%s': %s", room_code, exc
+                            "Question generation failed for room '%s': %s",
+                            room_code, generation_error,
                         )
                         if room.entry_fees:
                             _refund_room_entry_fees(room)
@@ -1692,55 +1807,22 @@ async def websocket_endpoint(
                         "data": {"name": player_name},
                     })
 
-                connected = _connected_players(room)
-                if len(room.answers_this_round) >= _required_answer_count(room):
-                    # Cancel the expire task BEFORE calling resolve_round so we
+                if _everyone_answered(room):
+                    # Runs in the background: awaiting it here would stop this
+                    # player's socket being read for the whole reveal, hiding
+                    # a dropped connection. Cancel the expire task BEFORE calling resolve_round so we
                     # don't race: expire fires at roughly the same instant the
                     # last answer arrives, and without this cancel both paths
                     # would enter resolve_round concurrently.
                     _cancel_round_timeout(room_code)
-                    await resolve_round(room_code, room.current_q_index)
+                    _spawn(resolve_round(room_code, room.current_q_index))
 
     except WebSocketDisconnect:
-        player = room.players.get(player_name)
-        if player:
-            player.websocket = None
-        logger.info("Player '%s' disconnected from room '%s'", player_name, room_code)
-
-        any_connected = any(p.websocket is not None for p in room.players.values())
-        if any_connected:
-            # ── Duel forfeit ──────────────────────────────────────────────────
-            # Head-to-head has no "play on without them": if the leaver does
-            # not reconnect within the grace window, the player who stayed
-            # wins the pot outright. Grace matches the client's auto-reconnect
-            # ladder so a flaky network never insta-loses a duel.
-            if (
-                room.play_mode == PlayMode.DUEL
-                and not room.duel_is_bot
-                and room.status == GameStatus.ACTIVE
-            ):
-                asyncio.create_task(_duel_forfeit_check(room_code, player_name))
-
-            dc_data: dict[str, Any] = {
-                "players":    list(room.players.keys()),
-                "lobby_mode": room.play_mode.value,
-            }
-            if room.play_mode == PlayMode.TEAM:
-                dc_data["teams"]       = dict(room.teams)
-                dc_data["team_names"]  = dict(room.team_names)
-                dc_data["team_topics"] = dict(room.team_topics)
-            await broadcast(room_code, {"type": "PLAYER_JOINED", "data": dc_data})
-
-            connected = _connected_players(room)
-            if (
-                room.status == GameStatus.ACTIVE
-                and room.phase == RoundPhase.QUESTION
-                and len(room.answers_this_round) >= len(connected)
-            ):
-                # Same cancel-before-resolve discipline as the answer handler.
-                # A disconnecting player can trigger this path at the same time
-                # the expire_question task fires, causing a duplicate resolve.
-                _cancel_round_timeout(room_code)
-                asyncio.create_task(resolve_round(room_code, room.current_q_index))
-        else:
-            asyncio.create_task(_delayed_room_cleanup(room_code))
+        pass
+    except Exception:
+        # e.g. replying to a socket that died mid-message. The player still
+        # has to be detached, or the room would wait on them forever.
+        logger.exception("Connection error for '%s' in room '%s'", player_name, room_code)
+        await _close_quietly(websocket)
+    finally:
+        await _handle_disconnect(room_code, room, player_name, websocket)

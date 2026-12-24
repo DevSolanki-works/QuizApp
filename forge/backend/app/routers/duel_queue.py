@@ -14,6 +14,7 @@ Flow:
 The queue is per-instance, same trust model as rooms — see duels.py.
 """
 
+import asyncio
 import json
 import logging
 import random
@@ -22,6 +23,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.limiter import extract_real_ip_from_ws, is_rate_limited
 from app.core.sanitize import sanitize_string, MAX_NAME_LEN
+from app.routers.websocket import expire_if_unused
 from app.services.duels import (
     QueueEntry,
     add_to_queue,
@@ -33,7 +35,12 @@ from app.services.duels import (
     queue_size,
     remove_from_queue,
 )
-from app.services.profiles import ROOM_ENTRY_FEE, can_afford_entry, get_profile
+from app.services.profiles import (
+    ROOM_ENTRY_FEE,
+    can_afford_entry,
+    ensure_loaded,
+    get_profile,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -63,6 +70,7 @@ async def _announce_match(a: QueueEntry, b: QueueEntry) -> bool:
     from app.core import state
 
     room = create_duel_room(a, b)
+    expire_if_unused(room.code)
     h2h = get_h2h(a.user_id, b.user_id)
     payload_for = lambda me, opp: {
         "room_code":         room.code,
@@ -105,6 +113,8 @@ async def duel_queue_endpoint(
         await _send(websocket, "ERROR", {"message": "Sign in with Google to play Duels."})
         await websocket.close()
         return
+
+    await asyncio.to_thread(ensure_loaded, user_id)
 
     # Server-side balance check — the entry fee is charged when the duel
     # actually starts (in the room), but a player who can't afford it must
@@ -164,6 +174,7 @@ async def duel_queue_endpoint(
                 remove_from_queue(user_id)
                 await _broadcast_queue_status()
                 room = create_bot_duel_room(entry)
+                expire_if_unused(room.code)
                 await _send(websocket, "MATCH_FOUND", {
                     "room_code":         room.code,
                     "opponent_name":     room.duel_bot_name,

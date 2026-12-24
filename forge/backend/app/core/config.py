@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # giving Google users durable balances on the running service instance.
     PROFILE_STORE_PATH: str = "app/data/profiles.json"
 
+    # That file is wiped whenever Cloud Run recycles the instance. When on, a
+    # player missing from it gets their saved balance back from Supabase
+    # instead of the new-player starter balance.
+    PROFILE_HYDRATE_FROM_SUPABASE: bool = True
+
     class Config:
         # Load from a .env file when present (local dev).
         # In production (Cloud Run), real env vars take precedence automatically.

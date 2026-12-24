@@ -169,6 +169,10 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
 
     bank = _load_bank()
     rows = bank.get(canonical, [])
+    if canonical == "General Knowledge" and len(rows) < count:
+        # It has no questions of its own; a mix of every other topic is what
+        # general knowledge means, and keeps this free topic off Gemini.
+        rows = [row for topic_rows in bank.values() for row in topic_rows]
 
     if len(rows) < count:
         raise ValueError(
