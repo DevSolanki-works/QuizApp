@@ -54,14 +54,11 @@ class Settings(BaseSettings):
     # (see main.py), not a startup failure.
     FIREBASE_SERVICE_ACCOUNT_JSON: str = ""
 
-    # File-backed profile store. This keeps the $0 infra constraint while
-    # giving Google users durable balances on the running service instance.
+    # Keep balances in the Supabase table player_wallets (needs
+    # SUPABASE_SECRET_KEY and supabase/04_wallets.sql). Off means the JSON file
+    # below, which Cloud Run wipes with every new instance: local runs only.
+    WALLETS_IN_DATABASE: bool = False
     PROFILE_STORE_PATH: str = "app/data/profiles.json"
-
-    # That file is wiped whenever Cloud Run recycles the instance. When on, a
-    # player missing from it gets their saved balance back from Supabase
-    # instead of the new-player starter balance.
-    PROFILE_HYDRATE_FROM_SUPABASE: bool = True
 
     @property
     def supabase_server_key(self) -> str:

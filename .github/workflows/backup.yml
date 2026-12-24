@@ -1,0 +1,47 @@
+name: Back up player data
+
+# Every night, copy balances, the leaderboard and donations into a private
+# Google Cloud Storage bucket. The bucket deletes copies after 30 days.
+# This repository is public: never print rows or upload them as an artifact.
+on:
+  schedule:
+    - cron: "17 21 * * *" # 02:47 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # only for the last step
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Copy the tables to the bucket
+        env:
+          SUPABASE_URL: https://ffstsbwkianjcjpqvmtv.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          file="$RUNNER_TEMP/players-$(date -u +%Y-%m-%dT%H%M).json.gz"
+          python3 forge/supabase/backup.py save "$file"
+          # The account may only add files here. "gcloud storage cp" can also need
+          # list and delete access, so upload with a plain request instead.
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 3 --max-time 120 \
+            -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+            -H "Content-Type: application/gzip" \
+            --data-binary "@$file" \
+            "https://storage.googleapis.com/upload/storage/v1/b/quiz-app-forge-backups/o?uploadType=media&name=$(basename "$file")"
+
+      # GitHub switches off scheduled jobs in public repositories after 60 days
+      # without activity. Enabling the job again restarts that clock.
+      - name: Keep this schedule switched on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/enable"

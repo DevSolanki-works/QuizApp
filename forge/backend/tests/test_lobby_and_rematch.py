@@ -233,3 +233,51 @@ def test_the_duel_vs_screen_gets_time_before_the_topic_picker(client, monkeypatc
         with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
             assert len(until(sock, "DUEL_TOPIC_PICK")["options"]) == 3
             assert time.time() - began >= 0.4
+
+
+def test_someone_who_left_during_a_failed_start_is_gone_from_the_lobby(client, monkeypatch):
+    def slow_charge(user_id):
+        time.sleep(0.3)
+        if user_id == "a":
+            raise profiles.NotEnoughCoins("Insufficient coins.")
+        profiles.apply_delta(user_id, coins_delta=-25)
+
+    monkeypatch.setattr(ws, "charge_entry_fee", slow_charge)
+    code = make_room(client, "Ana")
+    ben = client.websocket_connect(f"/ws/{code}/Ben?user_id=b&proto=2").__enter__()
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=a&proto=2") as ana:
+        until_players(ana, ["Ben", "Ana"])
+        ana.send_json({"action": "start_game", "topic": "Science", "mode": "medium"})
+        time.sleep(0.05)
+        end(ben)
+        assert "Not enough coins: Ana" in until_error(ana)["message"]
+        assert list(state.rooms[code].players) == ["Ana"]
+        assert profiles.get_profile("b")["coins"] == 200
+
+
+def test_a_room_reopens_only_after_everyone_is_paid(client, monkeypatch):
+    real_apply = ws.apply_delta
+
+    def slow_apply(*args, **kwargs):
+        time.sleep(0.4)
+        return real_apply(*args, **kwargs)
+
+    code = make_room(client, "Ana")
+    b_url = f"/ws/{code}/Ben?user_id=b"
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=a") as ana:
+        with client.websocket_connect(b_url) as ben:
+            until(ben, "PLAYER_JOINED")
+            start(ana)
+            until(ben, "QUESTION")
+        monkeypatch.setattr(ws, "apply_delta", slow_apply)
+        answer(ana)
+        for _ in range(9):
+            until(ana, "QUESTION")
+            answer(ana)
+        while state.rooms[code].status != GameStatus.FINISHED:
+            time.sleep(0.01)
+        with client.websocket_connect(b_url) as ben:  # types the code again meanwhile
+            result = until(ben, "GAME_OVER")
+        assert until(ana, "GAME_OVER") == result
+        assert result["economy"].keys() == {"Ana", "Ben"}
+        assert state.rooms[code].status == GameStatus.FINISHED

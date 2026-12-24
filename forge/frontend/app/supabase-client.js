@@ -27,8 +27,9 @@ function _initSupabase() {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /**
- * Upsert (insert-or-update) a player's coins and trophies.
- * Called at the end of every game from the GAME_OVER handler.
+ * Create a player's leaderboard row, or update the name on it.
+ * The database replaces every balance sent here with the real one the server
+ * keeps, so the numbers only matter to callers as a sanity check.
  * Safe to call multiple times — always updates, never duplicates.
  *
  * @param {string} googleId   - The player's Google sub (unique ID)

@@ -1,22 +1,25 @@
 """Thin REST endpoints for Forge room setup and health checks."""
 
+import asyncio
+import logging
 import random
 import string
-import logging
 
 from fastapi import APIRouter, HTTPException, Request, Header
 from pydantic import BaseModel
-from typing import Optional
+from typing import Any, Callable, Optional, TypeVar
 
 from app.core import state
 from app.core.limiter import is_rate_limited, extract_real_ip
 from app.core.sanitize import MAX_NAME_LEN, sanitize_string
 from app.models.quiz import DEFAULT_PLAY_MODE, GameStatus, PlayMode, Room
 from app.routers.websocket import expire_if_unused
+from app.services import lucky_draw, powerups, profiles, tickets
 from app.services.identity import create_play_ticket, require_owner
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+T = TypeVar("T")
 
 
 # ── Request / response models ─────────────────────────────────────────────────
@@ -79,6 +82,16 @@ class BuyPowerupRequest(BaseModel):
     powerup_id: str
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
+async def _wallet(action: Callable[..., T], *args: Any) -> T:
+    """Run a balance operation off the event loop, as an HTTP result or error."""
+    try:
+        return await asyncio.to_thread(action, *args)
+    except ValueError as e:  # the player can't do this right now
+        raise HTTPException(status_code=400, detail=str(e))
+    except profiles.WalletError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
 
 def _generate_room_code() -> str:
     """Generate a unique four-character alphanumeric room code."""
@@ -158,9 +171,7 @@ async def get_room(code: str):
 @router.get("/tickets/{user_id}")
 async def get_tickets(user_id: str):
     """Return the user's current generation ticket state."""
-    from app.services.tickets import get_or_reset_tickets
-
-    return get_or_reset_tickets(user_id)
+    return await _wallet(tickets.get_tickets, user_id)
 
 
 @router.post("/tickets/buy")
@@ -170,15 +181,8 @@ async def buy_tickets(
 ):
     """Buy generation tickets with coins after verifying account ownership."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(tickets.buy_tickets_with_coins, body.user_id, body.num_tickets)
 
-    try:
-        from app.services.tickets import buy_tickets_with_coins
-        return buy_tickets_with_coins(body.user_id, body.num_tickets)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.error("Ticket purchase failed: %s", e)
-        raise HTTPException(status_code=500, detail="Ticket purchase failed")
 
 
 @router.post("/tickets/bonus-generation-grant")
@@ -188,13 +192,8 @@ async def grant_bonus_generation_endpoint(
 ):
     """Grant one bonus free generation from the Custom Topic Rewarded Interstitial."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(tickets.grant_bonus_generation, body.user_id)
 
-    try:
-        from app.services.tickets import grant_bonus_generation
-        return grant_bonus_generation(body.user_id)
-    except Exception as e:
-        logger.error("Bonus generation grant failed: %s", e)
-        raise HTTPException(status_code=500, detail="Bonus generation grant failed")
 
 
 @router.post("/tickets/ad-grant")
@@ -204,18 +203,11 @@ async def grant_ticket_for_ad(
 ):
     """Grant one generation ticket after a rewarded ad completes."""
     await require_owner(authorization, body.user_id)
+    result = await _wallet(tickets.grant_ad_ticket, body.user_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail="Daily ad ticket cap reached.")
+    return result
 
-    try:
-        from app.services.tickets import grant_ad_ticket
-        result = grant_ad_ticket(body.user_id)
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail="Daily ad ticket cap reached.")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Ad ticket grant failed: %s", e)
-        raise HTTPException(status_code=500, detail="Ad ticket grant failed")
 
 
 @router.post("/tickets/daily-reward-grant")
@@ -225,13 +217,8 @@ async def grant_daily_reward_tickets_endpoint(
 ):
     """Grant the ticket part of a claimed daily reward after ownership check."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(tickets.daily_reward_tickets, body.user_id)
 
-    try:
-        from app.services.tickets import grant_daily_reward_tickets
-        return grant_daily_reward_tickets(body.user_id, body.day)
-    except Exception as e:
-        logger.error("Daily reward ticket grant failed: %s", e)
-        raise HTTPException(status_code=500, detail="Daily reward ticket grant failed")
 
 
 @router.post("/play-ticket")
@@ -251,13 +238,8 @@ async def lucky_draw_state(
 ):
     """Return today's spin availability + wheel layout."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(lucky_draw.get_state, body.user_id)
 
-    try:
-        from app.services.lucky_draw import get_state
-        return get_state(body.user_id)
-    except Exception as e:
-        logger.error("Lucky draw state failed: %s", e)
-        raise HTTPException(status_code=500, detail="Lucky draw state failed")
 
 
 @router.post("/lucky-draw/spin")
@@ -267,17 +249,8 @@ async def lucky_draw_spin(
 ):
     """Roll the daily lucky draw server-side and apply the prize."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(lucky_draw.spin, body.user_id, body.is_respin)
 
-    try:
-        from app.services.lucky_draw import LuckyDrawError, spin
-        return spin(body.user_id, is_respin=bool(body.is_respin))
-    except LuckyDrawError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Lucky draw spin failed: %s", e)
-        raise HTTPException(status_code=500, detail="Lucky draw spin failed")
 
 
 @router.post("/powerups/state")
@@ -287,13 +260,8 @@ async def powerups_state(
 ):
     """Return the power-up catalog plus this user's owned counts."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(powerups.get_state, body.user_id)
 
-    try:
-        from app.services.powerups import get_state
-        return get_state(body.user_id)
-    except Exception as e:
-        logger.error("Power-up state failed: %s", e)
-        raise HTTPException(status_code=500, detail="Power-up state failed")
 
 
 @router.post("/powerups/buy")
@@ -303,17 +271,8 @@ async def powerups_buy(
 ):
     """Buy one power-up with coins (server-authoritative balance check)."""
     await require_owner(authorization, body.user_id)
+    return await _wallet(powerups.buy, body.user_id, body.powerup_id)
 
-    try:
-        from app.services.powerups import PowerupError, buy
-        return buy(body.user_id, body.powerup_id)
-    except PowerupError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Power-up purchase failed: %s", e)
-        raise HTTPException(status_code=500, detail="Power-up purchase failed")
 
 
 @router.post("/tickets/sync")
@@ -321,20 +280,14 @@ async def sync_tickets_endpoint(
     body: SyncTicketsRequest,
     authorization: Optional[str] = Header(default=None),
 ):
-    """Hydrate backend ticket counters from the saved Supabase profile."""
-    await require_owner(authorization, body.user_id)
+    """Return the real ticket counters.
 
-    try:
-        from app.services.tickets import sync_tickets
-        return sync_tickets(
-            body.user_id,
-            body.tickets_today,
-            body.ad_tickets_used_today,
-            body.last_ticket_date,
-        )
-    except Exception as e:
-        logger.error("Ticket sync failed: %s", e)
-        raise HTTPException(status_code=500, detail="Ticket sync failed")
+    Apps up to Android 1.6.9 and iOS 1.1.3 send their own numbers here. They
+    are ignored: the server's balance is the real one.
+    """
+    await require_owner(authorization, body.user_id)
+    return await _wallet(tickets.get_tickets, body.user_id)
+
 
 
 @router.post("/tutorial/claim-reward")
@@ -348,25 +301,8 @@ async def tutorial_claim_reward(
     repeatedly with the same Google account.
     """
     await require_owner(authorization, body.user_id)
+    return await _wallet(profiles.claim_tutorial_reward, body.user_id)
 
-    try:
-        from app.services.profiles import get_profile, apply_delta
-
-        profile = get_profile(body.user_id)
-        if profile.get("tutorial_reward_claimed"):
-            return {"ok": False, "already_claimed": True, "coins": profile["coins"], "trophies": profile["trophies"]}
-
-        updated = apply_delta(body.user_id, coins_delta=20)
-        from app.services.profiles import _load_profiles, _save_profiles, _lock
-        with _lock:
-            store = _load_profiles()
-            store[body.user_id]["tutorial_reward_claimed"] = True
-            _save_profiles(store)
-
-        return {"ok": True, "already_claimed": False, "coins": updated["coins"], "trophies": updated["trophies"]}
-    except Exception as e:
-        logger.error("Tutorial reward claim failed: %s", e)
-        raise HTTPException(status_code=500, detail="Reward claim failed")
 
 
 @router.post("/economy/reward")
@@ -375,22 +311,15 @@ async def ad_coin_reward(
     authorization: Optional[str] = Header(default=None),
 ):
     """
-    Apply a small coin reward (e.g. ad-watch bonus).
+    Pay the coins a player earns by watching an ad on the results screen.
 
-    Requires a valid Google ID token in the Authorization header so the
-    caller can only reward their own account.
-
-    Header format:  Authorization: Bearer <google_id_token>
+    The game just played decides how much there is to collect, and it can be
+    collected once. coins_delta can't raise it.
     """
     await require_owner(authorization, body.user_id)
+    profile = await _wallet(profiles.claim_ad_bonus, body.user_id, body.coins_delta)
+    return {"coins": profile["coins"], "trophies": profile["trophies"]}
 
-    try:
-        from app.services.profiles import apply_delta
-        profile = apply_delta(body.user_id, coins_delta=body.coins_delta)
-        return {"coins": profile["coins"], "trophies": profile["trophies"]}
-    except Exception as e:
-        logger.error("Economy reward failed: %s", e)
-        return {"ok": True}   # silent fail — frontend already applied locally
 
 
 @router.post("/economy/sync")
@@ -399,28 +328,14 @@ async def sync_profile_endpoint(
     authorization: Optional[str] = Header(default=None),
 ):
     """
-    Force the backend profile store to match the client's Supabase state.
+    Return the real balance.
 
-    SECURITY: Requires a valid Google ID token (Bearer scheme) that matches
-    the user_id being synced. Without this check, any caller who knows a
-    Google user ID (a 21-digit number that is not truly secret) could
-    arbitrarily inflate another player's balance.
-
-    Header format:  Authorization: Bearer <google_id_token>
+    Apps up to Android 1.6.9 and iOS 1.1.3 send their own numbers here. They
+    are ignored: the server's balance is the real one.
     """
     await require_owner(authorization, body.user_id)
-
-    # Clamp values to sane bounds — defence in depth even after auth
-    coins    = max(0.0, min(float(body.coins),    1_000_000.0))
-    trophies = max(0,   min(int(body.trophies),   100_000))
-
-    try:
-        from app.services.profiles import sync_profile
-        profile = sync_profile(body.user_id, coins, trophies)
-        return {"coins": profile["coins"], "trophies": profile["trophies"]}
-    except Exception as e:
-        logger.error("Economy sync failed: %s", e)
-        raise HTTPException(status_code=500, detail="Sync failed")
+    profile = await _wallet(profiles.get_profile, body.user_id)
+    return {"coins": profile["coins"], "trophies": profile["trophies"]}
 
 @router.post("/account/delete")
 async def delete_account(
@@ -428,22 +343,9 @@ async def delete_account(
     authorization: Optional[str] = Header(default=None),
 ):
     """
-    Permanently delete a user's backend profile: coins, trophies, and
-    generation tickets. Requires a valid Google ID token proving ownership
-    of the account being deleted — same check used by /economy/sync and
-    the /tickets/* endpoints.
-
-    This only removes the backend file-backed profile. The client is
-    responsible for also removing the Supabase leaderboard mirror row,
-    since writes to that table already happen client-side with the anon
-    key (see supabase-client.js).
+    Permanently delete a player's balances and leaderboard row, after
+    checking that the caller owns the account.
     """
     await require_owner(authorization, body.user_id)
-
-    try:
-        from app.services.profiles import delete_profile
-        delete_profile(body.user_id)
-        return {"deleted": True}
-    except Exception as e:
-        logger.error("Account deletion failed: %s", e)
-        raise HTTPException(status_code=500, detail="Account deletion failed")
+    await _wallet(profiles.delete_profile, body.user_id)
+    return {"deleted": True}

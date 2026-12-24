@@ -46,12 +46,6 @@ def _today() -> str:
     return date.today().isoformat()
 
 
-def _normalise(profile: dict[str, Any]) -> dict[str, Any]:
-    profile.setdefault("last_lucky_draw_date", "")
-    profile.setdefault("last_lucky_respin_at", 0.0)
-    return profile
-
-
 def _respin_remaining(profile: dict[str, Any]) -> int:
     """Seconds left on the ad-respin cooldown (0 = a respin is available)."""
     last = float(profile.get("last_lucky_respin_at", 0.0) or 0.0)
@@ -88,57 +82,46 @@ def _roll() -> int:
 def get_state(user_id: str) -> dict[str, Any]:
     """Return spin availability + wheel layout for the UI."""
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise(profile)
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return _state(profile)
+    return _state(profiles.get_profile(user_id))
 
 
 def spin(user_id: str, is_respin: bool = False) -> dict[str, Any]:
     """
-    Perform a spin. `is_respin=True` consumes the once-daily ad respin
+    Perform a spin. `is_respin=True` consumes the hourly ad respin
     (client only calls it after a completed rewarded ad). Raises
-    LuckyDrawError if the relevant allowance is already used today.
+    LuckyDrawError if the relevant allowance is already used.
     """
 
     today = _today()
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise(profile)
+    idx = _roll()
+    seg = WHEEL_SEGMENTS[idx]
 
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
         if is_respin:
             if profile.get("last_lucky_draw_date") != today:
                 raise LuckyDrawError("Use your free spin first.")
             remaining = _respin_remaining(profile)
             if remaining > 0:
-                mins = (remaining + 59) // 60
-                raise LuckyDrawError(f"Next respin available in ~{mins} min.")
+                raise LuckyDrawError(f"Next respin available in ~{(remaining + 59) // 60} min.")
             profile["last_lucky_respin_at"] = time.time()
         else:
             if profile.get("last_lucky_draw_date") == today:
                 raise LuckyDrawError("Free spin already used today. Come back tomorrow!")
             profile["last_lucky_draw_date"] = today
 
-        idx = _roll()
-        seg = WHEEL_SEGMENTS[idx]
         if seg["kind"] == "coins":
-            profile["coins"] = float(profile.get("coins", profiles.INITIAL_COINS)) + seg["amount"]
+            profile["coins"] = float(profile["coins"]) + seg["amount"]
         else:
-            profile["tickets_today"] = max(0, int(profile.get("tickets_today", 0))) + seg["amount"]
-
-        store[user_id] = profile
-        profiles._save_profiles(store)
+            profile["tickets_today"] = int(profile["tickets_today"]) + seg["amount"]
 
         return {
             "segment_index": idx,
             "kind": seg["kind"],
             "amount": seg["amount"],
             "label": seg["label"],
-            "coins": float(profile.get("coins", 0)),
-            "tickets_today": int(profile.get("tickets_today", 0)),
+            "coins": float(profile["coins"]),
+            "tickets_today": int(profile["tickets_today"]),
             **_state(profile),
         }
+
+    return profiles.update(user_id, change)

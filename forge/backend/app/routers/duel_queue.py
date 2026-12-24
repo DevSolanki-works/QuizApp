@@ -38,8 +38,7 @@ from app.services.duels import (
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
-    can_afford_entry,
-    ensure_loaded,
+    WalletError,
     get_profile,
 )
 
@@ -121,19 +120,23 @@ async def duel_queue_endpoint(
         await websocket.close()
         return
 
-    await asyncio.to_thread(ensure_loaded, user_id)
-
     # Server-side balance check — the entry fee is charged when the duel
     # actually starts (in the room), but a player who can't afford it must
     # not be allowed to waste an opponent's time.
-    if not can_afford_entry(user_id):
+    try:
+        profile = await asyncio.to_thread(get_profile, user_id)
+    except WalletError as exc:
+        await _send(websocket, "ERROR", {"message": str(exc)})
+        await websocket.close()
+        return
+    if profile["coins"] < ROOM_ENTRY_FEE:
         await _send(websocket, "ERROR", {
             "message": f"You need {ROOM_ENTRY_FEE} coins to enter the Duel Arena.",
         })
         await websocket.close()
         return
 
-    trophies = int(get_profile(user_id).get("trophies", 0))
+    trophies = int(profile["trophies"])
     entry = QueueEntry(
         name=clean_name, user_id=user_id, trophies=trophies, ip=ip, websocket=websocket
     )

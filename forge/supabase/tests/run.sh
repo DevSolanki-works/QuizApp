@@ -15,6 +15,9 @@ sql -f "$here/open_before.sql"
 for round in first again-after-undo; do
   sql -f "$here/../01_players_and_donations.sql" -f "$here/after_01.sql"
   sql -f "$here/../02_server_only_tables.sql" -f "$here/after_02.sql"
+  sql -f "$here/../04_wallets.sql" -f "$here/after_04.sql"
+  sql -f "$here/../05_finish_wallets.sql" -f "$here/after_05.sql" >/dev/null
+  sql -f "$here/../04_undo.sql"
   sql -f "$here/../02_undo.sql" -f "$here/../01_undo.sql" -f "$here/open_before.sql"
   echo "ok: $round"
 done

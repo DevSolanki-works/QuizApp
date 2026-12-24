@@ -82,10 +82,11 @@ from app.services.ai import generate_questions
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
+    NotEnoughCoins,
+    WalletError,
     apply_delta,
-    apply_batch_deltas,
     can_afford_entry,
-    ensure_loaded,
+    charge_entry_fee,
     get_profile,
     solo_rewards,
 )
@@ -96,6 +97,7 @@ from app.services.powerups import (
     STEAL_SECONDS,
     allowed_in_mode,
     consume as consume_powerup,
+    give_back as give_back_powerup,
 )
 from app.services.tickets import TicketError, refund_generation, use_generation
 from app.services.quick_picks import (
@@ -322,51 +324,80 @@ def _connected_players(room) -> list[Player]:
     return [p for p in room.players.values() if p.websocket is not None]
 
 
-def _insufficient_coin_names(room) -> list[str]:
-    """Return connected players who cannot pay the room entry fee."""
-    names: list[str] = []
-    for player in _connected_players(room):
-        if player.user_id and not can_afford_entry(player.user_id):
-            names.append(player.name)
-    return names
+async def _insufficient_coin_names(room) -> list[str]:
+    """Return connected players who cannot pay the room entry fee.
+
+    Someone whose balance can't be read isn't named; charging them reports it.
+    """
+    players = [p for p in _connected_players(room) if p.user_id]
+    affords = await asyncio.gather(
+        *(asyncio.to_thread(can_afford_entry, p.user_id) for p in players), return_exceptions=True
+    )
+    return [p.name for p, ok in zip(players, affords) if ok is False]
 
 
-def _charge_room_entry_fees(room) -> None:
-    """Deduct the multiplayer entry fee once at session start."""
+async def _charge_room_entry_fees(room) -> str:
+    """Take the multiplayer entry fee from everyone, or from nobody.
+
+    Returns the message to show if it didn't work. Move the room out of
+    WAITING first, so a second start can't charge everyone again meanwhile.
+    """
     room.entry_fees = {}
-    for player in _connected_players(room):
-        if not player.user_id:
-            continue
-        apply_delta(player.user_id, coins_delta=-ROOM_ENTRY_FEE)
-        room.entry_fees[player.name] = float(ROOM_ENTRY_FEE)
+    players = [p for p in _connected_players(room) if p.user_id]
+    results = await asyncio.gather(
+        *(asyncio.to_thread(charge_entry_fee, p.user_id) for p in players), return_exceptions=True
+    )
+    broke, unreachable = [], []
+    for player, error in zip(players, results):
+        if error is None:
+            room.entry_fees[player.name] = float(ROOM_ENTRY_FEE)
+        elif isinstance(error, NotEnoughCoins):
+            broke.append(player.name)
+        else:
+            logger.error("Entry fee failed in room '%s': %r", room.code, error)
+            unreachable.append(player.name)
+    if not broke and not unreachable:
+        return ""
+    await _refund_room_entry_fees(room)
+    if broke:
+        return f"Not enough coins: {', '.join(broke)}"
+    return f"Could not reach the saved balance of {', '.join(unreachable)}. Please try again."
 
 
-def _refund_room_entry_fees(room) -> None:
+async def _refund_room_entry_fees(room) -> None:
     """Refund all charged entry fees if quiz startup fails."""
-    for name, fee in room.entry_fees.items():
-        player = room.players.get(name)
-        if player and player.user_id:
-            apply_delta(player.user_id, coins_delta=fee)
-    room.entry_fees = {}
+    fees, room.entry_fees = room.entry_fees, {}
+    refunds = [
+        asyncio.to_thread(apply_delta, room.players[name].user_id, coins_delta=fee)
+        for name, fee in fees.items()
+        if name in room.players and room.players[name].user_id
+    ]
+    for error in await asyncio.gather(*refunds, return_exceptions=True):
+        if isinstance(error, BaseException):
+            logger.error("Entry fee refund failed in room '%s': %r", room.code, error)
 
 
-def _refund_generation_ticket(room) -> None:
+async def _refund_generation_ticket(room) -> None:
     """Refund the host's generation (free allowance or ticket) if quiz startup fails."""
 
     user_id = getattr(room, "generation_ticket_user_id", None)
     source  = getattr(room, "generation_source", None)
     if user_id:
-        refund_generation(user_id, source or "ticket")
         room.generation_ticket_user_id = None
         room.generation_source = None
+        try:
+            await asyncio.to_thread(refund_generation, user_id, source or "ticket")
+        except WalletError as exc:
+            logger.error("Ticket refund failed in room '%s': %s", room.code, exc)
 
 
-def _finalize_economy(
+async def _finalize_economy(
     room, final_scores: dict[str, int], correct_answers: dict[str, int]
 ) -> dict[str, Any]:
     """Apply end-of-game economy rules and return per-player UI payloads."""
     if room.economy_finalized:
         return {}
+    room.economy_finalized = True  # before the first await, so nobody is paid twice
 
     economy: dict[str, Any] = {}
     deltas_to_apply = {}
@@ -380,6 +411,7 @@ def _finalize_economy(
             deltas_to_apply[player.user_id] = {
                 "coins_delta":    coins_delta,
                 "trophies_delta": trophies_delta,
+                "ad_bonus":       coins_delta,  # "2x coins" on the results screen
                 "player_name":    name,
             }
     elif room.play_mode in (PlayMode.CLASSIC, PlayMode.TEAM):
@@ -413,6 +445,7 @@ def _finalize_economy(
                 deltas_to_apply[player.user_id] = {
                     "coins_delta":    0,
                     "trophies_delta": 0,
+                    "ad_bonus":       fee,  # "recover entry fee" on the results screen
                     "player_name":    name,
                     "is_winner":      False,
                     "entry_fee":      fee,
@@ -477,18 +510,27 @@ def _finalize_economy(
                     record_h2h_win(ids[winner], ids[loser])
 
     if deltas_to_apply:
-        from app.services.profiles import get_profile
-        profiles_before  = {uid: get_profile(uid) for uid in deltas_to_apply}
-        updated_profiles = apply_batch_deltas(deltas_to_apply)
-
-        for user_id, profile_after in updated_profiles.items():
-            info           = deltas_to_apply[user_id]
-            name           = info["player_name"]
-            profile_before = profiles_before[user_id]
+        results = await asyncio.gather(
+            *(
+                asyncio.to_thread(
+                    apply_delta, uid, info["coins_delta"], info["trophies_delta"], info.get("ad_bonus", 0)
+                )
+                for uid, info in deltas_to_apply.items()
+            ),
+            return_exceptions=True,
+        )
+        for (user_id, info), profile_after in zip(deltas_to_apply.items(), results):
+            name = info["player_name"]
+            if isinstance(profile_after, BaseException):
+                logger.error(
+                    "Payout of %s coins, %s trophies to '%s' failed in room '%s': %r",
+                    info["coins_delta"], info["trophies_delta"], name, room.code, profile_after,
+                )
+                continue
             if room.play_mode == PlayMode.SOLO:
                 economy[name] = {
                     "coins_delta":    info["coins_delta"],
-                    "trophies_delta": profile_after["trophies"] - profile_before["trophies"],
+                    "trophies_delta": profile_after["trophies_delta"],
                     "coins":          profile_after["coins"],
                     "trophies":       profile_after["trophies"],
                 }
@@ -497,7 +539,7 @@ def _finalize_economy(
                     # Net vs the pre-game balance: winner +25, loser -25,
                     # draw 0 (fee refunded), bot win +consolation.
                     "coins_delta":    info["payout"] - info["entry_fee"],
-                    "trophies_delta": profile_after["trophies"] - profile_before["trophies"],
+                    "trophies_delta": profile_after["trophies_delta"],
                     "coins":          profile_after["coins"],
                     "trophies":       profile_after["trophies"],
                     "entry_fee":      info["entry_fee"],
@@ -525,7 +567,6 @@ def _finalize_economy(
                         "entry_fee":      info["entry_fee"],
                     }
 
-    room.economy_finalized = True
     return economy
 
 
@@ -784,15 +825,13 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
         return
 
     if not room.duel_is_bot:
-        broke = _insufficient_coin_names(room)
-        if broke:
-            await broadcast(room_code, {
-                "type": "ERROR",
-                "data": {"message": f"Not enough coins: {', '.join(broke)}"},
-            })
+        room.status = GameStatus.STARTING
+        problem = await _charge_room_entry_fees(room)
+        if problem:
+            room.status = GameStatus.WAITING
             room.duel_picks = {}
+            await broadcast(room_code, {"type": "ERROR", "data": {"message": problem}})
             return
-        _charge_room_entry_fees(room)
 
     room.status = GameStatus.STARTING
     try:
@@ -806,8 +845,7 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
         room.duel_reserves = combined[DUEL_QUESTION_COUNT:]
     except ValueError as exc:
         logger.error("Duel question draw failed for room '%s': %s", room_code, exc)
-        if room.entry_fees:
-            _refund_room_entry_fees(room)
+        await _refund_room_entry_fees(room)
         room.status = GameStatus.WAITING
         room.duel_picks = {}
         await broadcast(room_code, {
@@ -970,7 +1008,7 @@ async def _finish_game(room_code: str) -> None:
         n: round((c / total) * 100) if total else 0
         for n, c in correct_answers.items()
     }
-    economy   = _finalize_economy(room, final_scores, correct_answers)
+    economy   = await _finalize_economy(room, final_scores, correct_answers)
     game_over: dict[str, Any] = {
         "final_scores":         final_scores,
         "correct_answers":      correct_answers,
@@ -1116,6 +1154,15 @@ async def _tidy_lobby(room) -> None:
         else:
             player.dropped_at = time.time()  # restarts the grace period
             _spawn(_remove_if_still_away(room, player))
+
+
+async def _cancel_start(room) -> None:
+    """Give back what a game that couldn't start had taken, and return to the lobby."""
+    await _refund_room_entry_fees(room)
+    await _refund_generation_ticket(room)
+    room.status = GameStatus.WAITING
+    room.phase  = RoundPhase.LOBBY
+    await _tidy_lobby(room)
 
 
 def _reopen_lobby(room) -> None:
@@ -1282,11 +1329,6 @@ async def websocket_endpoint(
         await websocket.close()
         return
 
-    if user_id:
-        # Restore a saved balance off the event loop, so a slow lookup never
-        # stalls games already in progress.
-        await asyncio.to_thread(ensure_loaded, user_id)
-
     async def refuse(message: str) -> None:
         # "closed" tells newer apps this was not just a warning: they can't stay.
         await send_to(websocket, {"type": "ERROR", "data": {"message": message, "closed": True}})
@@ -1311,7 +1353,8 @@ async def websocket_endpoint(
         await send_to(websocket, {"type": "GAME_OVER", "data": missed})
         await websocket.close()
         return
-    if _is_group_room(room) and room.status == GameStatus.FINISHED:
+    # No results yet means payouts are still being saved: they come first.
+    if _is_group_room(room) and room.status == GameStatus.FINISHED and room.game_over_payload:
         seat = room.players.get(player_name)
         # `left` covers typing the room code again after going home.
         if seat and seat.user_id == user_id and (play_again or seat.left):
@@ -1634,7 +1677,7 @@ async def websocket_endpoint(
                 if len(room.duel_rematch_votes) >= 2:
                     # Same two players, fresh room state — skip matchmaking.
                     if not room.duel_is_bot:
-                        broke = _insufficient_coin_names(room)
+                        broke = await _insufficient_coin_names(room)
                         if broke:
                             await broadcast(room_code, {
                                 "type": "ERROR",
@@ -1716,19 +1759,35 @@ async def websocket_endpoint(
                     # Unproven, so only while older app versions are allowed.
                     raw_uid = msg.get("user_id")
                     uid = raw_uid if isinstance(raw_uid, str) and raw_uid else None
-                if is_tutorial_demo and uid and get_profile(uid).get("tutorial_reward_claimed"):
-                    is_tutorial_demo = False  # onboarding already finished — no more free demo uses
+                asked_at = room.current_q_index
+                spent = False
+                try:
+                    if is_tutorial_demo and uid:
+                        profile = await asyncio.to_thread(get_profile, uid)
+                        # Onboarding already finished — no more free demo uses.
+                        is_tutorial_demo = not profile.get("tutorial_reward_claimed")
 
-                # Server-authoritative inventory spend (same trust model as the
-                # rest of the user_id-keyed API surface). Tutorial demo uses
-                # skip the spend entirely — nothing is deducted.
-                if not is_tutorial_demo:
-                    if not uid or not consume_powerup(uid, pid):
-                        await send_to(websocket, {
-                            "type": "ERROR",
-                            "data": {"message": "You don't own that power-up — grab it in the Shop!"},
-                        })
-                        continue
+                    # Server-authoritative inventory spend. Tutorial demo uses
+                    # skip the spend entirely — nothing is deducted.
+                    if not is_tutorial_demo:
+                        spent = bool(uid) and await asyncio.to_thread(consume_powerup, uid, pid)
+                        if not spent:
+                            await send_to(websocket, {
+                                "type": "ERROR",
+                                "data": {"message": "You don't own that power-up — grab it in the Shop!"},
+                            })
+                            continue
+                except WalletError as exc:
+                    await send_to(websocket, {"type": "ERROR", "data": {"message": str(exc)}})
+                    continue
+                if room.phase != RoundPhase.QUESTION or room.current_q_index != asked_at:
+                    # The question ended while the spend was being saved.
+                    if spent:
+                        try:
+                            await asyncio.to_thread(give_back_powerup, uid, pid)
+                        except WalletError as exc:
+                            logger.error("Could not give back a power-up: %s", exc)
+                    continue
 
                 room.round_powerups_used.add(round_key)
                 if room.play_mode == PlayMode.DUEL:
@@ -1814,14 +1873,12 @@ async def websocket_endpoint(
                             room.play_mode = PlayMode.CLASSIC
 
                 if room.play_mode in (PlayMode.CLASSIC, PlayMode.TEAM):
-                    broke_players = _insufficient_coin_names(room)
-                    if broke_players:
-                        await send_to(websocket, {
-                            "type": "ERROR",
-                            "data": {"message": f"Not enough coins: {', '.join(broke_players)}"},
-                        })
+                    room.status = GameStatus.STARTING
+                    problem = await _charge_room_entry_fees(room)
+                    if problem:
+                        await _cancel_start(room)
+                        await send_to(websocket, {"type": "ERROR", "data": {"message": problem}})
                         continue
-                    _charge_room_entry_fees(room)
 
                 # Validate difficulty
                 raw_mode = validate_game_mode(msg.get("mode"))
@@ -1851,10 +1908,7 @@ async def websocket_endpoint(
                     raw_topic = msg.get("topic", "General Knowledge")
                     topic, topic_err = validate_topic(raw_topic)
                     if topic_err:
-                        # Refund any charged fees before bailing
-                        if room.entry_fees:
-                            _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {"message": topic_err},
@@ -1877,9 +1931,7 @@ async def websocket_endpoint(
                 if not is_quick_pick_topic(topic):
                     host_player = room.players.get(room.host)
                     if not host_player or not host_player.user_id:
-                        if room.entry_fees:
-                            _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
@@ -1889,17 +1941,16 @@ async def websocket_endpoint(
                         })
                         continue
                     try:
-                        generation_result = use_generation(host_player.user_id)
+                        generation_result = await asyncio.to_thread(use_generation, host_player.user_id)
                         room.generation_ticket_user_id = host_player.user_id
                         room.generation_source = generation_result["source"]
-                    except TicketError:
-                        if room.entry_fees:
-                            _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                    except (TicketError, WalletError) as exc:
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
-                                "message": "Out of free generations and tickets today. Play a Quick "
+                                "message": str(exc) if isinstance(exc, WalletError) else
+                                           "Out of free generations and tickets today. Play a Quick "
                                            "Pick topic for free, buy tickets in the Shop, or come "
                                            "back tomorrow."
                             },
@@ -1956,16 +2007,11 @@ async def websocket_endpoint(
                             "Question generation failed for room '%s': %s",
                             room_code, generation_error,
                         )
-                        if room.entry_fees:
-                            _refund_room_entry_fees(room)
-                        _refund_generation_ticket(room)
-                        room.status = GameStatus.WAITING
-                        room.phase  = RoundPhase.LOBBY
+                        await _cancel_start(room)
                         await broadcast(room_code, {
                             "type": "ERROR",
                             "data": {"message": "Failed to generate questions. Try again."},
                         })
-                        await _tidy_lobby(room)
                         continue
 
                 for p in room.players.values():

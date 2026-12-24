@@ -18,13 +18,14 @@ exactly like `coins`.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from app.services import profiles
 
 DAILY_FREE_GENERATIONS = 2
 DAILY_AD_TICKET_CAP = 5
+DAILY_BONUS_GENERATION_CAP = 5
 COINS_PER_TICKET = 25
 DAILY_REWARD_TICKETS = {
     1: 1,
@@ -47,36 +48,17 @@ def _today() -> str:
     return date.today().isoformat()
 
 
-def _normalise_ticket_fields(profile: dict[str, Any]) -> dict[str, Any]:
-    """Ensure a profile carries all ticket/generation fields used by this module."""
-
-    profile.setdefault("tickets_today", 0)
-    profile.setdefault("ad_tickets_used_today", 0)
-    profile.setdefault("last_ticket_date", "")
-    profile.setdefault("free_generations_used_today", 0)
-    profile.setdefault("last_free_generation_date", "")
-    profile["tickets_today"] = max(0, int(profile.get("tickets_today", 0)))
-    profile["ad_tickets_used_today"] = max(0, int(profile.get("ad_tickets_used_today", 0)))
-    profile["free_generations_used_today"] = max(0, int(profile.get("free_generations_used_today", 0)))
-    return profile
-
-
-def _reset_ad_cap_if_new_day(profile: dict[str, Any]) -> dict[str, Any]:
-    """Reset the rewarded-ad daily cap counter — NOT the ticket balance itself."""
+def _roll_over_day(profile: dict[str, Any]) -> dict[str, Any]:
+    """Fill in missing counters and reset the daily ones. Never touches the balance."""
 
     today = _today()
+    profile.setdefault("tickets_today", 0)
     if profile.get("last_ticket_date") != today:
         profile["ad_tickets_used_today"] = 0
         profile["last_ticket_date"] = today
-    return profile
-
-
-def _reset_free_generations_if_new_day(profile: dict[str, Any]) -> dict[str, Any]:
-    """Reset the free-generation allowance. The only daily-reset logic left."""
-
-    today = _today()
     if profile.get("last_free_generation_date") != today:
         profile["free_generations_used_today"] = 0
+        profile["bonus_generations_today"] = 0
         profile["last_free_generation_date"] = today
     return profile
 
@@ -84,14 +66,11 @@ def _reset_free_generations_if_new_day(profile: dict[str, Any]) -> dict[str, Any
 def _ticket_state(profile: dict[str, Any]) -> dict[str, Any]:
     """Return the public ticket + free-generation payload for API consumers."""
 
-    profile = _normalise_ticket_fields(profile)
-    profile = _reset_ad_cap_if_new_day(profile)
-    profile = _reset_free_generations_if_new_day(profile)
     return {
         "user_id": profile["id"],
         "tickets_today": int(profile["tickets_today"]),  # persistent balance despite the name
         "ad_tickets_used_today": int(profile["ad_tickets_used_today"]),
-        "last_ticket_date": str(profile.get("last_ticket_date", "")),
+        "last_ticket_date": str(profile["last_ticket_date"]),
         "free_generations_used_today": int(profile["free_generations_used_today"]),
         "daily_free_generations": DAILY_FREE_GENERATIONS,
         "daily_ad_cap": DAILY_AD_TICKET_CAP,
@@ -99,42 +78,10 @@ def _ticket_state(profile: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_or_reset_tickets(user_id: str) -> dict[str, Any]:
-    """
-    Return current ticket + free-generation state, resetting only the two
-    daily-limited counters (ad cap, free generations) if needed. The ticket
-    balance itself is never touched here.
-    """
+def get_tickets(user_id: str) -> dict[str, Any]:
+    """Return current ticket + free-generation state."""
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        profile = _reset_ad_cap_if_new_day(profile)
-        profile = _reset_free_generations_if_new_day(profile)
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return _ticket_state(profile)
-
-
-def sync_tickets(
-    user_id: str,
-    tickets_today: int,
-    ad_tickets_used_today: int,
-    last_ticket_date: str,
-) -> dict[str, Any]:
-    """Force-update the ticket balance from the saved Supabase profile mirror."""
-
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        profile["tickets_today"] = max(0, int(tickets_today))
-        profile["ad_tickets_used_today"] = max(0, int(ad_tickets_used_today))
-        profile["last_ticket_date"] = str(last_ticket_date or "")
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return _ticket_state(profile)
+    return _ticket_state(_roll_over_day(profiles.get_profile(user_id)))
 
 
 def use_generation(user_id: str) -> dict[str, Any]:
@@ -145,88 +92,69 @@ def use_generation(user_id: str) -> dict[str, Any]:
     back to spending one ticket from the balance if the free allowance is
     exhausted. Raises TicketError if neither is available.
 
-    This is the ONLY place free-generation state changes, and the only
-    place a game start actually spends anything — keeping the date-
-    sensitive logic isolated to a single, easy-to-reason-about function.
-
     Returns the resulting state plus a "source" key: "free" or "ticket",
     so the caller can refund the correct thing if generation later fails.
     """
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        profile = _reset_free_generations_if_new_day(profile)
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        _roll_over_day(profile)
+        if profile["free_generations_used_today"] < DAILY_FREE_GENERATIONS:
+            profile["free_generations_used_today"] += 1
+            source = "free"
+        elif profile["tickets_today"] > 0:
+            profile["tickets_today"] -= 1
+            source = "ticket"
+        else:
+            raise TicketError("Out of free generations and tickets today.")
+        return {"source": source, **_ticket_state(profile)}
 
-        if int(profile["free_generations_used_today"]) < DAILY_FREE_GENERATIONS:
-            profile["free_generations_used_today"] = int(profile["free_generations_used_today"]) + 1
-            store[user_id] = profile
-            profiles._save_profiles(store)
-            return {"source": "free", **_ticket_state(profile)}
-
-        if int(profile["tickets_today"]) > 0:
-            profile["tickets_today"] = int(profile["tickets_today"]) - 1
-            store[user_id] = profile
-            profiles._save_profiles(store)
-            return {"source": "ticket", **_ticket_state(profile)}
-
-        raise TicketError("Out of free generations and tickets today.")
+    return profiles.update(user_id, change)
 
 
 def grant_bonus_generation(user_id: str) -> dict[str, Any]:
     """
-    Grant one extra free generation for today, from the Custom Topic
-    Rewarded Interstitial flow. Distinct from refund_generation() — this
-    adds a genuinely new allowance rather than undoing a failed spend, so
-    it can push free_generations_used_today negative (safe: use_generation
-    just checks < DAILY_FREE_GENERATIONS, and a negative used-count means
-    "more free generations than usual today," exactly as intended).
+    Grant one extra free generation for today, after a rewarded ad. It can push
+    free_generations_used_today negative, which means "more than usual today".
     """
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        profile = _reset_free_generations_if_new_day(profile)
-        profile["free_generations_used_today"] = int(profile["free_generations_used_today"]) - 1
-        store[user_id] = profile
-        profiles._save_profiles(store)
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        _roll_over_day(profile)
+        if profile.get("bonus_generations_today", 0) >= DAILY_BONUS_GENERATION_CAP:
+            raise TicketError("Daily bonus limit reached.")
+        profile["bonus_generations_today"] = profile.get("bonus_generations_today", 0) + 1
+        profile["free_generations_used_today"] -= 1
         return _ticket_state(profile)
+
+    return profiles.update(user_id, change)
 
 
 def refund_generation(user_id: str, source: str) -> dict[str, Any]:
     """Undo use_generation() after a failed quiz generation. `source` is
     the value returned by use_generation() — "free" or "ticket"."""
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        _roll_over_day(profile)
         if source == "free":
-            profile["free_generations_used_today"] = max(0, int(profile["free_generations_used_today"]) - 1)
+            profile["free_generations_used_today"] -= 1
         else:
-            profile["tickets_today"] = int(profile["tickets_today"]) + 1
-        store[user_id] = profile
-        profiles._save_profiles(store)
+            profile["tickets_today"] += 1
         return _ticket_state(profile)
+
+    return profiles.update(user_id, change)
 
 
 def grant_ad_ticket(user_id: str) -> dict[str, Any]:
     """Grant one rewarded-ad ticket into the balance, enforcing the daily ad cap."""
 
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        profile = _reset_ad_cap_if_new_day(profile)
-        if int(profile["ad_tickets_used_today"]) >= DAILY_AD_TICKET_CAP:
-            return {"ok": False, **_ticket_state(profile)}
-        profile["tickets_today"] = int(profile["tickets_today"]) + 1
-        profile["ad_tickets_used_today"] = int(profile["ad_tickets_used_today"]) + 1
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        return {"ok": True, **_ticket_state(profile)}
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        _roll_over_day(profile)
+        ok = profile["ad_tickets_used_today"] < DAILY_AD_TICKET_CAP
+        if ok:
+            profile["tickets_today"] += 1
+            profile["ad_tickets_used_today"] += 1
+        return {"ok": ok, **_ticket_state(profile)}
+
+    return profiles.update(user_id, change)
 
 
 def buy_tickets_with_coins(user_id: str, num_tickets: int) -> dict[str, Any]:
@@ -234,43 +162,27 @@ def buy_tickets_with_coins(user_id: str, num_tickets: int) -> dict[str, Any]:
 
     if num_tickets <= 0:
         raise TicketError("num_tickets must be greater than zero.")
-
     cost = COINS_PER_TICKET * int(num_tickets)
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        coins = float(profile.get("coins", profiles.INITIAL_COINS))
-        if coins < cost:
-            raise TicketError("Insufficient coins.")
-        profile["coins"] = coins - cost
-        profile["tickets_today"] = int(profile["tickets_today"]) + int(num_tickets)
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        state = _ticket_state(profile)
-        state.update({"coins": profile["coins"], "cost": cost})
-        return state
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        _roll_over_day(profile)
+        profiles.spend_coins(profile, cost, "Insufficient coins.")
+        profile["tickets_today"] += int(num_tickets)
+        return {**_ticket_state(profile), "coins": profile["coins"], "cost": cost}
+
+    return profiles.update(user_id, change)
 
 
-def grant_daily_reward_tickets(user_id: str, day: int) -> dict[str, Any]:
-    """Grant the ticket portion of the daily reward once per calendar day."""
+def daily_reward_tickets(user_id: str) -> dict[str, Any]:
+    """Report the tickets that came with today's daily reward.
 
-    today = _today()
-    reward_day = max(1, min(int(day), 7))
-    granted = DAILY_REWARD_TICKETS[reward_day]
-    with profiles._lock:
-        store = profiles._load_profiles()
-        profile = store.get(user_id) or profiles._new_profile(user_id)
-        profile = _normalise_ticket_fields(profile)
-        if profile.get("last_daily_reward_ticket_date") == today:
-            state = _ticket_state(profile)
-            state.update({"ok": False, "granted": 0})
-            return state
-        profile["tickets_today"] = int(profile["tickets_today"]) + granted
-        profile["last_daily_reward_ticket_date"] = today
-        profile["last_daily_reward_ticket_day"] = reward_day
-        store[user_id] = profile
-        profiles._save_profiles(store)
-        state = _ticket_state(profile)
-        state.update({"ok": True, "granted": granted})
-        return state
+    The database pays coins and tickets together when the app claims the reward
+    (claim_daily_reward in supabase/04_wallets.sql). Apps then ask for the
+    tickets here, so this only tells them what they already got.
+    """
+
+    profile = _roll_over_day(profiles.get_profile(user_id))
+    # The claim is dated by the player's own calendar, up to a day off from ours.
+    claimed = str(profile.get("last_reward_date", "")) >= (date.today() - timedelta(days=1)).isoformat()
+    granted = DAILY_REWARD_TICKETS.get(int(profile.get("reward_day", 0)), 0) if claimed else 0
+    return {"ok": claimed, "granted": granted, **_ticket_state(profile)}

@@ -13,7 +13,9 @@ insert into auth.identities values
 
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 create table public.leaderboard (
-  google_id text primary key, display_name text, coins numeric, trophies int, updated_at timestamptz default now());
+  google_id text primary key, display_name text, coins numeric, trophies int, updated_at timestamptz default now(),
+  tickets_today int default 3, ad_tickets_used_today int default 0, last_ticket_date text default '',
+  last_reward_date text default '', reward_day int default 0, reward_cycle_completed boolean default false);
 create table public.donations (
   id bigint generated always as identity primary key, display_name text, google_id text,
   amount_inr numeric, upi_txn_id text unique, status text default 'pending');
