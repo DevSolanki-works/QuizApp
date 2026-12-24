@@ -9,16 +9,23 @@ trophies can survive normal app navigation and server-process lifetime.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from threading import RLock
 from typing import Any
 
+import httpx
+
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 INITIAL_TROPHIES = 50
 INITIAL_COINS = 200
 ROOM_ENTRY_FEE = 25
 SOLO_PASSING_COIN_REWARD = 10
+HYDRATE_TIMEOUT_SECONDS = 2.0
+_SAVED_COLUMNS = ("coins", "trophies", "tickets_today", "ad_tickets_used_today", "last_ticket_date")
 
 _lock = RLock()
 
@@ -54,10 +61,53 @@ def _save_profiles(profiles: dict[str, dict[str, Any]]) -> None:
     os.replace(tmp_path, path)
 
 
-def _new_profile(user_id: str, email: str = "", name: str = "", picture: str = "") -> dict[str, Any]:
-    """Create a fresh profile with the required starter economy."""
+def _fetch_saved_balances(user_id: str) -> dict[str, Any] | None:
+    """Return the balances mirrored to Supabase, or None if there are none."""
 
-    return {
+    if not settings.PROFILE_HYDRATE_FROM_SUPABASE:
+        return None
+    key = settings.SUPABASE_ANON_KEY
+    try:
+        response = httpx.get(
+            f"{settings.SUPABASE_URL}/rest/v1/leaderboard",
+            params={"google_id": f"eq.{user_id}", "select": ",".join(_SAVED_COLUMNS), "limit": "1"},
+            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            timeout=HYDRATE_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        rows = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Could not restore a saved balance: %s", type(exc).__name__)
+        return None
+    return rows[0] if rows else None
+
+
+def ensure_loaded(user_id: str) -> None:
+    """Restore a player's saved balance if this instance doesn't know them yet.
+
+    Does the network lookup without holding the store lock, so call it in a
+    thread before touching the profile from the event loop.
+    """
+
+    with _lock:
+        if user_id in _load_profiles():
+            return
+    profile = _new_profile(user_id)
+    with _lock:
+        profiles = _load_profiles()
+        if user_id not in profiles:
+            profiles[user_id] = profile
+            _save_profiles(profiles)
+
+
+def _new_profile(user_id: str, email: str = "", name: str = "", picture: str = "") -> dict[str, Any]:
+    """Build a profile for a player this instance hasn't seen.
+
+    Uses their saved balances when they have any, else the starter economy.
+    """
+
+    saved = _fetch_saved_balances(user_id) or {}
+    profile = {
         "id": user_id,
         "email": email,
         "name": name,
@@ -65,6 +115,8 @@ def _new_profile(user_id: str, email: str = "", name: str = "", picture: str = "
         "coins": float(INITIAL_COINS),
         "trophies": INITIAL_TROPHIES,
     }
+    profile.update({k: saved[k] for k in _SAVED_COLUMNS if saved.get(k) is not None})
+    return profile
 
 
 def get_or_create_profile(

@@ -100,6 +100,8 @@ def find_match(entry: QueueEntry) -> Optional[QueueEntry]:
 
     Fairness rules, in order:
       - Never match a player against themselves (distinct user_id).
+      - Never match two players with the same display name: room seats are
+        keyed by name, so they would collapse into one player.
       - Same-IP pairs are refused outright — the basic anti-abuse guard
         against one person running two accounts on one device/network to
         farm the coin pot risk-free.
@@ -114,7 +116,7 @@ def find_match(entry: QueueEntry) -> Optional[QueueEntry]:
     best: Optional[QueueEntry] = None
     best_gap = 10 ** 9
     for other in duel_queue.values():
-        if other.user_id == entry.user_id:
+        if other.user_id == entry.user_id or other.name == entry.name:
             continue
         if other.ip == entry.ip and not ALLOW_SAME_IP:
             continue

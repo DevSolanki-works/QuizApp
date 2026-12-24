@@ -114,6 +114,9 @@ class Room(BaseModel):
     # Used to compute remaining time for a player who reconnects mid-question
     # after a dropped WebSocket (e.g. Cloud Run connection timeout).
     question_started_at: float = 0.0
+    # Final GAME_OVER message, kept so a player who was offline when the game
+    # ended still gets their result on reconnect.
+    game_over_payload: dict = Field(default_factory=dict)
 
     # ── Team mode fields ───────────────────────────────────────────────────────
     # teams: { player_name → team_id }  where team_id is "A" or "B"
@@ -124,7 +127,8 @@ class Room(BaseModel):
     )
     # team_topics: { "A" → "Movies", "B" → "Cricket" }
     # Host triggers a random pick; the winner becomes room.topic
-    team_topics: dict[str, str] = Field(default_factory=dict)
+    # Both keys always exist: released apps crash in the lobby without them.
+    team_topics: dict[str, str] = Field(default_factory=lambda: {"A": "", "B": ""})
     # The resolved topic after randomisation (also used by classic/solo)
     topic: str = ""
 

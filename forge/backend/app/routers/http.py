@@ -24,7 +24,9 @@ def _get_jwks_client() -> PyJWKClient:
 from app.core import state
 from app.core.config import settings
 from app.core.limiter import is_rate_limited, extract_real_ip
+from app.core.sanitize import MAX_NAME_LEN, sanitize_string
 from app.models.quiz import DEFAULT_PLAY_MODE, GameStatus, PlayMode, Room
+from app.routers.websocket import expire_if_unused
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -191,19 +193,23 @@ async def create_room(body: CreateRoomRequest, request: Request):
             detail="Too many rooms created. Please wait a minute before starting another!",
         )
 
+    # Cleaned exactly like the name in the room URL, so the host's connection
+    # is recognised as the host.
+    host_name = sanitize_string(body.host_name, MAX_NAME_LEN) or "Host"
     code = _generate_room_code()
     room = Room(
         code=code,
-        host=body.host_name,
+        host=host_name,
         status=GameStatus.WAITING,
         play_mode=body.play_mode,
     )
     state.rooms[code] = room
+    expire_if_unused(code)
 
     return CreateRoomResponse(
         room_code=code,
-        host_name=body.host_name,
-        ws_url=f"/ws/{code}/{body.host_name}",
+        host_name=host_name,
+        ws_url=f"/ws/{code}/{host_name}",
         play_mode=body.play_mode,
     )
 
@@ -228,16 +234,6 @@ async def get_room(code: str):
         "team_topics":      dict(room.team_topics),
         "current_question": room.current_q_index,
     }
-
-
-@router.delete("/rooms/{code}")
-async def delete_room(code: str):
-    """Manually remove a room for administration or local testing."""
-    code = code.upper()
-    if code not in state.rooms:
-        raise HTTPException(status_code=404, detail="Room not found")
-    del state.rooms[code]
-    return {"deleted": code}
 
 
 @router.get("/tickets/{user_id}")
@@ -491,44 +487,6 @@ async def sync_tickets_endpoint(
     except Exception as e:
         logger.error("Ticket sync failed: %s", e)
         raise HTTPException(status_code=500, detail="Ticket sync failed")
-
-
-@router.post("/tutorial/claim-reward")
-async def tutorial_claim_reward(
-    body: DeleteAccountRequest,  # reuses the simple {user_id} shape
-    authorization: Optional[str] = Header(default=None),
-):
-    """
-    One-time tutorial completion reward, gated server-side per account
-    (not per-device) so uninstall/reinstall cannot be used to farm this
-    repeatedly with the same Google account.
-    """
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(status_code=403, detail="Token does not match the requested user account.")
-
-    try:
-        from app.services.profiles import get_profile, apply_delta
-
-        profile = get_profile(body.user_id)
-        if profile.get("tutorial_reward_claimed"):
-            return {"ok": False, "already_claimed": True, "coins": profile["coins"], "trophies": profile["trophies"]}
-
-        updated = apply_delta(body.user_id, coins_delta=20)
-        from app.services.profiles import _load_profiles, _save_profiles, _lock
-        with _lock:
-            store = _load_profiles()
-            store[body.user_id]["tutorial_reward_claimed"] = True
-            _save_profiles(store)
-
-        return {"ok": True, "already_claimed": False, "coins": updated["coins"], "trophies": updated["trophies"]}
-    except Exception as e:
-        logger.error("Tutorial reward claim failed: %s", e)
-        raise HTTPException(status_code=500, detail="Reward claim failed")
 
 
 @router.post("/tutorial/claim-reward")

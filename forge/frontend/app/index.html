@@ -32,10 +32,8 @@
 
   <title>Forge - Free AI Trivia Game and Multiplayer Quiz Rooms</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://pagead2.googlesyndication.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="vendor/fonts.css" rel="stylesheet" />
 
   <script src="platform.js"></script>
   <script>window.ForgePlatform && window.ForgePlatform.loadAdSense();</script>
@@ -63,8 +61,9 @@
 
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <!-- Supabase JS SDK -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <!-- Supabase JS SDK — bundled and pinned, so a slow or blocked CDN can't
+       hold up launch and an upstream release can't change a shipped app -->
+  <script src="vendor/supabase-2.121.0.js"></script>
   <!-- Forge Supabase helpers — defer so it doesn't block render -->
   <script src="supabase-client.js" defer></script>
   <!-- app-update.js / admob.js / analytics.js / push.js — loaded
@@ -962,7 +961,7 @@ if (_savedSession) {
   State.roomCode   = _savedSession.roomCode   || '';
   State.isHost     = !!_savedSession.isHost;
   State.playMode   = _savedSession.playMode   || 'classic';
-  State.user       = _savedSession.user       || null;
+  State.user       = _savedSession.user?.id ? _savedSession.user : null;
   if (State.user) {
     if (State.user.coins            === undefined) State.user.coins            = null;
     if (State.user.trophies         === undefined) State.user.trophies         = null;
@@ -1106,10 +1105,16 @@ const Toast = {
     c.appendChild(d);
     setTimeout(() => d.remove(), dur);
   },
-  error  (m) { this._show(m, 'toast-error');   },
-  success(m) { this._show(m, 'toast-success'); },
-  info   (m) { this._show(m, 'toast-info');    },
+  error  (m, dur) { this._show(m, 'toast-error',   dur); },
+  success(m, dur) { this._show(m, 'toast-success', dur); },
+  info   (m, dur) { this._show(m, 'toast-info',    dur); },
 };
+
+/** Escapes text for use in HTML, including inside quoted attributes. */
+function _escHtml(s) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return s ? String(s).replace(/[&<>"']/g, (c) => map[c]) : '';
+}
 
 /* ══════════════════════════════════════════════════════════
    API
@@ -1445,26 +1450,39 @@ async function _restoreSupabaseSession() {
   const { data, error } = await db.auth.getSession();
   if (error || !data?.session) return false;
 
-  const googleSub = data.session.user?.user_metadata?.sub
+  const sub = data.session.user?.user_metadata?.sub
     || data.session.user?.user_metadata?.provider_id;
-  if (!googleSub || !State.user || State.user.id !== googleSub) return false;
+  // Apple accounts are stored as "apple:<sub>" — see handleAppleLogin().
+  const isApple = data.session.user?.app_metadata?.provider === 'apple';
+  const accountId = sub && isApple ? `apple:${sub}` : sub;
+  if (!accountId || !State.user || State.user.id !== accountId) return false;
 
   State.user._credential   = data.session.access_token;
   State.user._refreshToken = data.session.refresh_token;
   State.user._signedInAt   = Date.now();
   Session.save();
 
-  // Fires on every future silent refresh Supabase performs on its own —
-  // keeps State.user._credential current with zero polling/timers.
+  _watchSupabaseSession(db);
+  return true;
+}
+
+let _supabaseSessionWatched = false;
+
+/**
+ * Keeps State.user._credential current on every silent refresh Supabase
+ * performs on its own, with zero polling/timers. Called after a fresh sign-in
+ * as well as on restore, so the first hour after signing in is covered too.
+ */
+function _watchSupabaseSession(db) {
+  if (_supabaseSessionWatched) return;
+  _supabaseSessionWatched = true;
   db.auth.onAuthStateChange((_event, session) => {
-    if (session && State.user) {
+    if (session && State.user?.id) {
       State.user._credential = session.access_token;
       State.user._signedInAt = Date.now();
       Session.save();
     }
   });
-
-  return true;
 }
 
 async function _promptReauth() {
@@ -1510,31 +1528,37 @@ const WS = {
       State.ws = null;
     }
     this._manualClose = false;
-    if (!_isReconnect) this._reconnectAttempts = 0;
+    if (!_isReconnect) {
+      this._reconnectAttempts = 0;
+      this._pending = {};  // leftovers from the last room must not replay here
+    }
 
     const params = State.user?.id
       ? `?user_id=${encodeURIComponent(State.user.id)}`
       : '';
     const url = `${WS_BASE}/ws/${roomCode}/${encodeURIComponent(playerName)}${params}`;
-    State.ws = new WebSocket(url);
+    const ws = new WebSocket(url);
+    State.ws = ws;
 
-    State.ws.onopen = () => {
+    ws.onopen = () => {
       console.log('[WS] Connected');
       if (_isReconnect) {
         this._reconnectAttempts = 0;
         Toast.success('Reconnected!');
       }
     };
-    State.ws.onmessage = (e) => {
+    ws.onmessage = (e) => {
+      if (State.ws !== ws) return;  // late message from a replaced connection
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
       console.log('[WS] ←', msg.type, msg.data);
       this._dispatch(msg);
     };
-    State.ws.onerror = () => {
-      if (!_isReconnect) Toast.error('Connection error.');
+    ws.onerror = () => {
+      if (!_isReconnect && State.ws === ws) Toast.error('Connection error.');
     };
-    State.ws.onclose = (event) => {
+    ws.onclose = (event) => {
       console.log('[WS] Closed', event.code, 'clean:', event.wasClean);
+      if (State.ws !== ws) return;  // already left, or replaced by a newer one
 
       const inActiveSession =
         State.roomCode && State.playerName &&
@@ -1551,6 +1575,7 @@ const WS = {
         const delay = Math.min(1000 * (2 ** (this._reconnectAttempts - 1)), 8000);
         Toast.info(`Connection lost — reconnecting (${this._reconnectAttempts}/${this._maxReconnectAttempts})...`);
         this._reconnectTimer = setTimeout(() => {
+          if (State.ws !== ws) return;  // they left while we were waiting
           this.connect(State.roomCode, State.playerName, true);
         }, delay);
         return;
@@ -1866,22 +1891,27 @@ const StreakNotif = {
     }
   },
 
-  /** Cancel all streak reminders (call when player completes a game today) */
+  /** Records that today's game is done, so today's reminders stay off. */
+  async markPlayedToday() {
+    try { localStorage.setItem('forge_last_played_day', _drTodayStr()); } catch (_) {}
+    await this.schedule();
+  },
+
+  /** Cancel every scheduled streak reminder, today's and tomorrow's. */
   async cancel() {
     try {
       const plugin = window.Capacitor?.Plugins?.LocalNotifications;
       if (!plugin) return;
       await plugin.cancel({
-        notifications: this.SLOTS.map(([id]) => ({ id })),
+        notifications: this.SLOTS.flatMap(([id]) => [{ id }, { id: id + 1000 }]),
       });
     } catch (_) {}
   },
 
   /**
    * Schedule remaining reminders for today + tomorrow's full set.
-   * Skips any today slots that have already passed.
-   * Call: after game over (so today's remaining slots still fire if they
-   * haven't passed), and on app resume.
+   * Skips today's slots that have passed, and all of them once the player
+   * has finished a game today. Call: after game over and on app resume.
    */
   async schedule() {
     try {
@@ -1896,10 +1926,11 @@ const StreakNotif = {
 
       const streakCount = State._homeStreak || 1;
       const now         = new Date();
+      const playedToday = localStorage.getItem('forge_last_played_day') === _drTodayStr();
       const notifications = [];
 
       // Today's remaining slots
-      for (const [id, hour, min] of this.SLOTS) {
+      for (const [id, hour, min] of playedToday ? [] : this.SLOTS) {
         const fire = new Date();
         fire.setHours(hour, min, 0, 0);
         if (fire > now) {
@@ -1943,18 +1974,6 @@ const StreakNotif = {
     } catch (e) {
       console.warn('[StreakNotif] Schedule failed:', e);
     }
-  },
-
-  /** Cancel today's reminders only — player already played today */
-  async cancelToday() {
-    try {
-      const plugin = window.Capacitor?.Plugins?.LocalNotifications;
-      if (!plugin) return;
-      // Cancel today's IDs (1001-1004)
-      await plugin.cancel({
-        notifications: this.SLOTS.map(([id]) => ({ id })),
-      });
-    } catch (_) {}
   },
 };
 
@@ -2047,7 +2066,7 @@ async function checkAndShowDailyReward() {
     checkPendingChallenges().catch(() => {});
     if (typeof AppUpdate !== 'undefined') AppUpdate.checkAndPrompt().catch(() => {});
     // No manual refresh call needed here anymore — Supabase's own
-    // onAuthStateChange listener (wired in _restoreSupabaseSession)
+    // onAuthStateChange listener (wired in _watchSupabaseSession)
     // keeps State.user._credential current automatically, on its own
     // schedule, for the lifetime of the app process.
   }, false);
@@ -2170,6 +2189,7 @@ async function handleGoogleLogin(response) {
 
     State.user = user;
     State.playerName = user.name;
+    _watchSupabaseSession(db);
     freshProfile = fresh;
     if (typeof Analytics !== 'undefined') {
       Analytics.identify(user.id).catch(() => {});
@@ -2280,6 +2300,7 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
 
     State.user = user;
     State.playerName = user.name;
+    _watchSupabaseSession(db);
     freshProfile = fresh;
     if (typeof Analytics !== 'undefined') Analytics.identify(user.id).catch(() => {});
     Session.save();

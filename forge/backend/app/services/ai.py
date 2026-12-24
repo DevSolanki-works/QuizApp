@@ -72,6 +72,8 @@ TOPIC: {topic}
 """
 
 
+GENERATION_ATTEMPTS = 2
+
 FALLBACK_QUESTIONS = [
     {
         "question": "Which planet is known as the Red Planet?",
@@ -174,13 +176,13 @@ def _parse_and_validate(raw_text: str) -> List[Question]:
             logger.error("Question %d failed Pydantic validation: %s\nItem: %s", i, e, item)
             raise ValueError(f"Question {i} is malformed: {e}") from e
 
-    if len(questions) != 10:
+    if len(questions) < 10:
         raise ValueError(f"Expected 10 questions, got {len(questions)}")
 
-    return questions
+    return questions[:10]
 
 
-async def generate_questions(topic: str, max_output_tokens: int = 1024) -> List[Question]:
+async def generate_questions(topic: str, max_output_tokens: int = 4096) -> List[Question]:
     """
     Call Gemini 2.5 Flash Lite to generate 10 quiz questions on the given topic.
 
@@ -211,25 +213,34 @@ async def generate_questions(topic: str, max_output_tokens: int = 1024) -> List[
 
     logger.info("Generating quiz questions for topic: '%s'", topic)
 
-    # Run the synchronous Gemini call in a thread pool so we don't block the
-    # event loop while waiting for the API response (~1-3 seconds).
-    try:
-        response = await asyncio.to_thread(
-            model.generate_content,
-            prompt,
-            generation_config=genai.types.GenerationConfig(
-                temperature=0.4,      # Balanced for stability + natural phrasing
-                max_output_tokens=max_output_tokens,
-            ),
-        )
-    except Exception as e:
-        logger.error("Gemini API call failed for topic '%s': %s", topic, e)
-        raise
+    # Ten questions sit close to 1,024 tokens, so a lower cap cuts some replies
+    # off mid-JSON. A malformed reply is still possible, so allow one retry.
+    config = genai.types.GenerationConfig(
+        temperature=0.4,      # Balanced for stability + natural phrasing
+        max_output_tokens=max_output_tokens,
+        response_mime_type="application/json",
+    )
+    for attempt in range(1, GENERATION_ATTEMPTS + 1):
+        # The Gemini client is synchronous: run it in a thread pool so we
+        # don't block the event loop (~1-3 seconds).
+        try:
+            response = await asyncio.to_thread(
+                model.generate_content, prompt, generation_config=config
+            )
+        except Exception as e:
+            logger.error("Gemini API call failed for topic '%s': %s", topic, e)
+            raise
 
-    raw_text = response.text
-    logger.debug("Raw Gemini response for '%s': %s", topic, raw_text[:200])
+        try:
+            # .text itself raises ValueError when Gemini returned no content.
+            questions = _parse_and_validate(response.text)
+        except ValueError as e:
+            if attempt == GENERATION_ATTEMPTS:
+                raise
+            logger.warning("Unusable Gemini reply for topic '%s', retrying: %s", topic, e)
+            continue
 
-    questions = _parse_and_validate(raw_text)
-    logger.info("Successfully generated %d questions for topic '%s'", len(questions), topic)
+        logger.info("Successfully generated %d questions for topic '%s'", len(questions), topic)
+        return questions
 
-    return questions
+    raise ValueError("No usable reply from Gemini")

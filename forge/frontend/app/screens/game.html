@@ -746,6 +746,7 @@ const CIRCUMFERENCE  = 220;
 
 let _timerInterval  = null;
 let _timerStart     = null;
+let _answerClockStart = null;  // what the speed score is measured from
 let _answered       = false;
 let _chosenIndex    = null;
 let _qIndex         = 0;
@@ -780,9 +781,8 @@ function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
   const rect = _lobbyMeasureTarget(target);
   const tip = document.createElement('div');
   tip.className = 'tut-inline-tooltip';
-  const top = anchorBelow ? rect.bottom + 10 : Math.max(10, rect.top - 60);
   tip.style.cssText = `
-    position:fixed; z-index:500; left:16px; right:16px; top:${top}px;
+    position:fixed; z-index:500; left:16px; right:16px;
     background:var(--bg-mid); border:1.5px solid rgba(255,217,61,0.45);
     border-radius:var(--radius-md); padding:12px 14px;
     font-family:var(--font-body); font-size:13px; font-weight:700; color:#fff;
@@ -790,6 +790,8 @@ function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
   `;
   tip.textContent = text;
   document.body.appendChild(tip);
+  const top = anchorBelow ? rect.bottom + 10 : rect.top - tip.offsetHeight - 10;
+  tip.style.top = `${Math.max(10, top)}px`;
   setTimeout(() => tip.remove(), 3200);
 }
 
@@ -1142,6 +1144,7 @@ function _startTimer(limitMs, receivedAt = null) {
   const now = Date.now();
   const queueDelay = receivedAt ? (now - receivedAt) : 0;
   _timerStart = now - queueDelay;
+  _answerClockStart = _timerStart;
 
   const totalSecs = limitMs / 1000;
 
@@ -1196,7 +1199,7 @@ function gameAnswer(choiceIndex) {
   _chosenIndex = choiceIndex;
   _stopTimer();
 
-  const timeMs = Date.now() - (_timerStart || Date.now());
+  const timeMs = Date.now() - (_answerClockStart || Date.now());
   WS.send({ action: 'answer', choice: choiceIndex, time_ms: timeMs });
   _disableOptions(choiceIndex);
   _puRenderBar(); // answered → all power-up buttons disable
@@ -1335,17 +1338,18 @@ function _onIntermissionLeaderboard(data) {
     const names     = data.team_names;
     const scoreA    = scores['A'] || 0;
     const scoreB    = scores['B'] || 0;
-    const leadingA  = scoreA >= scoreB;
+    const leadingA  = scoreA > scoreB;
+    const leadingB  = scoreB > scoreA;
     document.getElementById('lb-team-cards').innerHTML = `
       <div class="team-lb-card team-a ${leadingA ? 'leading' : ''}">
         <p class="team-lb-card-name">${_escHtml(names['A'] || 'Team A')}</p>
         <p class="team-lb-card-score">${scoreA.toLocaleString()}</p>
         ${leadingA ? '<p class="team-lb-card-label">LEADING</p>' : ''}
       </div>
-      <div class="team-lb-card team-b ${!leadingA ? 'leading' : ''}">
+      <div class="team-lb-card team-b ${leadingB ? 'leading' : ''}">
         <p class="team-lb-card-name">${_escHtml(names['B'] || 'Team B')}</p>
         <p class="team-lb-card-score">${scoreB.toLocaleString()}</p>
-        ${!leadingA ? '<p class="team-lb-card-label">LEADING</p>' : ''}
+        ${leadingB ? '<p class="team-lb-card-label">LEADING</p>' : ''}
       </div>
     `;
     // Update banner
@@ -1374,7 +1378,7 @@ function _onIntermissionLeaderboard(data) {
         : '';
       // Small team tag
       const teamId  = teams[name];
-      const teamTag = teamId ? `<small style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.45);margin-left:4px;">[${teamNames[teamId] || teamId}]</small>` : '';
+      const teamTag = teamId ? `<small style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.45);margin-left:4px;">[${_escHtml(teamNames[teamId] || teamId)}]</small>` : '';
       return `
         <div class="lb-row ${rankCls}">
           <span class="lb-rank ${rankCls}">${medal}</span>
@@ -1564,7 +1568,11 @@ function _onPowerupDouble() {
 }
 
 function _onPowerupSteal(d) {
+  // Losing seconds must not also restart the speed-score clock, or the
+  // victim's next answer would count as faster than it was.
+  const answerClock = _answerClockStart;
   _puShiftTimer(-(d.seconds || 5) * 1000);
+  _answerClockStart = answerClock;
   const wrap = document.getElementById('timer-wrap');
   if (wrap) { wrap.classList.add('timer-steal-flash'); setTimeout(() => wrap.classList.remove('timer-steal-flash'), 950); }
   Toast.error(`⏳ ${(d.from || 'Opponent')} stole ${d.seconds || 5} seconds from you!`);
@@ -1674,9 +1682,7 @@ async function _onGameOver(data) {
       .then(newStreak => { if (newStreak !== null) State._homeStreak = newStreak; })
       .catch(e => console.warn('[Streak] Update failed silently:', e));
   }
-  //Cancel today's reminder since they just played, reschedule for tomorrow
-  StreakNotif.cancel();
-  StreakNotif.schedule();
+  StreakNotif.markPlayedToday();
 
   // ─────────────────────────────────────────────────────────
   if (data.team_scores)  State.teamScores  = data.team_scores;
@@ -1694,10 +1700,6 @@ async function _onGameOver(data) {
 function _setPhaseLabel(label) {
   const el = document.getElementById('game-phase-label');
   if (el) el.textContent = label;
-}
-function _escHtml(s) {
-  if (!s) return '';
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
 /* ── LEAVE MODAL ────────────────────────────────────────── */

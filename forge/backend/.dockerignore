@@ -9,6 +9,8 @@ ENV/
 
 # Dev/test
 test_script.py
+tests/
+pytest.ini
 .pytest_cache/
 
 # Git

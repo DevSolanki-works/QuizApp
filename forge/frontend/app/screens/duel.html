@@ -246,6 +246,7 @@ function duelFindOpponent() {
 
 function _duelConnectQueue() {
   _duelCleanupQueue();
+  _duelMatch = null;  // a leftover match would hide a dropped queue connection
   _duelSetState('queue');
   const name = State.user?.name || State.playerName || 'Player';
   State.playerName = name;
