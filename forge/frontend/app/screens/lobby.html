@@ -744,14 +744,6 @@ function onLobbyShow() {
   if (codeSection) codeSection.style.display = isSolo ? 'none' : 'flex';
   _renderCodeBoxes(State.roomCode);
 
-  // Mode toggle — host + non-solo only
-  const toggleWrap = document.getElementById('mode-toggle-wrap');
-  if (toggleWrap) toggleWrap.style.display = (!isSolo && State.isHost) ? 'flex' : 'none';
-
-  // Guest mode indicator — guest + non-solo only
-  const guestInd = document.getElementById('guest-mode-indicator');
-  if (guestInd) guestInd.style.display = (!isSolo && !State.isHost) ? 'block' : 'none';
-
   // Player list — hide for solo
   const playersCard = document.getElementById('lobby-players-card');
   if (playersCard) playersCard.style.display = isSolo ? 'none' : 'flex';
@@ -764,9 +756,12 @@ function onLobbyShow() {
   _renderPlayerList(State.players);
   _syncDifficultyButtons();
   _updateTicketHint();
+  _resetStartBtns();
 
   /* ── WebSocket subscriptions ── */
   WS.on('PLAYER_JOINED', (data) => {
+    // Also sent when someone leaves
+    const someoneLeft = data.players.length < State.players.length;
     State.players = data.players;
     if (State.playMode === 'solo') {
       _lobbyMode = 'classic';
@@ -800,7 +795,25 @@ function onLobbyShow() {
     _renderPlayerList(data.players);
     if (_lobbyMode === 'team') _renderTeamColumns();
     _updateStartBtns();
-    Sound.playerJoin();
+    if (!someoneLeft) Sound.playerJoin();
+  });
+
+  // Who hosts can change: the host may leave, or come back after a lost
+  // connection, and after a game the first player back hosts the next one.
+  WS.on('LOBBY_ROLE', (data) => {
+    if (State.playMode === 'solo' || data.is_host === State.isHost) return;
+    State.isHost = data.is_host;
+    if (State.isHost) {
+      const nameA = document.getElementById('team-name-a');
+      const nameB = document.getElementById('team-name-b');
+      if (nameA) nameA.value = _teamNames.A;
+      if (nameB) nameB.value = _teamNames.B;
+      Toast.success("You're the host now. Start when everyone's ready!");
+    } else {
+      Toast.info(`${data.host} is the host now.`);
+    }
+    _resetStartBtns();
+    _applyModeUI();
   });
 
   WS.on('LOBBY_MODE_CHANGED', (data) => {
@@ -833,7 +846,11 @@ function onLobbyShow() {
     }
   });
 
-  WS.on('ERROR', (data) => Toast.error(data.message || 'Something went wrong.'));
+  WS.on('ERROR', (data) => {
+    if (data.closed) { WS.turnedAway(data); return; }
+    Toast.error(data.message || 'Something went wrong.');
+    _resetStartBtns();  // e.g. not enough coins: let the host try again
+  });
 
   setTimeout(_maybeStartLobbyTutorialGuide, 350);
 }
@@ -1178,6 +1195,12 @@ function _applyModeUI() {
     _myTeamId = null;
   }
 
+  // Mode toggle for the host, mode badge for everyone else; neither in solo
+  const toggleWrap = document.getElementById('mode-toggle-wrap');
+  if (toggleWrap) toggleWrap.style.display = (!isSolo && State.isHost) ? 'flex' : 'none';
+  const guestInd = document.getElementById('guest-mode-indicator');
+  if (guestInd) guestInd.style.display = (!isSolo && !State.isHost) ? 'block' : 'none';
+
   // Lock status UI
   const lockBadge = document.getElementById('lock-status');
   if (lockBadge) {
@@ -1497,6 +1520,14 @@ function lobbyPickTopic(el, topic) {
 /* ─────────────────────────────────────────────────────────── */
 /* START BUTTON STATE                                           */
 /* ─────────────────────────────────────────────────────────── */
+/** Undo the "GENERATING..." / "ROLLING..." state left by the last start. */
+function _resetStartBtns() {
+  const classicBtn = document.getElementById('btn-start-classic');
+  if (classicBtn) classicBtn.textContent = '⚡ \u00a0START GAME';
+  const teamBtn = document.getElementById('btn-start-team');
+  if (teamBtn) teamBtn.textContent = '🎲 \u00a0RANDOMIZE & START';
+  _updateStartBtns();
+}
 function _updateStartBtns() {
   // Classic / solo
   const classicBtn = document.getElementById('btn-start-classic');
@@ -1693,7 +1724,7 @@ function lobbyGoHome() {
   _clearLobbyTutorialGuide();
   if (State.ws) { State.ws.close(); State.ws = null; }
   State.roomCode=''; State.isHost=false; State.playMode='classic'; State.players=[];
-  WS.off('PLAYER_JOINED'); WS.off('GAME_STARTING'); WS.off('ERROR'); WS.off('LOBBY_MODE_CHANGED');
+  WS.off('PLAYER_JOINED'); WS.off('LOBBY_ROLE'); WS.off('GAME_STARTING'); WS.off('ERROR'); WS.off('LOBBY_MODE_CHANGED');
   goTo('home');
 }
 </script>
