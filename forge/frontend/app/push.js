@@ -1,6 +1,5 @@
 /**
- * push.js — Firebase Cloud Messaging wrapper for Forge (Duel Phase 1
- * push follow-up).
+ * push.js — Firebase Cloud Messaging wrapper for Forge.
  *
  * WHY A SEPARATE FILE FROM analytics.js:
  *   Both use @capacitor-firebase/*, but Analytics is fire-and-forget
@@ -47,19 +46,21 @@ const Push = {
       // message can arrive.
       if (plugin.createChannel) {
         await plugin.createChannel({
-          id: 'forge_challenges',
-          name: 'Challenge Results',
-          description: 'Notifies you when a friend completes your Forge challenge',
+          id: 'forge_updates',
+          name: 'Game updates',
+          description: 'News and updates from Forge',
           importance: 4, // IMPORTANCE_HIGH — required for heads-up/tray display
           visibility: 1,
         }).catch(() => {}); // no-op if already exists or unsupported
+        // Left behind on phones that had the removed Challenge a Friend feature.
+        await plugin.deleteChannel({ id: 'forge_challenges' }).catch(() => {});
       }
 
       const { receive } = await plugin.checkPermissions();
       if (receive !== 'granted') {
         const result = await plugin.requestPermissions();
         if (result.receive !== 'granted') {
-          console.log('[Push] Permission denied — challenge completion notifications will not be delivered.');
+          console.log('[Push] Permission denied — push notifications will not be delivered.');
           return;
         }
       }
@@ -102,12 +103,6 @@ const Push = {
       if (event?.token) this._registerToken(event.token);
     });
 
-    // User tapped the notification (app was backgrounded/closed).
-    plugin.addListener('notificationActionPerformed', (event) => {
-      const code = event?.notification?.data?.challenge_code;
-      if (code) this._openChallengeResult(code);
-    });
-
     // Notification arrived while the app was already open/foregrounded —
     // show it as a toast instead of relying on the OS tray, consistent
     // with how the rest of the app surfaces in-session events.
@@ -117,14 +112,6 @@ const Push = {
         Toast.info(notif.body, 6000);
       }
     });
-  },
-
-  _openChallengeResult(code) {
-    // Reuses the exact same "already completed" screen challenge.html
-    // renders for anyone reopening a finished challenge link — no new
-    // UI needed, this is just an alternate entry point into it.
-    State._challengeCode = code;
-    if (typeof goTo === 'function') goTo('challenge');
   },
 };
 

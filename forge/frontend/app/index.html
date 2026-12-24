@@ -542,7 +542,6 @@
   <section id="screen-daily-reward" class="screen"></section>
   <section id="screen-shop"         class="screen"></section>
   <section id="screen-how-to-play"  class="screen"></section>
-  <section id="screen-challenge"    class="screen"></section>
   <section id="screen-duel"         class="screen"></section>
   <section id="screen-lucky-draw"   class="screen"></section>
   <section id="screen-profile"      class="screen"></section>
@@ -604,10 +603,6 @@
         <div class="notif-perk">
           <span class="notif-perk-icon">🎁</span>
           <span class="notif-perk-text">Get nudged when your daily login reward is waiting</span>
-        </div>
-        <div class="notif-perk">
-          <span class="notif-perk-icon">⚡</span>
-          <span class="notif-perk-text">Challenge alerts and game updates</span>
         </div>
       </div>
 
@@ -736,7 +731,6 @@ const State = {
   teamScores : {},
   currentScreen : 'home',
   _dailyRewardCheckedThisSession: false,
-  _challengeCode: null,
 };
 
 function formatCoins(value) {
@@ -1013,7 +1007,6 @@ const Screens = {
   'daily-reward': { id: 'screen-daily-reward', file: 'screens/daily-reward.html' },
   shop         : { id: 'screen-shop',         file: 'screens/shop.html'         },
   'how-to-play': { id: 'screen-how-to-play',  file: 'screens/how-to-play.html'  },
-  challenge    : { id: 'screen-challenge',    file: 'screens/challenge.html'    },
   duel         : { id: 'screen-duel',         file: 'screens/duel.html'         },
   'lucky-draw' : { id: 'screen-lucky-draw',   file: 'screens/lucky-draw.html'   },
   profile      : { id: 'screen-profile',      file: 'screens/profile.html'      },
@@ -1026,7 +1019,6 @@ const SCREEN_GUARDS = {
   'tutorial-summary': () => true,
   'daily-reward': () => !!(State.user),
   'lucky-draw'  : () => !!(State.user),
-  challenge     : () => !!State._challengeCode,
   profile       : () => !!(State.user),
 };
 
@@ -1314,97 +1306,7 @@ const API = {
     if (!r.ok) throw new Error(await r.text());
     return r.json();
   },
-
-  async createChallenge(payload) {
-    const r = await fetch(`${API_BASE}/challenges/create`, {
-      method  : 'POST',
-      headers : { 'Content-Type': 'application/json' },
-      body    : JSON.stringify(payload),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  },
-
-  async getChallenge(code) {
-    const r = await fetch(`${API_BASE}/challenges/${encodeURIComponent(code)}`);
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  },
-
- async completeChallenge(code, challengerName, challengerUserId, score, correctAnswers) {
-    // placeholder marker — real method body follows below, unchanged
-    const r = await fetch(`${API_BASE}/challenges/${encodeURIComponent(code)}/complete`, {
-      method  : 'POST',
-      headers : { 'Content-Type': 'application/json' },
-      body    : JSON.stringify({
-        challenger_name    : challengerName,
-        challenger_user_id : challengerUserId || null,
-        score,
-        correct_answers    : correctAnswers,
-      }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  },
 };
-
-/* ══════════════════════════════════════════════════════════
-   PENDING CHALLENGE TRACKER (Duel Phase 1 — completion check)
-   No FCM/true push wired yet — this checks on app open/resume instead,
-   using the same lifecycle points StreakNotif already hooks into.
-   A completed friend's challenge surfaces the next time the creator
-   opens the app, not the instant it happens.
-   ══════════════════════════════════════════════════════════ */
-const PENDING_CHALLENGES_KEY = 'forge_pending_challenges';
-const MAX_TRACKED_CHALLENGES = 20;
-
-function _chalTrackPending(code, topic) {
-  try {
-    const list = JSON.parse(localStorage.getItem(PENDING_CHALLENGES_KEY) || '[]');
-    list.push({ code, topic, createdAt: Date.now() });
-    // Cap size — oldest entries drop off first if someone spams the button
-    const trimmed = list.slice(-MAX_TRACKED_CHALLENGES);
-    localStorage.setItem(PENDING_CHALLENGES_KEY, JSON.stringify(trimmed));
-  } catch (_) {}
-}
-
-async function checkPendingChallenges() {
-  let list;
-  try {
-    list = JSON.parse(localStorage.getItem(PENDING_CHALLENGES_KEY) || '[]');
-  } catch (_) { return; }
-  if (!list.length) return;
-
-  const stillPending = [];
-  for (const entry of list) {
-    try {
-      const data = await API.getChallenge(entry.code);
-      if (data.is_completed) {
-        const won = data.creator_score > (data.challenger_score || 0);
-        Toast.success(
-          `🎯 ${data.challenger_name} played your "${entry.topic}" challenge — ` +
-          `${data.challenger_score} vs your ${data.creator_score}. ${won ? 'You won!' : 'They beat you!'}`,
-          6000
-        );
-        // Completed — don't keep tracking it.
-      } else {
-        stillPending.push(entry); // still open, or expired-but-unplayed — keep checking either way until TTL sweep drops it server-side
-      }
-    } catch (e) {
-      // 404 means expired and swept — drop it silently. Any other error,
-      // keep it in the list to retry next app open.
-      const msg = String(e?.message || '');
-      if (!msg.includes('404') && !msg.toLowerCase().includes('not found')) {
-        stillPending.push(entry);
-      }
-    }
-  }
-  try {
-    localStorage.setItem(PENDING_CHALLENGES_KEY, JSON.stringify(stillPending));
-  } catch (_) {}
-}
-window._chalTrackPending = _chalTrackPending;
-window.checkPendingChallenges = checkPendingChallenges;
 
 /* ══════════════════════════════════════════════════════════
    AUTH ERROR HELPERS
@@ -2071,7 +1973,6 @@ async function checkAndShowDailyReward() {
       }).catch(() => {});
     }
     StreakNotif.schedule();
-    checkPendingChallenges().catch(() => {});
     if (typeof AppUpdate !== 'undefined') AppUpdate.checkAndPrompt().catch(() => {});
     // No manual refresh call needed here anymore — Supabase's own
     // onAuthStateChange listener (wired in _watchSupabaseSession)
@@ -2455,20 +2356,6 @@ function waitForSupabase(timeoutMs = 3000) {
 
     const hash = window.location.hash.replace('#', '') || 'home';
 
-    // ── Challenge deep link: ?challenge=CODE (opened via a shared link) ──
-    // Takes priority over any saved session — a friend tapping a challenge
-    // link should land on the challenge preview, not get reconnected into
-    // someone else's old room state.
-    const challengeCode = new URLSearchParams(window.location.search).get('challenge');
-    if (challengeCode) {
-      State._challengeCode = challengeCode.toUpperCase();
-      await goTo('challenge', true);
-      _dismissSplash();
-      _maybeShowNotifPermission().catch(() => {});
-      if (typeof Analytics !== 'undefined') Analytics.init().catch(() => {});
-      return;
-    }
-
     // ── Navigate and dismiss splash immediately — never wait for network,
     //    and never wait for the notification permission prompt either.
     //    (Fixed July 2026: this used to await _maybeShowNotifPermission()
@@ -2520,10 +2407,6 @@ function waitForSupabase(timeoutMs = 3000) {
     // Notification permission comes after ATT on first iOS install so the
     // tracking prompt cannot be crowded out during App Review or onboarding.
     _maybeShowNotifPermission().catch(() => {});
-
-    // Pending challenge completion check — fire-and-forget, surfaces any
-    // friend's result that came in since the player last opened the app.
-    checkPendingChallenges().catch(() => {});
 
     // AdMob — fire-and-forget init + preload, now guaranteed to run AFTER
     // the user has responded to tracking authorization (or on Android,

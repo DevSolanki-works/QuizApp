@@ -175,3 +175,10 @@ def test_lobby_always_sends_both_team_topics(client):
         until(sock, "PLAYER_JOINED")
         sock.send_json({"action": "lock_room"})
         assert until(sock, "PLAYER_JOINED")["team_topics"] == {"A": "", "B": ""}
+
+
+def test_released_apps_get_a_clean_not_found_for_removed_challenges(client):
+    # Android 1.6.9 / iOS 1.1.3 stop polling a challenge only if the body says "not found".
+    for r in (client.get("/challenges/ABCDE"), client.post("/challenges/create", json={})):
+        assert r.status_code == 404
+        assert "not found" in r.text.lower()
