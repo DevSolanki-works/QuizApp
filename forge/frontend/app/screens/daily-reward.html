@@ -35,6 +35,7 @@
     border: 1.5px solid rgba(255,255,255,0.12);
     border-bottom: none;
     border-radius: 24px 24px 0 0;
+    max-height: 100%; overflow-y: auto; /* short screens scroll instead of cutting the top off */
     padding: 28px 22px 44px;
     display: flex; flex-direction: column;
     align-items: center; gap: 24px;
@@ -57,8 +58,8 @@
     color: var(--yellow); letter-spacing: 1px; line-height: 1.5;
   }
   .dr-subtitle {
-    font-family: var(--font-pixel); font-size: 6px;
-    color: rgba(255,255,255,0.4); letter-spacing: 0.5px; line-height: 2;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.5px; line-height: 1.5;
   }
 
   /* ── 7-DAY GRID ─────────────────────────────────────────── */
@@ -70,7 +71,7 @@
     position: relative;
     display: flex; flex-direction: column;
     align-items: center; gap: 5px;
-    padding: 10px 4px; border-radius: 10px;
+    padding: 10px 2px; border-radius: 10px;
     border: 1.5px solid rgba(255,255,255,0.08);
     background: rgba(255,255,255,0.04);
     transition: border-color 0.2s, background 0.2s;
@@ -98,11 +99,11 @@
     box-shadow: 0 0 20px rgba(155,93,229,0.25);
   }
   /* Future locked day */
-  .dr-day.future { opacity: 0.35; }
+  .dr-day.future { opacity: 0.6; }
 
   .dr-day-num {
-    font-family: var(--font-pixel); font-size: 5px;
-    color: rgba(255,255,255,0.35); letter-spacing: 0.5px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
   }
   .dr-day.today .dr-day-num  { color: var(--yellow); }
   .dr-day.claimed .dr-day-num { color: var(--green); }
@@ -111,21 +112,21 @@
   .dr-day.claimed .dr-day-icon::after { content: ''; }
 
   .dr-day-reward {
-    font-family: var(--font-pixel); font-size: 4.5px;
-    color: rgba(255,255,255,0.5); line-height: 1.5; text-align: center;
+    font-family: var(--font-body); font-weight: 800; font-size: 11px;
+    color: rgba(255,255,255,0.7); line-height: 1.5; text-align: center;
   }
   .dr-day.today   .dr-day-reward { color: var(--yellow); }
   .dr-day.claimed .dr-day-reward { color: var(--green); }
   .dr-day.jackpot .dr-day-reward { color: #c4a0ff; }
   .dr-day.jackpot.today .dr-day-reward { color: #d9bfff; }
 
-  /* Ticket count badge — top-right corner of each day cell */
+  /* Ticket count badge — sits below the coin reward */
   .dr-day-ticket-badge {
-    position: absolute; top: 3px; right: 3px;
-    font-family: var(--font-pixel); font-size: 4px;
+    font-family: var(--font-body); font-weight: 800; font-size: 11px;
     color: #c4a0ff; background: rgba(155,93,229,0.18);
     border: 1px solid rgba(155,93,229,0.35);
-    padding: 1.5px 3px; border-radius: 4px; line-height: 1.4;
+    padding: 1px 3px; border-radius: 4px; line-height: 1.4;
+    order: 1; white-space: nowrap; letter-spacing: -0.3px;
   }
 
   /* ── CLAIM SECTION ──────────────────────────────────────── */
@@ -138,8 +139,8 @@
     align-items: center; gap: 10px; text-align: center;
   }
   .dr-claim-label {
-    font-family: var(--font-pixel); font-size: 7px;
-    color: rgba(255,255,255,0.5); letter-spacing: 0.5px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+    color: rgba(255,255,255,0.7); letter-spacing: 0.5px;
   }
   .dr-claim-amount {
     font-family: var(--font-pixel); font-size: 28px;
@@ -159,12 +160,12 @@
   }
   .dr-claim-desc {
     font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.55); line-height: 1.5;
+    color: rgba(255,255,255,0.7); line-height: 1.5;
   }
 
   /* Claimed state */
   .dr-claimed-msg {
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--green); letter-spacing: 0.5px; text-align: center;
     animation: dr-claimed-in 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
   }
@@ -174,18 +175,18 @@
   }
 
   .dr-streak-note {
-    font-family: var(--font-pixel); font-size: 5.5px;
-    color: rgba(255,255,255,0.3); letter-spacing: 0.3px;
-    line-height: 2; text-align: center;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
+    line-height: 1.5; text-align: center;
   }
 
   .dr-close {
-    font-family: var(--font-pixel); font-size: 6px;
-    color: rgba(255,255,255,0.25); cursor: pointer;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); cursor: pointer;
     padding: 4px; -webkit-tap-highlight-color: transparent;
     letter-spacing: 0.3px;
   }
-  .dr-close:active { color: rgba(255,255,255,0.5); }
+  .dr-close:active { color: rgba(255,255,255,0.7); }
 </style>
 
 <div class="dr-overlay" id="dr-overlay" onclick="drHandleOverlayClick(event)">

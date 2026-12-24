@@ -45,7 +45,7 @@
 
   .settings-title {
     font-family: var(--font-pixel);
-    font-size: 10px; color: var(--white); letter-spacing: 1px;
+    font-size: 11px; line-height: 1.4; color: var(--white); letter-spacing: 1px;
     flex: 1;
   }
 
@@ -53,7 +53,7 @@
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 16px 16px 40px;
+    padding: 16px 16px calc(40px + var(--safe-bottom) / var(--ui-zoom));
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -71,10 +71,10 @@
   }
 
   .settings-section-label {
-    font-family: var(--font-pixel);
-    font-size: 5.5px;
-    color: rgba(255,255,255,0.3);
-    letter-spacing: 1.5px;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
+    letter-spacing: 0.5px;
     padding: 0 4px 8px;
   }
 
@@ -119,17 +119,17 @@
 
   .settings-row-name {
     font-family: var(--font-pixel);
-    font-size: 7.5px;
+    font-size: 9px; line-height: 1.4;
     color: var(--white);
     letter-spacing: 0.3px;
   }
 
   .settings-row-desc {
-    font-family: var(--font-pixel);
-    font-size: 5px;
-    color: rgba(255,255,255,0.35);
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
     letter-spacing: 0.3px;
-    line-height: 1.7;
+    line-height: 1.5;
   }
 
   /* ── TOGGLE ─────────────────────────────────────────────── */
@@ -177,7 +177,7 @@
 
   .volume-val {
     font-family: var(--font-pixel);
-    font-size: 9px;
+    font-size: 10px; line-height: 1.4;
     color: var(--yellow);
     min-width: 36px;
     text-align: right;
@@ -248,9 +248,9 @@
     border-radius: 999px;
     border: 1.5px solid rgba(255,255,255,0.15);
     background: rgba(255,255,255,0.07);
-    font-family: var(--font-pixel);
-    font-size: 6px;
-    color: rgba(255,255,255,0.5);
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px;
+    color: rgba(255,255,255,0.7);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -272,7 +272,7 @@
     border: 1.5px solid rgba(239,35,60,0.3);
     color: var(--red);
     font-family: var(--font-pixel);
-    font-size: 7px;
+    font-size: 9px; line-height: 1.4;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: background 0.15s;
@@ -290,10 +290,10 @@
   }
 
   .settings-version {
-    font-family: var(--font-pixel);
-    font-size: 5.5px;
-    color: rgba(255,255,255,0.2);
-    letter-spacing: 1px;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
+    letter-spacing: 0.5px;
   }
 
   .settings-links {
@@ -303,9 +303,9 @@
   }
 
   .settings-link {
-    font-family: var(--font-pixel);
-    font-size: 5px;
-    color: rgba(255,255,255,0.25);
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
     text-decoration: none;
     letter-spacing: 0.5px;
     cursor: pointer;
@@ -447,7 +447,7 @@
         <div onclick="settingsSignIn()" style="
           padding: 7px 12px; border-radius: 999px;
           background: rgba(255,217,61,0.15); border: 1.5px solid rgba(255,217,61,0.35);
-          font-family: var(--font-pixel); font-size: 6px; color: var(--yellow);
+          font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--yellow);
           cursor: pointer; flex-shrink: 0; white-space: nowrap;
           -webkit-tap-highlight-color: transparent;">
           SIGN IN
@@ -511,20 +511,20 @@
   ">
     <div style="text-align:center;">
       <div style="font-size:40px;margin-bottom:10px;">⚠️</div>
-      <p style="font-family:var(--font-pixel);font-size:10px;color:var(--red);line-height:1.8;">DELETE ACCOUNT?</p>
+      <p style="font-family:var(--font-pixel);font-size:11px;color:var(--red);line-height:1.8;">DELETE ACCOUNT?</p>
     </div>
     <div style="
       background:rgba(239,35,60,0.1); border:1px solid rgba(239,35,60,0.3);
       border-radius:var(--radius-md); padding:14px; display:flex; flex-direction:column; gap:8px;
     ">
-      <p style="font-family:var(--font-pixel);font-size:7px;color:var(--red);margin-bottom:2px;">THIS PERMANENTLY REMOVES:</p>
+      <p style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:var(--red);margin-bottom:2px;">THIS PERMANENTLY REMOVES:</p>
       <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.75);line-height:1.7;">
         🪙 Coins &amp; 🏆 trophies<br>
         🎟️ Generation tickets<br>
         🔥 Daily streak &amp; login history<br>
         🌍 Your spot on the leaderboard
       </p>
-      <p style="font-family:var(--font-body);font-size:12px;font-weight:700;color:rgba(255,255,255,0.5);">This cannot be undone.</p>
+      <p style="font-family:var(--font-body);font-size:12px;font-weight:700;color:rgba(255,255,255,0.7);">This cannot be undone.</p>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px;">
       <button class="btn btn-danger" id="delete-account-confirm-btn" onclick="settingsConfirmDeleteAccount()">

@@ -6,6 +6,9 @@
     "contentInset": "never"
   },
   "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
     "GoogleSignIn": {
       "iosClientId": "878124462453-0sl2g1ikoanbgihhb9cirv4fg3fjddht.apps.googleusercontent.com"
     }

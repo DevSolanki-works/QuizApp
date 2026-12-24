@@ -29,7 +29,8 @@
     flex-shrink: 0;
   }
 
-  .h-profile { display: flex; align-items: center; gap: 10px; }
+  #h-topbar-user { flex: 1; min-width: 0; }
+  .h-profile { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
   .h-avatar {
     width: 38px; height: 38px;
@@ -45,19 +46,20 @@
     object-fit: cover; border-radius: 8px;
   }
 
-  .h-profile-info { display: flex; flex-direction: column; gap: 4px; }
+  .h-profile-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
   .h-profile-name {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-family: var(--font-pixel);
-    font-size: 7px; color: var(--white); letter-spacing: 0.5px;
+    font-size: 9px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px;
   }
 
   .h-profile-level {
-    font-family: var(--font-pixel);
-    font-size: 5.5px; color: var(--green); letter-spacing: 0.3px;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px; color: var(--green); letter-spacing: 0.3px;
   }
 
-  .h-topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .h-topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 8px; }
 
   .h-currency-pill {
     display: flex; align-items: center; gap: 5px;
@@ -68,7 +70,7 @@
 
   .h-currency-val {
     font-family: var(--font-pixel);
-    font-size: 7px; color: var(--yellow);
+    font-size: 9px; line-height: 1.4; color: var(--yellow);
   }
 
   /* Ticket pill — distinct tint so it reads as a separate resource from coins/trophies */
@@ -97,8 +99,8 @@
   }
   .h-signin-topbar:active { background: rgba(255,217,61,0.2); }
   .h-signin-topbar-text {
-    font-family: var(--font-pixel);
-    font-size: 6px; color: var(--yellow); letter-spacing: 0.3px;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px; color: var(--yellow); letter-spacing: 0.3px;
   }
 
   /* ── MAIN ──────────────────────────────────────────────── */
@@ -125,8 +127,8 @@
   }
 
   .h-forge-sub {
-    font-family: var(--font-pixel);
-    font-size: 5px; color: rgba(255,255,255,0.25); letter-spacing: 3px;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
   }
 
   /* ── STATS ROW ─────────────────────────────────────────── */
@@ -144,14 +146,14 @@
   }
 
   .h-stat-icon { font-size: 15px; line-height: 1; }
-  .h-stat-val  { font-family: var(--font-pixel); font-size: 11px; color: var(--white); }
-  .h-stat-label { font-family: var(--font-pixel); font-size: 4.5px; color: rgba(255,255,255,0.3); letter-spacing: 1px; }
+  .h-stat-val  { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
+  .h-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
 
   /* ── SECTION LABEL ─────────────────────────────────────── */
   .h-section-label {
-    font-family: var(--font-pixel);
-    font-size: 5.5px; color: rgba(255,255,255,0.25);
-    letter-spacing: 1.5px; flex-shrink: 0;
+    font-family: var(--font-body); font-weight: 800;
+    font-size: 12px; color: rgba(255,255,255,0.6);
+    letter-spacing: 0.5px; flex-shrink: 0;
   }
 
   /* ── SOLO HERO CARD ────────────────────────────────────── */
@@ -173,12 +175,12 @@
   }
 
   .h-solo-name {
-    font-family: var(--font-pixel); font-size: 11px; color: var(--yellow);
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--yellow);
   }
 
   .h-solo-desc {
-    font-family: var(--font-pixel); font-size: 5px;
-    color: rgba(255,255,255,0.4); line-height: 1.8; letter-spacing: 0.3px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
   }
 
   /* ── LUCKY DRAW BANNER ─────────────────────────────────── */
@@ -193,10 +195,10 @@
   .h-lucky-card:active { background: rgba(155,93,229,0.2); }
   .h-lucky-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
   .h-lucky-info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-  .h-lucky-name { font-family: var(--font-pixel); font-size: 9px; color: #c4a0ff; }
+  .h-lucky-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: #c4a0ff; }
   .h-lucky-desc {
-    font-family: var(--font-pixel); font-size: 5px;
-    color: rgba(255,255,255,0.4); line-height: 1.8; letter-spacing: 0.3px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
   }
 
   .h-solo-arrow {
@@ -230,17 +232,17 @@
   .h-mode-card.h-mode-locked { opacity: 0.35; cursor: default; }
 
   .h-mode-icon { font-size: 20px; line-height: 1; }
-  .h-mode-name { font-family: var(--font-pixel); font-size: 8px; color: var(--white); letter-spacing: 0.5px; }
-  .h-mode-desc { font-family: var(--font-pixel); font-size: 4.5px; color: rgba(255,255,255,0.35); line-height: 1.7; letter-spacing: 0.3px; }
+  .h-mode-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px; }
+  .h-mode-desc { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px; }
 
   .h-mode-badge {
     position: absolute; top: 8px; right: 8px;
     border-radius: 4px; padding: 2px 5px;
-    font-family: var(--font-pixel); font-size: 4px; border: 1px solid;
+    font-family: var(--font-body); font-weight: 800; font-size: 11px; border: 1px solid;
   }
   .h-badge-live { background: rgba(6,214,160,0.15);   color: var(--green);  border-color: rgba(6,214,160,0.3); }
   .h-badge-hot  { background: rgba(239,35,60,0.15);   color: var(--red);    border-color: rgba(239,35,60,0.3); }
-  .h-badge-soon { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.1); }
+  .h-badge-soon { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.1); }
 
   /* ── PAGE DOTS ─────────────────────────────────────────── */
   .h-page-dots {
@@ -270,8 +272,8 @@
  }
  .h-htp-icon { font-size: 10px; line-height: 1; }
  .h-htp-label {
-   font-family: var(--font-pixel); font-size: 5px;
-   color: rgba(255,255,255,0.45); letter-spacing: 0.3px;
+   font-family: var(--font-body); font-weight: 800; font-size: 12px;
+   color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
  }
  .h-htp-btn:active .h-htp-label { color: var(--yellow); }
 
@@ -281,7 +283,7 @@
     width: 18px; height: 18px; border-radius: 50%;
     background: var(--red); color: #fff;
     display: flex; align-items: center; justify-content: center;
-    font-family: var(--font-pixel); font-size: 9px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     box-shadow: 0 0 0 2px var(--bg), 0 0 10px rgba(239,35,60,0.6);
     animation: alert-pulse 1.4s ease-in-out infinite;
   }
@@ -308,19 +310,19 @@
   }
   .h-streak-modal-icon { font-size: 44px; }
   .h-streak-modal-title {
-    font-family: var(--font-pixel); font-size: 10px;
+    font-family: var(--font-pixel); font-size: 11px;
     color: var(--red); letter-spacing: 0.5px; line-height: 1.6;
   }
   .h-streak-modal-desc {
     font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.6); line-height: 1.6;
+    color: rgba(255,255,255,0.7); line-height: 1.6;
   }
 
   /* ── BOTTOM NAV ────────────────────────────────────────── */
   .h-bottom-nav {
     background: var(--bg-mid);
     border-top: 2px solid rgba(0,0,0,0.3);
-    padding: 9px 4px calc(14px + env(safe-area-inset-bottom));
+    padding: 9px 4px calc(14px + var(--safe-bottom) / var(--ui-zoom));
     display: flex; align-items: center;
     justify-content: space-evenly; flex-shrink: 0;
   }
@@ -352,8 +354,8 @@
   }
 
   .h-nav-label {
-    font-family: var(--font-pixel); font-size: 4.5px;
-    color: rgba(255,255,255,0.28); letter-spacing: 0.5px;
+    font-family: var(--font-body); font-weight: 800; font-size: 11px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
   }
 
   .h-nav-item.active .h-nav-label { color: var(--yellow); }
@@ -402,7 +404,7 @@
 
   .h-signin-body {
     font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.6); text-align: center; line-height: 1.7;
+    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.7;
   }
 
   .h-signin-perks {
@@ -461,12 +463,12 @@
   }
 
   .h-signin-close {
-    font-family: var(--font-pixel); font-size: 7px;
-    color: rgba(255,255,255,0.3); text-align: center;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
+    color: rgba(255,255,255,0.6); text-align: center;
     cursor: pointer; padding: 4px;
     -webkit-tap-highlight-color: transparent;
   }
-  .h-signin-close:active { color: rgba(255,255,255,0.55); }
+  .h-signin-close:active { color: rgba(255,255,255,0.7); }
 
   /* Logged-in profile sheet */
   .h-profile-sheet {
@@ -498,16 +500,16 @@
   .h-profile-sheet-info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
 
   .h-profile-sheet-name {
-    font-family: var(--font-pixel); font-size: 9px; color: var(--white);
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white);
   }
 
   .h-profile-sheet-email {
     font-family: var(--font-body); font-size: 12px; font-weight: 700;
-    color: rgba(255,255,255,0.45);
+    color: rgba(255,255,255,0.7);
   }
 
   .h-profile-sheet-level {
-    font-family: var(--font-pixel); font-size: 6px; color: var(--green);
+    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--green);
   }
 
   .h-profile-stat-row {
@@ -521,13 +523,13 @@
     display: flex; flex-direction: column; align-items: center; gap: 4px;
   }
 
-  .h-profile-stat-val  { font-family: var(--font-pixel); font-size: 11px; color: var(--white); }
-  .h-profile-stat-label { font-family: var(--font-pixel); font-size: 4.5px; color: rgba(255,255,255,0.3); letter-spacing: 1px; }
+  .h-profile-stat-val  { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
+  .h-profile-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
 
   .h-signout-btn {
     width: 100%; height: 48px; border-radius: var(--radius-pill);
     background: rgba(239,35,60,0.12); border: 1.5px solid rgba(239,35,60,0.3);
-    color: var(--red); font-family: var(--font-pixel); font-size: 8px;
+    color: var(--red); font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
     transition: background 0.15s;
   }
@@ -549,7 +551,7 @@
     animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
   }
   .h-ticket-title {
-    font-family: var(--font-pixel); font-size: 11px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
     color: var(--white); text-align: center; letter-spacing: 1px;
   }
   .h-ticket-count-display {
@@ -560,8 +562,8 @@
     text-shadow: 0 0 20px rgba(155,93,229,0.4);
   }
   .h-ticket-count-label {
-    font-family: var(--font-pixel); font-size: 6px;
-    color: rgba(255,255,255,0.4); letter-spacing: 0.5px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
   }
   .h-ticket-info-row {
     display: flex; align-items: center; gap: 12px;
@@ -579,21 +581,17 @@
     .h-topbar { padding: 10px 12px 8px; }
     .h-profile { gap: 8px; }
     .h-avatar { width: 34px; height: 34px; }
-    .h-profile-name { font-size: 6px; }
-    .h-profile-level { font-size: 5px; }
     .h-topbar-right { gap: 4px; }
     .h-currency-pill { padding: 4px 6px; }
-    .h-currency-val { font-size: 6px; }
 
     .h-main { padding: 14px 12px 10px; gap: 10px; }
     .h-forge-title { font-size: 24px; letter-spacing: 5px; }
-    .h-forge-sub { font-size: 4.5px; letter-spacing: 2px; }
+    .h-forge-sub { letter-spacing: 0.5px; }
 
     .h-stats { gap: 6px; }
     .h-stat { padding: 8px 5px; }
     .h-stat-icon { font-size: 13px; }
     .h-stat-val { font-size: 9px; }
-    .h-stat-label { font-size: 4px; }
 
     .h-section-row { gap: 8px; }
     .h-htp-btn { padding: 5px 8px; }
@@ -601,29 +599,23 @@
     .h-solo-card { padding: 12px; gap: 10px; }
     .h-solo-icon { font-size: 24px; }
     .h-solo-name { font-size: 9px; }
-    .h-solo-desc { font-size: 4.5px; line-height: 1.6; }
     .h-solo-arrow { width: 30px; height: 30px; font-size: 12px; }
 
     .h-modes-grid { gap: 7px; }
     .h-mode-card { padding: 11px 9px; gap: 5px; }
     .h-mode-icon { font-size: 18px; }
-    .h-mode-name { font-size: 7px; }
-    .h-mode-desc { font-size: 4px; line-height: 1.5; }
 
     .h-lucky-card { padding: 11px 12px; gap: 10px; }
     .h-lucky-icon { font-size: 22px; }
-    .h-lucky-name { font-size: 8px; }
-    .h-lucky-desc { font-size: 4px; line-height: 1.5; }
 
     .h-page-dots { gap: 4px; }
     .h-dot { width: 5px; height: 5px; }
     .h-dot.active { width: 16px; }
 
-    .h-bottom-nav { padding: 7px 2px calc(10px + env(safe-area-inset-bottom)); }
+    .h-bottom-nav { padding: 7px 2px calc(10px + var(--safe-bottom) / var(--ui-zoom)); }
     .h-nav-item { gap: 3px; padding: 4px 5px; }
     .h-nav-icon { width: 26px; height: 26px; font-size: 12px; }
     .h-nav-item.h-nav-center .h-nav-icon { width: 32px; height: 32px; font-size: 14px; }
-    .h-nav-label { font-size: 4px; }
   }
 
   @media (max-width: 360px), (max-height: 700px) {
@@ -867,8 +859,8 @@
     <div id="h-fireos-note" style="display:none;
       background:rgba(255,255,255,0.05); border:1.5px solid rgba(255,255,255,0.1);
       border-radius:10px; padding:12px 14px;
-      font-family:var(--font-pixel); font-size:5.5px;
-      color:rgba(255,255,255,0.35); line-height:2; text-align:center; letter-spacing:0.3px;">
+      font-family:var(--font-body);font-weight:800; font-size:12px;
+      color:rgba(255,255,255,0.6); line-height:1.5; text-align:center; letter-spacing:0.3px;">
       RUNNING ON AMAZON FIRE OS<br>GOOGLE SERVICES NOT AVAILABLE
     </div>
 
@@ -944,7 +936,7 @@
     border-radius:16px; padding:28px 22px;
     display:flex; flex-direction:column; gap:20px;
   ">
-    <p style="font-family:var(--font-pixel);font-size:10px;color:var(--white);text-align:center;letter-spacing:1px;">
+    <p style="font-family:var(--font-pixel);font-size:11px;line-height:1.4;color:var(--white);text-align:center;letter-spacing:1px;">
       JOIN A ROOM
     </p>
     <div>
@@ -1068,18 +1060,7 @@ function _hClamp(value, min, max) {
 }
 
 function _hMeasureTarget(target) {
-  const rect = target.getBoundingClientRect();
-  return {
-    top: rect.top,
-    left: rect.left,
-    bottom: rect.bottom,
-    right: rect.right,
-    width: rect.width,
-    height: rect.height,
-    x: rect.x,
-    y: rect.y,
-    target
-  };
+  return { ...screenRect(target), target };
 }
 
 function _hGetHighlightMetrics(rect) {
@@ -1236,7 +1217,7 @@ function _hPaintHighlightStep(step, target, index) {
     tooltip.innerHTML = `
       <span style="font-family:var(--font-body);font-size:13px;font-weight:700;color:#fff;flex:1;">${step.label}</span>
       <button style="
-        font-family:var(--font-pixel);font-size:7px;color:var(--text-dark);
+        font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:var(--text-dark);
         background:var(--yellow);border:none;border-radius:var(--radius-pill);
         padding:8px 12px;cursor:pointer;flex-shrink:0;
       ">NEXT</button>
@@ -1500,10 +1481,10 @@ function _hRenderSigninButton() {
         border:1.5px solid rgba(255,255,255,0.1);
         text-align:center; display:flex; flex-direction:column; gap:10px;
       ">
-        <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.45);line-height:2;letter-spacing:0.5px;">
+        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.7);line-height:1.5;letter-spacing:0.5px;">
           GOOGLE SIGN-IN IS NOT AVAILABLE<br>ON AMAZON FIRE DEVICES
         </p>
-        <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.5);line-height:1.6;">
+        <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.7);line-height:1.6;">
           Your coins and trophies won't be saved across devices, but you can still play every mode!
         </p>
         <button class="btn btn-secondary" style="height:44px;" onclick="_hDismissSigninModal()">
@@ -1547,7 +1528,7 @@ function _hRenderSigninButton() {
       );
     } else {
       container.innerHTML = `
-        <p style="font-family:var(--font-pixel);font-size:6px;color:rgba(255,255,255,0.3);text-align:center;line-height:2;">
+        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);text-align:center;line-height:1.5;">
           GOOGLE SIGN-IN UNAVAILABLE<br>CHECK YOUR CONNECTION
         </p>`;
     }

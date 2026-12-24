@@ -9,17 +9,18 @@
 -->
 <style>
   .pf-wrap {
+    width: 100%;
     display: flex; flex-direction: column; align-items: center;
     gap: 18px; padding: 24px 20px 40px; min-height: 100%;
   }
   .pf-title {
-    font-family: var(--font-pixel); font-size: 13px;
+    font-family: var(--font-pixel); font-size: 13px; line-height: 1.4;
     color: var(--yellow); letter-spacing: 1px;
   }
 
   /* ── IDENTITY CARD ─────────────────────────────────────── */
   .pf-card {
-    width: 100%; max-width: 360px;
+    width: 100%; max-width: 480px;
     background: rgba(255,255,255,0.05);
     border: 1px solid rgba(255,255,255,0.12);
     border-radius: var(--radius-lg);
@@ -35,18 +36,18 @@
   }
   .pf-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .pf-name {
-    font-family: var(--font-pixel); font-size: 11px;
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
     color: var(--white); letter-spacing: 0.5px; text-align: center;
     word-break: break-word;
   }
   .pf-email {
     font-family: var(--font-body); font-size: 12px; font-weight: 700;
-    color: rgba(255,255,255,0.4); word-break: break-all; text-align: center;
+    color: rgba(255,255,255,0.6); word-break: break-all; text-align: center;
   }
 
   /* ── RANK TIER + PROGRESS ──────────────────────────────── */
   .pf-tier-badge {
-    font-family: var(--font-pixel); font-size: 8px;
+    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--green); letter-spacing: 1px;
     background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.4);
     border-radius: var(--radius-pill); padding: 7px 14px;
@@ -62,14 +63,14 @@
     transition: width 0.6s ease;
   }
   .pf-tier-next {
-    font-family: var(--font-pixel); font-size: 5.5px;
-    color: rgba(255,255,255,0.45); letter-spacing: 0.5px; text-align: center;
-    line-height: 1.8;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.7); letter-spacing: 0.5px; text-align: center;
+    line-height: 1.5;
   }
 
   /* ── STAT GRID ─────────────────────────────────────────── */
   .pf-stats {
-    width: 100%; max-width: 360px;
+    width: 100%; max-width: 480px;
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   }
   .pf-stat {
@@ -80,28 +81,28 @@
     display: flex; flex-direction: column; align-items: center; gap: 6px;
   }
   .pf-stat-icon  { font-size: 20px; }
-  .pf-stat-val   { font-family: var(--font-pixel); font-size: 11px; color: var(--white); }
-  .pf-stat-label { font-family: var(--font-pixel); font-size: 5px; color: rgba(255,255,255,0.35); letter-spacing: 1px; text-align: center; }
+  .pf-stat-val   { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
+  .pf-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; text-align: center; }
 
   /* ── DUEL RECORD ───────────────────────────────────────── */
   .pf-duel-card {
-    width: 100%; max-width: 360px;
+    width: 100%; max-width: 480px;
     background: rgba(230,57,70,0.08);
     border: 1px solid rgba(230,57,70,0.3);
     border-radius: var(--radius-md);
     padding: 16px; display: flex; flex-direction: column; gap: 10px;
   }
-  .pf-duel-title { font-family: var(--font-pixel); font-size: 7px; color: var(--red); letter-spacing: 1px; text-align: center; }
+  .pf-duel-title { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: var(--red); letter-spacing: 1px; text-align: center; }
   .pf-duel-row   { display: flex; justify-content: space-around; }
   .pf-duel-cell  { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .pf-duel-num   { font-family: var(--font-pixel); font-size: 13px; color: var(--white); }
+  .pf-duel-num   { font-family: var(--font-pixel); font-size: 13px; line-height: 1.4; color: var(--white); }
   .pf-duel-num.w { color: var(--green); }
   .pf-duel-num.l { color: var(--red); }
-  .pf-duel-lbl   { font-family: var(--font-pixel); font-size: 5px; color: rgba(255,255,255,0.4); letter-spacing: 1px; }
+  .pf-duel-lbl   { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
 
-  .pf-actions { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
+  .pf-actions { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
   .pf-signout {
-    font-family: var(--font-pixel); font-size: 7px;
+    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
     color: var(--red); background: rgba(239,35,60,0.1);
     border: 1px solid rgba(239,35,60,0.35); border-radius: var(--radius-md);
     padding: 14px; cursor: pointer; letter-spacing: 1px;
@@ -109,8 +110,8 @@
   }
   .pf-signout:active { background: rgba(239,35,60,0.2); }
   .pf-back {
-    font-family: var(--font-pixel); font-size: 6px;
-    color: rgba(255,255,255,0.3); cursor: pointer; padding: 8px;
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    color: rgba(255,255,255,0.6); cursor: pointer; padding: 8px;
     text-align: center; -webkit-tap-highlight-color: transparent;
   }
 </style>
