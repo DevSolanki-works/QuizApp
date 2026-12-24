@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from app.routers.http import _verify_google_token  # reuse existing ownership check
+from app.services.identity import require_owner
 from app.services.push import register_token
 
 logger = logging.getLogger(__name__)
@@ -25,16 +25,7 @@ async def register_token_endpoint(
 ):
     """Store/refresh the caller's FCM device token, ownership-verified."""
 
-    credential = ""
-    if authorization and authorization.startswith("Bearer "):
-        credential = authorization[len("Bearer "):]
-
-    verified_uid = _verify_google_token(credential)
-    if verified_uid != body.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Token does not match the requested user account.",
-        )
+    await require_owner(authorization, body.user_id)
 
     try:
         await register_token(body.user_id, body.fcm_token)

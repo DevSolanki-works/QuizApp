@@ -53,6 +53,7 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core.config import settings
 from app.core.state import rooms
 from app.core.limiter import is_rate_limited, extract_real_ip_from_ws
 from app.core.sanitize import (
@@ -78,6 +79,7 @@ from app.models.quiz import (
     time_limit_for_mode,
 )
 from app.services.ai import generate_questions
+from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
     apply_delta,
@@ -1054,6 +1056,7 @@ async def websocket_endpoint(
     room_code: str,
     player_name: str,
     user_id: str | None = None,
+    ticket: str | None = None,
 ) -> None:
     """Accept a player and process room actions until the socket disconnects."""
 
@@ -1066,6 +1069,11 @@ async def websocket_endpoint(
             "type": "ERROR",
             "data": {"message": "Too many connection attempts. Please wait a moment."},
         })
+        await websocket.close()
+        return
+
+    if not socket_identity_ok(user_id, ticket):
+        await send_to(websocket, {"type": "ERROR", "data": {"message": UNPROVEN_ACCOUNT_MESSAGE}})
         await websocket.close()
         return
 
@@ -1093,7 +1101,10 @@ async def websocket_endpoint(
     existing = room.players.get(player_name)
     if existing:
         stale_socket = existing.websocket
-        if stale_socket is not None and not _can_take_over_seat(room, existing, user_id):
+        # Once accounts are proven, an account's seat is only ever its own,
+        # even while that player is briefly disconnected.
+        reserved = settings.WS_REQUIRE_TICKET and existing.user_id and existing.user_id != user_id
+        if reserved or (stale_socket is not None and not _can_take_over_seat(room, existing, user_id)):
             await send_to(websocket, {
                 "type": "ERROR",
                 "data": {"message": "Name already taken in this room"},
@@ -1489,7 +1500,8 @@ async def websocket_endpoint(
                     and pid in ("fifty_fifty", "time_freeze")
                 )
                 uid = room.players[player_name].user_id
-                if not uid:
+                if not uid and not settings.WS_REQUIRE_TICKET:
+                    # Unproven, so only while older app versions are allowed.
                     raw_uid = msg.get("user_id")
                     uid = raw_uid if isinstance(raw_uid, str) and raw_uid else None
                 if is_tutorial_demo and uid and get_profile(uid).get("tutorial_reward_claimed"):

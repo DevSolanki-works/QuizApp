@@ -2,7 +2,7 @@
 services/push.py — Firebase Cloud Messaging for Forge.
 
 Stores each signed-in user's current FCM device token in Supabase
-(push_tokens table, anon-key REST access — same pattern as challenges.py)
+(push_tokens table, server-key REST access — same pattern as challenges.py)
 and sends notifications via the Firebase Admin SDK.
 
 WHY EVERY SEND CALL IS WRAPPED IN try/except:
@@ -29,8 +29,8 @@ _TABLE = "push_tokens"
 
 def _headers() -> dict[str, str]:
     return {
-        "apikey": settings.SUPABASE_ANON_KEY,
-        "Authorization": f"Bearer {settings.SUPABASE_ANON_KEY}",
+        "apikey": settings.supabase_server_key,
+        "Authorization": f"Bearer {settings.supabase_server_key}",
         "Content-Type": "application/json",
     }
 

@@ -792,11 +792,19 @@ const API = {
    WEBSOCKET
    ══════════════════════════════════════════════════════════ */
 const WS = {
-  connect(roomCode, playerName) {
+  async connect(roomCode, playerName) {
     if (State.ws) { State.ws.close(); State.ws = null; }
-    const params = State.user?.id
-      ? `?user_id=${encodeURIComponent(State.user.id)}`
-      : '';
+    let params = '';
+    if (State.user?.id) {
+      // Holds the State.ws slot while the ticket loads, so leaving or joining
+      // another room meanwhile cancels this attempt like closing a real socket.
+      const pending = { readyState: WebSocket.CONNECTING, close() {} };
+      State.ws = pending;
+      const userId = State.user.id;
+      const ticket = await getPlayTicket(userId);
+      if (State.ws !== pending) return;
+      params = `?user_id=${encodeURIComponent(userId)}&ticket=${encodeURIComponent(ticket)}`;
+    }
     const url = `${WS_BASE}/ws/${roomCode}/${encodeURIComponent(playerName)}${params}`;
     State.ws = new WebSocket(url);
     State.ws.onopen    = () => console.log('[WS] Connected');
@@ -990,7 +998,7 @@ if (document.readyState === 'loading') {
 async function handleGoogleLogin(response) {
   try {
     const user = await API.verifyGoogleToken(response.credential);
-    user._credential = response.credential;
+    user._credential = (await supabaseSignIn(response.credential)) || response.credential;
 
     // Supabase is the only source of truth
     try {

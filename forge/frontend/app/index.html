@@ -1520,7 +1520,7 @@ const WS = {
   _maxReconnectAttempts: 5,
   _reconnectTimer: null,
 
-  connect(roomCode, playerName, _isReconnect = false) {
+  async connect(roomCode, playerName, _isReconnect = false) {
     if (State.ws) {
       this._manualClose = true;
       clearTimeout(this._reconnectTimer);
@@ -1533,9 +1533,17 @@ const WS = {
       this._pending = {};  // leftovers from the last room must not replay here
     }
 
-    const params = State.user?.id
-      ? `?user_id=${encodeURIComponent(State.user.id)}`
-      : '';
+    let params = '';
+    if (State.user?.id) {
+      // Holds the State.ws slot while the ticket loads, so leaving or joining
+      // another room meanwhile cancels this attempt like closing a real socket.
+      const pending = { readyState: WebSocket.CONNECTING, close() {} };
+      State.ws = pending;
+      const userId = State.user.id;
+      const ticket = await getPlayTicket(userId);
+      if (State.ws !== pending) return;
+      params = `?user_id=${encodeURIComponent(userId)}&ticket=${encodeURIComponent(ticket)}`;
+    }
     const url = `${WS_BASE}/ws/${roomCode}/${encodeURIComponent(playerName)}${params}`;
     const ws = new WebSocket(url);
     State.ws = ws;

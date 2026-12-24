@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run the SQL files against a throwaway local Postgres that mimics Supabase.
+# Needs PostgreSQL's server programs; set PGBIN if they aren't on the PATH.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -n "${PGBIN:-}" ] && PATH="$PGBIN:$PATH"
+tmp="$(mktemp -d)"
+trap 'pg_ctl -D "$tmp/db" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+initdb -D "$tmp/db" -U postgres -A trust >/dev/null
+pg_ctl -D "$tmp/db" -o "-k $tmp -c listen_addresses=''" -l "$tmp/log" -w start >/dev/null
+sql() { psql -h "$tmp" -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
+sql -f "$here/setup.sql"
+sql -f "$here/../00_check.sql" >/dev/null
+sql -f "$here/open_before.sql"
+for round in first again-after-undo; do
+  sql -f "$here/../01_players_and_donations.sql" -f "$here/after_01.sql"
+  sql -f "$here/../02_server_only_tables.sql" -f "$here/after_02.sql"
+  sql -f "$here/../02_undo.sql" -f "$here/../01_undo.sql" -f "$here/open_before.sql"
+  echo "ok: $round"
+done

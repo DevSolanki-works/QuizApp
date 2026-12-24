@@ -292,6 +292,41 @@ function _yesterdayDateString() {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
+/**
+ * Signed proof of account for the game sockets, or '' when there is none
+ * (guest, offline, or a server that doesn't issue them). A WebSocket can't
+ * carry the sign-in token itself, so the server swaps it for this.
+ */
+let _playTicket = null;
+
+async function getPlayTicket(userId) {
+  if (!userId) return '';
+  if (_playTicket?.userId === userId && Date.now() < _playTicket.goodUntil) return _playTicket.value;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 5000);
+  try {
+    // getSession() also renews an expired sign-in, which State.user may still hold.
+    const { data } = await _initSupabase().auth.getSession();
+    if (!data?.session) return '';
+    const r = await fetch(`${API_BASE}/play-ticket`, {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${data.session.access_token}` },
+      body   : JSON.stringify({ user_id: userId }),
+      signal : abort.signal,
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const { ticket, expires_in } = await r.json();
+    // Reused until shortly before it runs out, so a mid-game reconnect is instant.
+    _playTicket = { userId, value: ticket, goodUntil: Date.now() + (expires_in - 300) * 1000 };
+    return ticket;
+  } catch (e) {
+    console.warn('[Auth] No play ticket:', e);
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Expose globally so all screen files can call them without imports
 window.lbUpsertPlayer  = lbUpsertPlayer;
 window.lbFetchProfile  = lbFetchProfile;
@@ -302,3 +337,4 @@ window._initSupabase   = _initSupabase;
 window.lbUpdateDailyStreak = lbUpdateDailyStreak;
 window.lbGetDailyStreak    = lbGetDailyStreak;
 window.lbDeleteProfile = lbDeleteProfile;
+window.getPlayTicket   = getPlayTicket;
