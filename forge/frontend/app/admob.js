@@ -20,10 +20,20 @@
  *   trusting this in production.
  */
 
+/**
+ * Google expires a loaded ad after an hour, so one preloaded at boot is dead
+ * by the end of a long session. Reload a little before that.
+ */
+const AD_MAX_AGE_MS = 55 * 60 * 1000;
+
+/** Longest a "back to home" tap may wait for an interstitial to load. */
+const INTERSTITIAL_WAIT_MS = 3000;
+
 const RewardedAd = {
   _initialized: false,
   _loaded: false,
-  _loading: false,
+  _loadedAt: 0,
+  _loadPromise: null,
 
   // Google's official Android test ad unit ID for rewarded ads.
   // Swap PROD_AD_UNIT_ID in once you create a real ad unit in AdMob.
@@ -65,22 +75,28 @@ const RewardedAd = {
     }
   },
 
-  async _preload() {
+  get _isReady() {
+    return this._loaded && Date.now() - this._loadedAt < AD_MAX_AGE_MS;
+  },
+
+  /** Concurrent callers share one load, so show() can wait for the boot preload. */
+  _preload() {
     const plugin = this._plugin;
-    if (!plugin || this._loading || this._loaded) return;
-    this._loading = true;
-    try {
-      await plugin.prepareRewardVideoAd({
-        adId: this._adUnitId,
-        isTesting: this.IS_TESTING,
-      });
-      this._loaded = true;
-    } catch (e) {
-      console.warn('[AdMob] Preload failed:', e);
-      this._loaded = false;
-    } finally {
-      this._loading = false;
-    }
+    if (!plugin || this._isReady) return Promise.resolve();
+    if (this._loadPromise) return this._loadPromise;
+    this._loaded = false;
+    this._loadPromise = (async () => {
+      try {
+        await plugin.prepareRewardVideoAd({ adId: this._adUnitId, isTesting: this.IS_TESTING });
+        this._loaded = true;
+        this._loadedAt = Date.now();
+      } catch (e) {
+        console.warn('[AdMob] Preload failed:', e);
+      } finally {
+        this._loadPromise = null;
+      }
+    })();
+    return this._loadPromise;
   },
 
   /**
@@ -97,8 +113,8 @@ const RewardedAd = {
     }
 
     await this.init();
-    if (!this._loaded) await this._preload();
-    if (!this._loaded) {
+    if (!this._isReady) await this._preload();
+    if (!this._isReady) {
       if (typeof Toast !== 'undefined') Toast.error('Ad not ready yet — try again in a moment.');
       return false;
     }
@@ -146,7 +162,8 @@ window.RewardedAd = RewardedAd;
  */
 const Interstitial = {
   _loaded: false,
-  _loading: false,
+  _loadedAt: 0,
+  _loadPromise: null,
   TEST_AD_UNIT_ID: 'ca-app-pub-3940256099942544/1033173712',
   TEST_AD_UNIT_ID_IOS: 'ca-app-pub-3940256099942544/4411468910',
   PROD_AD_UNIT_ID: 'ca-app-pub-4922314688440658/3840946730',
@@ -167,26 +184,40 @@ const Interstitial = {
     return window.Capacitor?.Plugins?.AdMob || null;
   },
 
-  async _preload() {
+  get _isReady() {
+    return this._loaded && Date.now() - this._loadedAt < AD_MAX_AGE_MS;
+  },
+
+  /** Concurrent callers share one load, so show() can wait for the boot preload. */
+  _preload() {
     const plugin = this._plugin;
-    if (!plugin || this._loading || this._loaded) return;
-    this._loading = true;
-    try {
-      await plugin.prepareInterstitial({ adId: this._adUnitId, isTesting: this.IS_TESTING });
-      this._loaded = true;
-    } catch (e) {
-      console.warn('[Interstitial] Preload failed:', e);
-      this._loaded = false;
-    } finally {
-      this._loading = false;
-    }
+    if (!plugin || this._isReady) return Promise.resolve();
+    if (this._loadPromise) return this._loadPromise;
+    this._loaded = false;
+    this._loadPromise = (async () => {
+      try {
+        await plugin.prepareInterstitial({ adId: this._adUnitId, isTesting: this.IS_TESTING });
+        this._loaded = true;
+        this._loadedAt = Date.now();
+      } catch (e) {
+        console.warn('[Interstitial] Preload failed:', e);
+      } finally {
+        this._loadPromise = null;
+      }
+    })();
+    return this._loadPromise;
   },
 
   async show() {
     const plugin = this._plugin;
     if (!plugin || !window.Capacitor?.isNativePlatform?.()) return false;
-    if (!this._loaded) await this._preload();
-    if (!this._loaded) return false;
+    if (!this._isReady) {
+      await Promise.race([
+        this._preload(),
+        new Promise((resolve) => setTimeout(resolve, INTERSTITIAL_WAIT_MS)),
+      ]);
+    }
+    if (!this._isReady) return false;
     try {
       await plugin.showInterstitial();
       this._loaded = false;
