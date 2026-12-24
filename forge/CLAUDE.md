@@ -128,19 +128,11 @@ Wrapper: `frontend/app/app-update.js`, via `@capawesome/capacitor-app-update`. Z
 
 > **Status change:** Moved from "design spec, not started" to actively being built — this is now the single biggest feature on the roadmap. Goal: a genuine second pillar for the game (competitive replay value) that also directly attacks the current growth bottleneck (near-zero conversion from LinkedIn/Instagram/Discord-indie-dev-group posting — wrong audiences for a casual mobile game, see Decisions Log) via built-in virality.
 
-### Phase 1 — Async Challenge Mode (build first)
+### Phase 1 — Async Challenge Mode ("Challenge a Friend") — REMOVED (December 2026)
 
-Player finishes a Solo game → **"Challenge a friend to beat this score"** → generates a shareable link/code → friend opens it → plays the **identical cached question set** the original player faced → sees their result immediately compared against the original player's "ghost" score → result window open for **24 hours** → push notification to both players when the challenge is completed/expires.
+Dev removed it because it got almost no use. Don't rebuild it without asking. Released apps up to Android 1.6.9 / iOS 1.1.3 still show the button: the server answers `/challenges/*` with FastAPI's default 404, which those apps handle (a toast on create; pending ones are dropped because the message contains "not found"). Dropping the database table is `supabase/03_drop_challenges.sql`.
 
-**Why this is priority 1:** reuses existing Solo infrastructure (question caching, scoring, results screen) — low build cost. Does NOT touch the live economy — low regression risk on a system that's had several real incidents this session. Built-in viral loop — every challenge sent is a personal, socially-charged invitation, stronger than any manual marketing post.
-
-**Open design questions to resolve before coding:**
-- Challenge link/code: short room-code-style string (reusing existing 4-char room code infra) vs full deep link (needs Android App Links / Play Store deferred-deep-linking setup)?
-- Does the challenged friend need to sign in, or can they play as guest and only see results (no economy grant) unless they sign in afterward?
-- Original player's economy/trophies if their score gets beaten — reward/penalty loop, or pure score-comparison with zero economy stakes (recommended for v1, keeps blast radius small)?
-- Push notification delivery — reuse existing `@capacitor/local-notifications` (already wired for Streak Reminders) or needs something else for a friend-initiated notification?
-
-### Phase 2 — Sync 1v1 Duel Queue (after Phase 1 ships and stabilizes)
+### Phase 2 — Sync 1v1 Duel Queue
 
 Real-time matchmaking within ±100 trophies, 30-second wait window with **live online-in-queue count shown** (skip straight to bot-fallback offer if count is 0, rather than a fake 30s wait), 25-coin entry fee per player (pot = 50 coins, winner takes all — reuses the existing `ROOM_ENTRY_FEE`/`_charge_room_entry_fees`/pot-split pattern already proven in Classic/Team, same shape with exactly 2 players).
 
@@ -241,7 +233,7 @@ forge/
 ├── index.html                ← _isSessionLikelyStale(), _markLocalEconomyWrite(), all API.* error paths fixed; safe-area CSS vars + viewport-fit=cover; iOS zoom tuning; ATT boot sequencing; CookieConsent gated web-only
 ├── supabase-client.js        ← lbUpsertPlayer() fixed, lbDeleteProfile() added
 └── screens/
-├── results.html           ← soloDeclineDouble() tap-driven ad flow; Custom Topic bonus-generation button removed; Challenge a Friend restyled (.btn-challenge)
+├── results.html           ← soloDeclineDouble() tap-driven ad flow; Custom Topic bonus-generation button removed
 ├── game.html               ← tutorial 50/50 made server-authoritative via use_powerup + tutorial_demo flag
 ├── lobby.html              ← tutorial overlay reparented to document.body (WebKit zoom fixed-position fix)
 ├── home.html               ← highlight tour reparent timing hardened (double-rAF)
@@ -271,7 +263,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 | 59 | **Sync 1v1 Duel Queue (Duel Phase 2)** — full build: matchmaking WS (`/ws/duel/queue`, ±100 trophies widening after 15s, same-IP block, live queue count), unranked bot fallback (no fee/trophies, 5-coin win consolation), 25-coin entry / 50-coin pot, bank-only questions (10 + 3 sudden-death reserves), 15s timer, topic pick + spin, forfeit-beats-score with 25s grace, rematch, emoji reactions, head-to-head record, `duel.html` + home card + game/results integration | **Done — NOT device-tested** |
 | 60 | **Daily Lucky Draw** — server-rolled 8-segment wheel (`/lucky-draw/spin`, once/day gate + one rewarded-ad respin/day in profile store), coin prizes 5–50 + 1–2 tickets + rare 200-coin jackpot, `lucky-draw.html` wheel animation lands on server-chosen segment, home banner, `lucky_draw_spin` + `ad_reward_granted` analytics | **Done — NOT device-tested** |
 | 61 | **Duel in-game emoji reactions** — reusable emoji bar on the game screen (duel only, 5 presets 👏😤🔥😂🤯 matching the server allowlist in `websocket.py`'s `duel_reaction` handler), 2.5s client-side spam cooldown, own reactions float from YOUR side of the VS banner / opponent's from theirs; results-screen reaction row expanded from 3 → 5 to match. Zero backend changes — the existing `duel_reaction` action already had no game-phase gating. | **Done — NOT device-tested** |
-| — | **Async Challenge Mode (Duel Phase 1 — viral growth loop)** | Built + user-tested, working |
+| — | **Async Challenge Mode (Duel Phase 1 — viral growth loop)** | Removed December 2026 (almost no use) |
 | — | **Emoji economy (future):** purchasable emoji packs (coin sink!) and/or level/trophy-tier unlock emojis — extend the preset allowlist server-side per-user; keeps preset-only moderation model | Not started — design when Duel is device-tested |
 | 62 | **Real Profile page** — new `screens/profile.html` (avatar, name/email, rank tier badge + progress bar to next tier, coins/trophies/tickets/streak/solo-win-rate/games-played grid, lifetime Duel W/L/T record, sign out). PROFILE nav now routes here when signed in (old bottom sheet superseded; sign-in modal still used when logged out). Duel record tracked client-side in localStorage (`forge_duel_wins/losses/ties`), human matches only, counted once per match via `State._duelRecordCounted` guard in `results.html`. Router: `profile` registered in `Screens` + `SCREEN_GUARDS` (requires sign-in). Future: owned emoji packs surface here | **Done — NOT device-tested** |
 | — | Duel results screen polish (richer win/loss presentation) | Partially done — revisit after device test |
@@ -395,7 +387,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 5. **$0 infrastructure by default** — AdMob revenue and Firebase Analytics (free tier) are the exceptions; any future paid tooling (mediation, OTA hosting) needs a deliberate cost/benefit pass, not a casual add.
 6. **Verify third-party plugin capabilities against actual `node_modules` type definitions before building around them.**
 7. **Test on a real device via USB debug before any production/Internal Testing release**, especially for anything touching AdMob, Firebase, WebSockets, or auth.
-8. **Growth is the current bottleneck, not features.** New feature work should be evaluated against "does this help distribution/virality" before "is this fun to build" — Async Challenge Mode is prioritized specifically for this reason.
+8. **Growth is the current bottleneck, not features.** New feature work should be evaluated against "does this help distribution/virality" before "is this fun to build".
 9. **Database protection:** Keep RLS active on Supabase tables.
 10. **Context maintenance:** Update `CLAUDE.md` after major milestones.
 11. **Device operations:** Windows PowerShell for native terminal commands; WSL for Node/npm/Python only.

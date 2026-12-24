@@ -32,7 +32,7 @@
             android:value="ca-app-pub-4922314688440658~2555715410"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="forge_challenges"/>
+            android:value="forge_updates"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/ic_launcher"/>

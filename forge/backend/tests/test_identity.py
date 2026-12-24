@@ -153,9 +153,9 @@ def test_duel_queue_checks_the_ticket(client, monkeypatch):
 
 
 def test_server_only_tables_use_the_secret_key_when_set(monkeypatch):
-    from app.services import challenges, push
+    from app.services import push
 
     monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "")
     assert push._headers()["apikey"] == settings.SUPABASE_ANON_KEY
     monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_x")
-    assert push._headers()["apikey"] == challenges._headers()["apikey"] == "sb_secret_x"
+    assert push._headers()["apikey"] == "sb_secret_x"

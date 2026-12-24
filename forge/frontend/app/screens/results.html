@@ -199,11 +199,6 @@
     to   { transform: translate(-50%, -140px) scale(1.25); opacity: 0; }
   }
   .duel-rematch-note { font-family: var(--font-pixel); font-size: 7px; color: rgba(255,255,255,0.5); text-align: center; letter-spacing: 0.5px; line-height: 2; }
-  .btn-challenge {
-    border-color: rgba(255,217,61,0.4) !important;
-    background: rgba(255,217,61,0.08) !important;
-    color: var(--yellow) !important;
-  }
 </style>
 
 <div class="results-wrap" id="results-wrap">
@@ -293,9 +288,6 @@
       <button class="btn btn-primary" id="solo-double-btn" onclick="doubleSoloCoins()">🎥 &nbsp;2X COINS</button>
       <button class="btn btn-secondary" id="solo-secondary-btn" onclick="soloSecondaryAction()">NO THANKS</button>
     </div>
-    <button class="btn btn-secondary btn-challenge" id="challenge-friend-btn" style="display:none;" onclick="resultsChallengeFriend()">
-      🎯 &nbsp;CHALLENGE A FRIEND
-    </button>
   </div>
 </div>
 
@@ -415,9 +407,6 @@ function onResultsShow() {
     }
   }
 
-  const challengeBtn = document.getElementById('challenge-friend-btn');
-  if (challengeBtn) challengeBtn.style.display = isSolo ? 'flex' : 'none';
-
   // Duel keeps the room socket alive for rematch/reactions; every other
   // mode is done with it here.
   if (isDuel) {
@@ -428,78 +417,6 @@ function onResultsShow() {
   }
   _renderEconomyResult();
   setTimeout(() => Sound.startBgMusic(), 1200);
-}
-
-/* ── CHALLENGE A FRIEND (Duel Phase 1 — async challenge) ──────────────
-   Freezes the just-finished Solo room's question set server-side and
-   shares a deep link. Only works within the room's ~60s post-game grace
-   window (see websocket.py _delayed_room_cleanup) since the room must
-   still be in backend memory — the socket is still open/recently closed
-   at this point in the flow, so this is normally fine. */
-async function resultsChallengeFriend() {
-  if (State.playMode !== 'solo') return;
-
-  const questions = State.resultStats?.questions;
-  if (!questions || questions.length !== 10) {
-    Toast.error('Could not create challenge — question data unavailable for this game.');
-    return;
-  }
-
-  Sound.click();
-  const btn = document.getElementById('challenge-friend-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ CREATING...'; }
-
-  try {
-    const data = await API.createChallenge({
-      creator_name:     State.playerName,
-      creator_user_id:  State.user?.id || null,
-      topic:            State.resultStats.topic || State.topic || 'General Knowledge',
-      mode:             State.resultStats.mode  || State.mode  || 'medium',
-      questions,
-      score:            (State.scores && State.scores[State.playerName]) || 0,
-      correct_answers:  (State.resultStats.correct_answers && State.resultStats.correct_answers[State.playerName]) || 0,
-    });
-    // Challenge links must always point at the frontend/app deployment
-    // (forge-app-taupe.vercel.app), NOT forgetrivia.online — that domain
-    // serves the separate frozen frontend/web landing page and has no
-    // knowledge of challenge.html or the /challenges/* API at all.
-    // TODO: swap CHALLENGE_LINK_BASE to a custom subdomain (e.g.
-    // play.forgetrivia.online) once one is set up in Vercel — see
-    // Domains tab on the forge-app Vercel project.
-    const CHALLENGE_LINK_BASE = 'https://forge-app-taupe.vercel.app/';
-    const shareBase = IS_NATIVE_APP
-      ? CHALLENGE_LINK_BASE
-      : (window.location.hostname === 'forgetrivia.online'
-          ? CHALLENGE_LINK_BASE
-          : `${window.location.origin}${window.location.pathname}`);
-    const shareUrl  = `${shareBase}?challenge=${data.code}`;
-    const shareText = `Think you can beat my score in Forge Trivia (${State.topic || 'Trivia'})? 🎯`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'Forge Trivia Challenge', text: shareText, url: shareUrl });
-      } catch (e) {
-        // User closed the native share sheet — not an error, do nothing.
-      }
-    } else if (navigator.clipboard) {
-      await navigator.clipboard.writeText(shareUrl);
-      Toast.success('Challenge link copied — send it to a friend!');
-    } else {
-      Toast.info(shareUrl);
-    }
-
-    if (typeof _chalTrackPending === 'function') {
-      _chalTrackPending(data.code, State.topic || 'Trivia');
-    }
-    if (typeof Analytics !== 'undefined') {
-      Analytics.track('challenge_created', { topic: State.topic || '' });
-    }
-  } catch (e) {
-    console.error('[Challenge] Create failed:', e);
-    Toast.error('Could not create challenge — the game session may have expired. Try right after your next game.');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🎯 CHALLENGE A FRIEND'; }
-  }
 }
 
 /* ── SINGLE UNIFIED EXIT INTERSTITIAL ──────────────────────────────────

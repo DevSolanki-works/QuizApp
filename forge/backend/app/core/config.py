@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # secret from Supabase Dashboard → Settings → API → JWT Settings.
     SUPABASE_JWT_SECRET: str = ""
 
-    # Duel Phase 1: Supabase REST access for Challenge storage. This is the
+    # Supabase REST access for push-token storage. This is the
     # SAME public anon key already embedded client-side in
     # frontend/app/supabase-client.js — safe to default here since it's
     # gated by Row Level Security, not secrecy.
@@ -39,15 +39,15 @@ class Settings(BaseSettings):
 
     # Supabase secret key (sb_secret_... or the legacy service_role key). It
     # bypasses Row Level Security, so it lives only on the server: never put it
-    # in frontend code or commit it. Needed for push_tokens and challenges once
-    # supabase/02_server_only_tables.sql has closed them to the public key.
+    # in frontend code or commit it. Needed for push_tokens once
+    # supabase/02_server_only_tables.sql has closed it to the public key.
     SUPABASE_SECRET_KEY: str = ""
 
     # Reject game sockets that claim an account without a play ticket. Turn on
     # only once most players have an app version that sends one.
     WS_REQUIRE_TICKET: bool = False
 
-    # Push notifications (Duel Phase 1 follow-up): the full Firebase service
+    # Push notifications (Firebase Cloud Messaging): the full Firebase service
     # account JSON, injected as a single env var from the
     # FIREBASE_SERVICE_ACCOUNT_JSON GitHub secret at deploy time. Never
     # committed — empty string locally means push is silently disabled

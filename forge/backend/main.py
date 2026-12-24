@@ -11,7 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers import http as http_router
 from app.routers import websocket as ws_router          # Milestone 5
 from app.routers import auth as auth_router            # Milestone 17
-from app.routers import challenges as challenges_router  # Duel Phase 1
 from app.routers import duel_queue as duel_queue_router   # Duel Phase 2 (1v1 queue)
 from app.routers import push as push_router               # Push notifications
 from app.core.config import settings
@@ -56,5 +55,4 @@ app.include_router(http_router.router, tags=["rooms"])
 app.include_router(duel_queue_router.router, tags=["duel"])        # Duel Phase 2
 app.include_router(ws_router.router, tags=["websocket"])  # Milestone 5
 app.include_router(auth_router.router, prefix="/auth", tags=["auth"])  # Milestone 17
-app.include_router(challenges_router.router, tags=["challenges"])  # Duel Phase 1
 app.include_router(push_router.router, tags=["push"])       # Push notifications
