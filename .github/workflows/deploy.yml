@@ -49,6 +49,10 @@ jobs:
           docker push us-central1-docker.pkg.dev/quiz-app-forge/forge/backend:${{ github.sha }}
 
       # 7. Deploy to Cloud Run
+      # Rooms and the duel queue live in this server's memory, so there must be
+      # exactly one: with two, friends land on different ones and get "Room not
+      # found". Every player holds one connection open, and the default limit is
+      # 80 per server, hence --concurrency.
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy forge-backend \
@@ -59,8 +63,10 @@ jobs:
             --set-env-vars GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},GEMINI_MODEL=gemini-2.5-flash-lite,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false \
             --update-secrets FIREBASE_SERVICE_ACCOUNT_JSON=FIREBASE_SERVICE_ACCOUNT_JSON:latest,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest \
             --min-instances 0 \
-            --max-instances 3 \
-            --memory 512Mi \
+            --max-instances 1 \
+            --concurrency 1000 \
+            --cpu 1 \
+            --memory 1Gi \
             --timeout 3600
 
       # 8. Print the live URL so it shows up in the Actions log
