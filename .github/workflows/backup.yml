@@ -29,7 +29,14 @@ jobs:
         run: |
           file="$RUNNER_TEMP/players-$(date -u +%Y-%m-%dT%H%M).json.gz"
           python3 forge/supabase/backup.py save "$file"
-          gcloud storage cp "$file" gs://quiz-app-forge-backups/ --quiet
+          # The account may only add files here. "gcloud storage cp" can also need
+          # list and delete access, so upload with a plain request instead.
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 3 --max-time 120 \
+            -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+            -H "Content-Type: application/gzip" \
+            --data-binary "@$file" \
+            "https://storage.googleapis.com/upload/storage/v1/b/quiz-app-forge-backups/o?uploadType=media&name=$(basename "$file")"
 
       # GitHub switches off scheduled jobs in public repositories after 60 days
       # without activity. Enabling the job again restarts that clock.
