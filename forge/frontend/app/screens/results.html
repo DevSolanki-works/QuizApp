@@ -281,7 +281,8 @@
       <button class="btn btn-secondary" onclick="duelResultsHome()">🏠 &nbsp;BACK TO HOME</button>
     </div>
     <div id="results-actions-normal" style="display:flex;flex-direction:column;gap:14px;">
-      <button class="btn btn-primary" onclick="resultsPlayAgain()">🔄 &nbsp;PLAY AGAIN</button>
+      <p class="duel-rematch-note" id="play-again-note" style="display:none;"></p>
+      <button class="btn btn-primary" id="play-again-btn" onclick="resultsPlayAgain()">🔄 &nbsp;PLAY AGAIN</button>
       <button class="btn btn-secondary" onclick="resultsBackToHome()">🏠 &nbsp;BACK TO HOME</button>
     </div>
     <div id="results-actions-solo-double" style="display:none;flex-direction:column;gap:14px;">
@@ -415,6 +416,7 @@ function onResultsShow() {
     document.getElementById('results-actions-duel').style.display = 'none';
     if (State.ws) { State.ws.close(); State.ws = null; }
   }
+  _watchForReturningPlayers();
   _renderEconomyResult();
   setTimeout(() => Sound.startBgMusic(), 1200);
 }
@@ -841,10 +843,79 @@ function _confettiBurst() {
 }
 
 /* ── ACTIONS ─────────────────────────────────────────────── */
+const PLAY_AGAIN_POLL_MS = 4000;
+let _playAgainTimer = null;
+let _playAgainBusy  = false;
+
+function _isGroupMode() {
+  return State.playMode === 'classic' || State.playMode === 'team';
+}
+
+/** While on this screen, say when friends are already back in the lobby. */
+function _watchForReturningPlayers() {
+  clearInterval(_playAgainTimer);
+  const note = document.getElementById('play-again-note');
+  const btn  = document.getElementById('play-again-btn');
+  if (note) note.style.display = 'none';
+  if (btn)  btn.disabled = false;
+  if (!_isGroupMode() || !State.roomCode) return;
+
+  const code = State.roomCode;
+  _playAgainTimer = setInterval(async () => {
+    const gone = () => State.currentScreen !== 'results' || State.roomCode !== code;
+    if (gone()) { clearInterval(_playAgainTimer); return; }
+    if (document.hidden) return;
+    let room;
+    try { room = await API.getRoom(code); }
+    catch (_) { return; }  // offline, or the room has expired; tapping the button sorts it out
+    if (gone() || !note) return;
+    const back = room.status === 'waiting' ? (room.connected || []) : [];
+    if (back.length) {
+      note.textContent = back.length === 1
+        ? `${back[0].toUpperCase()} IS WAITING. TAP PLAY AGAIN!`
+        : `${back.length} PLAYERS ARE WAITING. TAP PLAY AGAIN!`;
+    }
+    note.style.display = back.length ? 'block' : 'none';
+  }, PLAY_AGAIN_POLL_MS);
+}
+
+/** Classic/Team: go back to the lobby of the room everyone just played in. */
+async function _playAgainWithGroup() {
+  let room = null;
+  try { room = await API.getRoom(State.roomCode); }
+  catch (_) { /* expired */ }
+  if (!room) {
+    if (State.isHost) return false;  // host opens a fresh room instead
+    Toast.info('This room has closed. Ask your friends for a new code.');
+    resultsGoHome();
+    return true;
+  }
+  if (room.status === 'starting' || room.status === 'active') {
+    Toast.info('Your friends already started the next game. Try again when it ends!');
+    return true;
+  }
+  clearInterval(_playAgainTimer);
+  State.playMode = room.play_mode || State.playMode;
+  State.isHost = false;  // the server says who hosts (LOBBY_ROLE)
+  State.players = []; State.scores = {}; State.resultStats = null;
+  State.teams = {}; State.teamScores = {};
+  WS.connect(State.roomCode, State.playerName, false, true);
+  await goTo('lobby');
+  return true;
+}
+
 async function resultsPlayAgain() {
+  if (_isGroupMode() && State.roomCode) {
+    if (_playAgainBusy) return;
+    _playAgainBusy = true;
+    try { if (await _playAgainWithGroup()) return; }
+    finally { _playAgainBusy = false; }
+  }
   if (State.isHost) {
     try {
-      const data = await API.createRoom(State.playerName, State.playMode || 'classic');
+      const mode = State.playMode === 'solo' ? 'solo' : 'classic';  // rooms become Team in the lobby
+      const data = await API.createRoom(State.playerName, mode);
+      State.playMode = mode;
       State.roomCode = data.room_code;
       State.players = [State.playerName]; State.scores = {};
       State.teams = {}; State.teamScores = {};

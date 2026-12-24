@@ -86,6 +86,9 @@ class Player(BaseModel):
     answered: bool = False
     last_answer: Optional[int] = None
     websocket: Optional[object] = Field(default=None, exclude=True)
+    proto: int = 1           # app generation; see HOST_TRANSFER_PROTO in websocket.py
+    dropped_at: float = 0.0  # when their connection last ended
+    left: bool = False       # it ended because they chose to leave
 
     model_config = {"arbitrary_types_allowed": True}
 
@@ -118,6 +121,17 @@ class Room(BaseModel):
     # ended still gets their result on reconnect.
     game_over_payload: dict = Field(default_factory=dict)
 
+    # ── Coming and going ───────────────────────────────────────────────────────
+    emptied_at: float = 0.0  # when the last connected player went away
+    # Players removed from the lobby after a dropped connection: { name → user_id }.
+    timed_out: dict[str, Optional[str]] = Field(default_factory=dict)
+    timed_out_host: str = ""  # gets the host role back on return
+    # The group that finished the previous game in this room: { name → user_id }.
+    last_players: dict[str, Optional[str]] = Field(default_factory=dict)
+    last_teams: dict[str, str] = Field(default_factory=dict)
+    # Results owed to players who were offline when the game ended.
+    missed_results: dict[str, dict] = Field(default_factory=dict)
+
     # ── Team mode fields ───────────────────────────────────────────────────────
     # teams: { player_name → team_id }  where team_id is "A" or "B"
     teams: dict[str, str] = Field(default_factory=dict)
@@ -144,6 +158,7 @@ class Room(BaseModel):
     # Topic-pick phase state: the 3 offered topics and each player's pick.
     duel_topic_options: list[str] = Field(default_factory=list)
     duel_picks: dict[str, str] = Field(default_factory=dict)
+    duel_vs_shown: bool = False  # the VS screen pause has been started
     # Rematch handshake: names of players who have requested a rematch.
     duel_rematch_votes: set[str] = Field(default_factory=set)
 

@@ -20,7 +20,7 @@ import pytest
 
 from app.core.config import settings
 from app.services import powerups, profiles, tickets
-from test_economy import play_classic
+from tests.test_economy import play_classic
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
 PGBIN = os.environ.get("PGBIN", "")

@@ -159,6 +159,7 @@ async def get_room(code: str):
         "play_mode":        room.play_mode,
         "phase":            room.phase,
         "players":          list(room.players.keys()),
+        "connected":        [p.name for p in room.players.values() if p.websocket is not None],
         "locked":           room.locked,
         "teams":            dict(room.teams),
         "team_names":       dict(room.team_names),

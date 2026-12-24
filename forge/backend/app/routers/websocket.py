@@ -126,6 +126,18 @@ ANSWER_REVEAL_SECONDS            = 4
 INTERMISSION_LEADERBOARD_SECONDS = 5
 GENERATION_TIMEOUT_SECONDS       = 30
 UNUSED_ROOM_TTL_SECONDS          = 600
+EMPTY_GAME_TTL_SECONDS           = 60    # everyone left mid-game
+EMPTY_LOBBY_TTL_SECONDS          = 300   # lobby or results: friends may still come (back)
+LOBBY_DROP_GRACE_SECONDS         = 60    # e.g. the host switched to WhatsApp to share the code
+MISSED_RESULT_SECONDS            = 60    # how long a dropped player can still collect a result
+DUEL_VS_SECONDS                  = 3.0   # VS screen time before the topic picker replaces it
+
+# Close codes the app sends when a player deliberately leaves. Anything else is
+# a lost connection (1006), a closed app (1001) or the server's own doing.
+LEFT_ON_PURPOSE_CODES = frozenset({1000, 1005})
+
+# First app version (sent as ?proto=) that can be made host of a lobby it joined.
+HOST_TRANSFER_PROTO = 2
 REJOIN_MIN_REMAINING_MS          = 1000  # floor so a reconnect never insta-expires
 
 _round_timeout_tasks: dict[str, asyncio.Task] = {}
@@ -194,12 +206,12 @@ async def send_to(websocket: WebSocket, message: dict[str, Any]) -> None:
     await websocket.send_text(json.dumps(message))
 
 
-async def _delayed_room_cleanup(room_code: str, delay: int = 60) -> None:
+async def _delayed_room_cleanup(room_code: str, room, delay: float) -> None:
     """Delete a room if it stays empty after a grace period."""
+    emptied_at = room.emptied_at
     await asyncio.sleep(delay)
-    room = rooms.get(room_code)
-    if not room:
-        return
+    if rooms.get(room_code) is not room or room.emptied_at != emptied_at:
+        return  # gone already, or it filled up and emptied again (with its own timer)
     if not any(p.websocket is not None for p in room.players.values()):
         _cancel_round_timeout(room_code)
         rooms.pop(room_code, None)
@@ -208,7 +220,7 @@ async def _delayed_room_cleanup(room_code: str, delay: int = 60) -> None:
 
 def expire_if_unused(room_code: str) -> None:
     """Delete a new room later if nobody ever connects to it."""
-    _spawn(_delayed_room_cleanup(room_code, delay=UNUSED_ROOM_TTL_SECONDS))
+    _spawn(_delayed_room_cleanup(room_code, rooms[room_code], UNUSED_ROOM_TTL_SECONDS))
 
 
 def _cancel_round_timeout(room_code: str) -> None:
@@ -784,6 +796,23 @@ def _reset_room_for_rematch(room) -> None:
         p.answered = False; p.last_answer = None
 
 
+async def _open_duel_topic_pick(room, delay: float = 0) -> None:
+    """Show both players the topic choices, after time to read the VS screen."""
+    if delay:
+        await asyncio.sleep(delay)
+        if room.status != GameStatus.WAITING or room.duel_picks:
+            return
+    await broadcast(room.code, {
+        "type": "DUEL_TOPIC_PICK",
+        "data": {
+            "options":       list(room.duel_topic_options),
+            "players":       list(room.players.keys()),
+            "bot_name":      room.duel_bot_name,
+            "time_limit_ms": room.time_limit_ms,
+        },
+    })
+
+
 async def _start_duel_game(room_code: str, delay: float) -> None:
     """Charge fees, draw bank questions, and launch a duel after the confirm pause.
 
@@ -999,8 +1028,181 @@ async def _finish_game(room_code: str) -> None:
         game_over["teams"]       = dict(room.teams)
         game_over["team_names"]  = dict(room.team_names)
     room.game_over_payload = game_over
+    if _is_group_room(room):
+        # Kept apart from the room, which friends may reopen before they're back.
+        room.missed_results = {
+            p.name: {"user_id": p.user_id, "payload": game_over, "finished_at": time.time()}
+            for p in room.players.values() if p.websocket is None and not p.left
+        }
     await broadcast(room_code, {"type": "GAME_OVER", "data": game_over})
     logger.info("Game over in room '%s'. Scores: %s", room_code, final_scores)
+
+
+# ── Lobby membership and host ─────────────────────────────────────────────────
+
+def _is_group_room(room) -> bool:
+    """Rooms friends join by code. Solo and Duel seats are fixed instead."""
+    return room.play_mode in (PlayMode.CLASSIC, PlayMode.TEAM)
+
+
+async def _broadcast_lobby(room) -> None:
+    """Send everyone the current player list and lobby settings."""
+    data: dict[str, Any] = {
+        "players":    list(room.players.keys()),
+        "lobby_mode": room.play_mode.value,
+        "locked":     room.locked,
+    }
+    if room.play_mode == PlayMode.TEAM:
+        data["teams"]       = dict(room.teams)
+        data["team_names"]  = dict(room.team_names)
+        data["team_topics"] = dict(room.team_topics)
+    await broadcast(room.code, {"type": "PLAYER_JOINED", "data": data})
+
+
+async def _send_roles(room) -> None:
+    """Tell each player whether they host this lobby.
+
+    Sent per player instead of naming the host in a broadcast, because the
+    app's copy of its own name can differ from the cleaned one used here.
+    """
+    if not _is_group_room(room):
+        return
+    for player in _connected_players(room):
+        try:
+            await send_to(player.websocket, {
+                "type": "LOBBY_ROLE",
+                "data": {"is_host": player.name == room.host, "host": room.host},
+            })
+        except Exception:
+            pass  # their own disconnect is handled by their own connection
+
+
+def _set_host(room, name: str) -> None:
+    """Make `name` the host. They move to the top: the app tags the first player as HOST."""
+    room.host = name
+    room.players = {name: room.players[name], **room.players}
+
+
+def _assign_host_if_missing(room) -> bool:
+    """Give a lobby without a host to the longest-waiting player who can run it.
+
+    Older apps can't show the start button to someone who joined as a guest,
+    so those players are never picked. Returns whether the host changed.
+    """
+    if room.host:
+        return False  # possibly a creator who is still connecting
+    heir = next(
+        (p.name for p in _connected_players(room) if p.proto >= HOST_TRANSFER_PROTO), None
+    )
+    if heir:
+        _set_host(room, heir)
+    return bool(heir)
+
+
+async def _remove_from_lobby(room, name: str) -> None:
+    """Take a player out of a waiting lobby, handing over the host role if needed."""
+    room.players.pop(name, None)
+    room.teams.pop(name, None)
+    was_host = name == room.host
+    if was_host:
+        room.host = ""
+    if not room.host and not room.players and not room.last_players:
+        rooms.pop(room.code, None)  # nobody left to host it
+        return
+    host_changed = _assign_host_if_missing(room)
+    await _broadcast_lobby(room)
+    if host_changed:
+        logger.info("Room '%s': '%s' is the new host", room.code, room.host)
+        await _send_roles(room)
+    elif was_host:
+        # Only older apps are left. ERROR is the one message they show as text.
+        await broadcast(room.code, {
+            "type": "ERROR",
+            "data": {"message": "The host left. Go back and create a new room to keep playing."},
+        })
+
+
+async def _remove_if_still_away(room, player: Player) -> None:
+    """Free the seat of someone whose connection dropped and never came back."""
+    dropped_at = player.dropped_at
+    await asyncio.sleep(LOBBY_DROP_GRACE_SECONDS)
+    if (
+        rooms.get(room.code) is not room
+        or room.status != GameStatus.WAITING
+        or room.players.get(player.name) is not player
+        or player.websocket is not None
+        or player.dropped_at != dropped_at
+        or not _connected_players(room)  # nobody is waiting on them; the room's own timer applies
+    ):
+        return
+    room.timed_out[player.name] = player.user_id
+    if player.name == room.host:
+        room.timed_out_host = player.name
+    logger.info("Player '%s' timed out of lobby '%s'", player.name, room.code)
+    await _remove_from_lobby(room, player.name)
+
+
+async def _tidy_lobby(room) -> None:
+    """Deal with players who went away while the lobby couldn't: during loading, or while empty."""
+    if not _is_group_room(room) or room.status != GameStatus.WAITING:
+        return
+    for player in list(room.players.values()):
+        if player.websocket is not None or not player.dropped_at:
+            continue
+        if player.left:
+            await _remove_from_lobby(room, player.name)
+        else:
+            player.dropped_at = time.time()  # restarts the grace period
+            _spawn(_remove_if_still_away(room, player))
+
+
+async def _cancel_start(room) -> None:
+    """Give back what a game that couldn't start had taken, and return to the lobby."""
+    await _refund_room_entry_fees(room)
+    await _refund_generation_ticket(room)
+    room.status = GameStatus.WAITING
+    room.phase  = RoundPhase.LOBBY
+    await _tidy_lobby(room)
+
+
+def _reopen_lobby(room) -> None:
+    """Turn a finished Classic/Team room back into an empty lobby for the same group.
+
+    Everyone who played may come back in, even if the room is locked, by
+    joining with play_again. Team rooms keep their mode, names and sides.
+    """
+    room.last_players = {n: p.user_id for n, p in room.players.items()}
+    room.last_teams   = dict(room.teams)
+    room.players      = {}
+    room.teams        = {}
+    room.team_topics  = {"A": "", "B": ""}
+    room.host         = ""
+    room.timed_out    = {}
+    room.timed_out_host = ""
+    room.status              = GameStatus.WAITING
+    room.phase               = RoundPhase.LOBBY
+    room.topic               = ""
+    room.questions           = []
+    room.current_q_index     = 0
+    room.answers_this_round  = {}
+    room.points_gained       = {}
+    room.game_over_payload   = {}
+    # Money state: left behind, the next game would pay nobody or refund twice.
+    room.entry_fees                = {}
+    room.economy_finalized         = False
+    room.generation_ticket_user_id = None
+    room.generation_source         = None
+
+
+def _missed_result(room, player_name: str, user_id: str | None) -> dict | None:
+    """The result a player never got because their connection dropped before the end."""
+    missed = room.missed_results.get(player_name)
+    if not missed or missed["user_id"] != user_id:
+        return None
+    del room.missed_results[player_name]
+    if time.time() - missed["finished_at"] > MISSED_RESULT_SECONDS:
+        return None
+    return missed["payload"]
 
 
 # ── Seat ownership ────────────────────────────────────────────────────────────
@@ -1027,17 +1229,42 @@ async def _close_quietly(websocket: Any) -> None:
         pass
 
 
-async def _handle_disconnect(room_code: str, room, player_name: str, websocket: WebSocket) -> None:
-    """Detach a player whose connection ended and keep the game moving."""
+async def _handle_disconnect(
+    room_code: str, room, player_name: str, websocket: WebSocket, left: bool = False
+) -> None:
+    """Detach a player whose connection ended and keep the game moving.
+
+    `left` means they chose to leave, rather than losing their connection.
+    """
+    if rooms.get(room_code) is not room:
+        return
     player = room.players.get(player_name)
-    if player and player.websocket is not None and player.websocket is not websocket:
+    if not player:
+        return  # already removed, or the group moved on without them
+    if player.websocket is not None and player.websocket is not websocket:
         return  # they already reconnected on a newer socket
-    if player:
-        player.websocket = None
-    logger.info("Player '%s' disconnected from room '%s'", player_name, room_code)
+    player.websocket  = None
+    player.dropped_at = time.time()
+    player.left       = left
+    logger.info("Player '%s' %s room '%s'", player_name, "left" if left else "dropped from", room_code)
+
+    in_lobby = _is_group_room(room) and room.status == GameStatus.WAITING
+    if in_lobby and left:
+        await _remove_from_lobby(room, player_name)
+        if rooms.get(room_code) is not room:
+            return
 
     if not _connected_players(room):
-        _spawn(_delayed_room_cleanup(room_code))
+        room.emptied_at = time.time()
+        may_return = _is_group_room(room) and room.status in (GameStatus.WAITING, GameStatus.FINISHED)
+        _spawn(_delayed_room_cleanup(
+            room_code, room, EMPTY_LOBBY_TTL_SECONDS if may_return else EMPTY_GAME_TTL_SECONDS
+        ))
+        return
+
+    if in_lobby:
+        if not left:
+            _spawn(_remove_if_still_away(room, player))
         return
 
     # ── Duel forfeit ──────────────────────────────────────────────────────────
@@ -1052,15 +1279,7 @@ async def _handle_disconnect(room_code: str, room, player_name: str, websocket: 
     ):
         _spawn(_duel_forfeit_check(room_code, player_name))
 
-    dc_data: dict[str, Any] = {
-        "players":    list(room.players.keys()),
-        "lobby_mode": room.play_mode.value,
-    }
-    if room.play_mode == PlayMode.TEAM:
-        dc_data["teams"]       = dict(room.teams)
-        dc_data["team_names"]  = dict(room.team_names)
-        dc_data["team_topics"] = dict(room.team_topics)
-    await broadcast(room_code, {"type": "PLAYER_JOINED", "data": dc_data})
+    await _broadcast_lobby(room)
 
     if (
         room.status == GameStatus.ACTIVE
@@ -1084,8 +1303,14 @@ async def websocket_endpoint(
     player_name: str,
     user_id: str | None = None,
     ticket: str | None = None,
+    proto: int = 1,
+    play_again: bool = False,
 ) -> None:
-    """Accept a player and process room actions until the socket disconnects."""
+    """Accept a player and process room actions until the socket disconnects.
+
+    `proto` tells newer apps apart from released ones, which don't send it.
+    `play_again` is a player returning to the group they just finished a game with.
+    """
 
     await websocket.accept()
 
@@ -1104,19 +1329,36 @@ async def websocket_endpoint(
         await websocket.close()
         return
 
+    async def refuse(message: str) -> None:
+        # "closed" tells newer apps this was not just a warning: they can't stay.
+        await send_to(websocket, {"type": "ERROR", "data": {"message": message, "closed": True}})
+        await websocket.close()
+
     room = rooms.get(room_code)
     if not room:
-        await send_to(websocket, {"type": "ERROR", "data": {"message": "Room not found"}})
-        await websocket.close()
+        await refuse("Room not found")
         return
 
     # Sanitize the player name from the URL path
     clean_name = sanitize_string(player_name, MAX_NAME_LEN)
     if not clean_name:
-        await send_to(websocket, {"type": "ERROR", "data": {"message": "Invalid player name."}})
-        await websocket.close()
+        await refuse("Invalid player name.")
         return
     player_name = clean_name
+
+    missed = _missed_result(room, player_name, user_id)
+    if missed and not play_again and room.status != GameStatus.FINISHED:
+        # The others already moved on to the next game, so this is all they need.
+        # (While the room is still finished, the rejoin resync below sends it.)
+        await send_to(websocket, {"type": "GAME_OVER", "data": missed})
+        await websocket.close()
+        return
+    # No results yet means payouts are still being saved: they come first.
+    if _is_group_room(room) and room.status == GameStatus.FINISHED and room.game_over_payload:
+        seat = room.players.get(player_name)
+        # `left` covers typing the room code again after going home.
+        if seat and seat.user_id == user_id and (play_again or seat.left):
+            _reopen_lobby(room)
 
     # Re-join support: player reconnects after disconnect
     is_rejoin = False
@@ -1127,13 +1369,11 @@ async def websocket_endpoint(
         # even while that player is briefly disconnected.
         reserved = settings.WS_REQUIRE_TICKET and existing.user_id and existing.user_id != user_id
         if reserved or (stale_socket is not None and not _can_take_over_seat(room, existing, user_id)):
-            await send_to(websocket, {
-                "type": "ERROR",
-                "data": {"message": "Name already taken in this room"},
-            })
-            await websocket.close()
+            await refuse("Name already taken in this room")
             return
         existing.websocket = websocket
+        existing.proto = proto
+        existing.left = False
         if stale_socket is not None:
             _spawn(_close_quietly(stale_socket))
         if user_id:
@@ -1142,56 +1382,50 @@ async def websocket_endpoint(
         logger.info("Player '%s' re-joined room '%s'", player_name, room_code)
     else:
         if room.status != GameStatus.WAITING:
-            await send_to(websocket, {
-                "type": "ERROR",
-                "data": {"message": "Game already in progress"},
-            })
-            await websocket.close()
+            await refuse("Game already in progress")
             return
-        if room.locked:
-            await send_to(websocket, {
-                "type": "ERROR",
-                "data": {"message": "Room is locked by host"},
-            })
-            await websocket.close()
+        # Someone who belongs here is let back in even if the room is locked.
+        timed_out = player_name in room.timed_out and room.timed_out[player_name] == user_id
+        was_here  = (
+            player_name in room.last_players
+            and room.last_players[player_name] == user_id
+        )
+        if room.locked and not timed_out and not was_here:
+            await refuse("Room is locked by host")
             return
         if room.play_mode == PlayMode.SOLO and player_name != room.host:
-            await send_to(websocket, {
-                "type": "ERROR",
-                "data": {"message": "Solo rooms are private"},
-            })
-            await websocket.close()
+            await refuse("Solo rooms are private")
             return
         room.players[player_name] = Player(
-            name=player_name, user_id=user_id, websocket=websocket
+            name=player_name, user_id=user_id, websocket=websocket, proto=proto
         )
+        if was_here and player_name in room.last_teams:
+            room.teams[player_name] = room.last_teams[player_name]
+        if timed_out:
+            del room.timed_out[player_name]
+            if room.timed_out_host == player_name:
+                room.timed_out_host = ""
+                _set_host(room, player_name)
         logger.info("Player '%s' joined room '%s'", player_name, room_code)
 
-    joined_data: dict[str, Any] = {
-        "players":    list(room.players.keys()),
-        "lobby_mode": room.play_mode.value,
-        "locked":     room.locked,
-    }
-    if room.play_mode == PlayMode.TEAM:
-        joined_data["teams"]       = dict(room.teams)
-        joined_data["team_names"]  = dict(room.team_names)
-        joined_data["team_topics"] = dict(room.team_topics)
-    await broadcast(room_code, {"type": "PLAYER_JOINED", "data": joined_data})
+    if _is_group_room(room) and room.status == GameStatus.WAITING:
+        _assign_host_if_missing(room)
+    await _broadcast_lobby(room)
+    if room.status == GameStatus.WAITING:
+        await _send_roles(room)
+        if len(_connected_players(room)) == 1:
+            await _tidy_lobby(room)  # the room was empty, so nobody was being timed out
 
     # ── Duel: both players connected → open the topic-pick phase ──────────────
     # Bot rooms only ever have one socket; matched rooms wait for both.
     if room.play_mode == PlayMode.DUEL and room.status == GameStatus.WAITING:
         humans_needed = 1 if room.duel_is_bot else 2
         if len(_connected_players(room)) >= humans_needed and not room.duel_picks:
-            await broadcast(room_code, {
-                "type": "DUEL_TOPIC_PICK",
-                "data": {
-                    "options":       list(room.duel_topic_options),
-                    "players":       list(room.players.keys()),
-                    "bot_name":      room.duel_bot_name,
-                    "time_limit_ms": room.time_limit_ms,
-                },
-            })
+            if room.duel_vs_shown:
+                await _open_duel_topic_pick(room)
+            else:
+                room.duel_vs_shown = True
+                _spawn(_open_duel_topic_pick(room, delay=DUEL_VS_SECONDS))
 
     # If this is a reconnect into a game already underway, resync the
     # reconnecting socket with the current round state instead of leaving
@@ -1204,9 +1438,16 @@ async def websocket_endpoint(
                 "Rejoin resync failed for '%s' in room '%s': %s", player_name, room_code, exc
             )
 
+    left = False
     try:
         while True:
             raw = await websocket.receive_text()
+
+            seat = room.players.get(player_name)
+            if not seat or seat.websocket is not websocket:
+                # The group moved on to another game without this connection.
+                await _close_quietly(websocket)
+                break
 
             # ── Parse JSON ────────────────────────────────────────────────────
             try:
@@ -1445,15 +1686,7 @@ async def websocket_endpoint(
                             room.duel_rematch_votes.clear()
                             continue
                     _reset_room_for_rematch(room)
-                    await broadcast(room_code, {
-                        "type": "DUEL_TOPIC_PICK",
-                        "data": {
-                            "options":       list(room.duel_topic_options),
-                            "players":       list(room.players.keys()),
-                            "bot_name":      room.duel_bot_name,
-                            "time_limit_ms": room.time_limit_ms,
-                        },
-                    })
+                    await _open_duel_topic_pick(room)
 
             # ── duel_reaction ─────────────────────────────────────────────────
             elif action == "duel_reaction":
@@ -1643,7 +1876,7 @@ async def websocket_endpoint(
                     room.status = GameStatus.STARTING
                     problem = await _charge_room_entry_fees(room)
                     if problem:
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {"type": "ERROR", "data": {"message": problem}})
                         continue
 
@@ -1675,10 +1908,7 @@ async def websocket_endpoint(
                     raw_topic = msg.get("topic", "General Knowledge")
                     topic, topic_err = validate_topic(raw_topic)
                     if topic_err:
-                        # Refund any charged fees before bailing
-                        if room.entry_fees:
-                            await _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {"message": topic_err},
@@ -1701,9 +1931,7 @@ async def websocket_endpoint(
                 if not is_quick_pick_topic(topic):
                     host_player = room.players.get(room.host)
                     if not host_player or not host_player.user_id:
-                        if room.entry_fees:
-                            await _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
@@ -1717,9 +1945,7 @@ async def websocket_endpoint(
                         room.generation_ticket_user_id = host_player.user_id
                         room.generation_source = generation_result["source"]
                     except (TicketError, WalletError) as exc:
-                        if room.entry_fees:
-                            await _refund_room_entry_fees(room)
-                        room.status = GameStatus.WAITING
+                        await _cancel_start(room)
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
@@ -1781,11 +2007,7 @@ async def websocket_endpoint(
                             "Question generation failed for room '%s': %s",
                             room_code, generation_error,
                         )
-                        if room.entry_fees:
-                            await _refund_room_entry_fees(room)
-                        await _refund_generation_ticket(room)
-                        room.status = GameStatus.WAITING
-                        room.phase  = RoundPhase.LOBBY
+                        await _cancel_start(room)
                         await broadcast(room_code, {
                             "type": "ERROR",
                             "data": {"message": "Failed to generate questions. Try again."},
@@ -1865,12 +2087,14 @@ async def websocket_endpoint(
                     _cancel_round_timeout(room_code)
                     _spawn(resolve_round(room_code, room.current_q_index))
 
-    except WebSocketDisconnect:
-        pass
+    except WebSocketDisconnect as exc:
+        left = exc.code in LEFT_ON_PURPOSE_CODES
     except Exception:
         # e.g. replying to a socket that died mid-message. The player still
         # has to be detached, or the room would wait on them forever.
         logger.exception("Connection error for '%s' in room '%s'", player_name, room_code)
         await _close_quietly(websocket)
     finally:
-        await _handle_disconnect(room_code, room, player_name, websocket)
+        # On its own, so that this connection being torn down can't cut it short
+        # and leave the others without the news.
+        _spawn(_handle_disconnect(room_code, room, player_name, websocket, left))

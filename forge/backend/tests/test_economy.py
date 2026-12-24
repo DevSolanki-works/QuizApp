@@ -8,7 +8,7 @@ from app.core import state
 from app.models.quiz import GameStatus
 from app.routers import http, websocket as ws
 from app.services import lucky_draw, powerups, profiles, tickets
-from test_game_rooms import answer, make_room, start, until
+from tests.test_game_rooms import answer, make_room, start, until
 
 
 @pytest.fixture

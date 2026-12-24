@@ -1360,7 +1360,12 @@ const WS = {
   _maxReconnectAttempts: 5,
   _reconnectTimer: null,
 
-  async connect(roomCode, playerName, _isReconnect = false) {
+  // Tells the server this version understands LOBBY_ROLE, so it can be made
+  // host of a room it joined. Released apps up to 1.6.9 / 1.1.3 don't send it.
+  PROTO: 2,
+
+  /** `playAgain`: return to the same room, with the same group, after a game. */
+  async connect(roomCode, playerName, _isReconnect = false, playAgain = false) {
     if (State.ws) {
       this._manualClose = true;
       clearTimeout(this._reconnectTimer);
@@ -1373,7 +1378,7 @@ const WS = {
       this._pending = {};  // leftovers from the last room must not replay here
     }
 
-    let params = '';
+    let params = `?proto=${this.PROTO}` + (playAgain ? '&play_again=1' : '');
     if (State.user?.id) {
       // Holds the State.ws slot while the ticket loads, so leaving or joining
       // another room meanwhile cancels this attempt like closing a real socket.
@@ -1382,7 +1387,7 @@ const WS = {
       const userId = State.user.id;
       const ticket = await getPlayTicket(userId);
       if (State.ws !== pending) return;
-      params = `?user_id=${encodeURIComponent(userId)}&ticket=${encodeURIComponent(ticket)}`;
+      params += `&user_id=${encodeURIComponent(userId)}&ticket=${encodeURIComponent(ticket)}`;
     }
     const url = `${WS_BASE}/ws/${roomCode}/${encodeURIComponent(playerName)}${params}`;
     const ws = new WebSocket(url);
@@ -1399,6 +1404,11 @@ const WS = {
       if (State.ws !== ws) return;  // late message from a replaced connection
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
       console.log('[WS] ←', msg.type, msg.data);
+      if (msg.type === 'ERROR' && msg.data?.closed &&
+          (State.currentScreen === 'lobby' || State.currentScreen === 'game')) {
+        this.turnedAway(msg.data);
+        return;
+      }
       this._dispatch(msg);
     };
     ws.onerror = () => {
@@ -1436,6 +1446,13 @@ const WS = {
         goTo('home');
       }
     };
+  },
+  /** The server refused the connection (room gone, locked, name taken): nothing to stay for. */
+  turnedAway(data) {
+    Toast.error(data.message || 'You can no longer join this room.');
+    if (State.ws) { State.ws.close(); State.ws = null; }
+    State.roomCode = ''; State.isHost = false; State.players = [];
+    goTo('home');
   },
   send(payload) {
     if (State.ws?.readyState === WebSocket.OPEN)

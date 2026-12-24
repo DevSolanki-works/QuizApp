@@ -30,6 +30,7 @@ def _clean_state(monkeypatch):
         os.remove(store)
     monkeypatch.setattr(ws, "ANSWER_REVEAL_SECONDS", 0.3)
     monkeypatch.setattr(ws, "INTERMISSION_LEADERBOARD_SECONDS", 0.1)
+    monkeypatch.setattr(ws, "DUEL_VS_SECONDS", 0.1)
     yield
 
 
