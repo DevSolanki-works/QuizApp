@@ -856,6 +856,12 @@ function _runLobbyTutorialStep(index) {
   const step = LOBBY_TUTORIAL_STEPS[index];
   const target = document.querySelector(step.sel);
   if (!target) { _runLobbyTutorialStep(index + 1); return; }
+  // START stays disabled without a topic, so someone who tapped NEXT all the
+  // way through would be told to press a dead button. Use the first quick pick.
+  if (step.isFinal && !document.getElementById('input-topic')?.value.trim()) {
+    document.querySelector('#topic-chips .topic-chip')?.click();
+  }
+  revealTarget(target);
 
   // Wait two animation frames so iOS's CSS `zoom` scaling has fully
   // settled before measuring the target's position. Measuring in the
@@ -905,31 +911,6 @@ function _paintLobbyTutorialStep(step, target, index) {
   ring.style.display = 'block';
   tip.style.display = 'flex';
 
-  // Targets are live, so picking a topic mid-tour shows the cost hint and
-  // pushes everything below it down. Keep the hole, ring and tip on the
-  // target when that happens (and when the keyboard resizes the viewport).
-  const sync = () => {
-    const rect = _lobbyMeasureTarget(target);
-    overlay.style.clipPath = tutorialDimHole(rect);
-    ring.style.top = `${rect.top - 6}px`;
-    ring.style.left = `${rect.left - 6}px`;
-    ring.style.width = `${rect.width + 12}px`;
-    ring.style.height = `${rect.height + 12}px`;
-    const tipTop = rect.bottom + 14 + tip.offsetHeight < window.innerHeight - 14 ? rect.bottom + 14 : Math.max(14, rect.top - 14 - tip.offsetHeight);
-    tip.style.top = `${tipTop}px`;
-  };
-  sync();
-  const screenEl = document.getElementById('screen-lobby');
-  const mutations = new MutationObserver(() => requestAnimationFrame(sync));
-  mutations.observe(screenEl, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('resize', sync);
-  screenEl.addEventListener('scroll', sync, true);
-  _lobbyTutStopSync = () => {
-    mutations.disconnect();
-    window.removeEventListener('resize', sync);
-    screenEl.removeEventListener('scroll', sync, true);
-  };
-
   // Elevate the real target above the dim overlay on EVERY step, so it
   // stays genuinely interactive (typeable/tappable) the whole way
   // through, not just on the final "tap Start" step.
@@ -958,6 +939,22 @@ function _paintLobbyTutorialStep(step, target, index) {
       _runLobbyTutorialStep(index + 1);
     });
   }
+
+  // Runs last: the tip needs its text before its height can be measured.
+  // Targets are live, so picking a topic mid-tour shows the cost hint and
+  // pushes everything below it down. Keep the hole, ring and tip on the
+  // target when that happens (and when the keyboard resizes the viewport).
+  _lobbyTutStopSync = followTarget(target, (rect) => {
+    const vv = window.visualViewport;
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    overlay.style.clipPath = tutorialDimHole(rect);
+    ring.style.top = `${rect.top - 6}px`;
+    ring.style.left = `${rect.left - 6}px`;
+    ring.style.width = `${rect.width + 12}px`;
+    ring.style.height = `${rect.height + 12}px`;
+    const tipTop = rect.bottom + 14 + tip.offsetHeight < viewBottom - 14 ? rect.bottom + 14 : Math.max(14, rect.top - 14 - tip.offsetHeight);
+    tip.style.top = `${tipTop}px`;
+  });
 }
 
 function _clearLobbyTutorialGuide() {

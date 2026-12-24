@@ -321,7 +321,7 @@ function _shopRender() {
         <span class="shop-ad-name">WATCH AN AD FOR 1 TICKET</span>
         <span class="shop-ad-desc" id="shop-ad-desc">Up to 5 per day, no coins needed</span>
       </div>
-      <span class="shop-ad-badge" id="shop-ad-badge">▶ WATCH</span>
+      <span class="shop-ad-badge" id="shop-ad-badge">▶︎ WATCH</span>
     </div>
   `;
 
@@ -433,7 +433,7 @@ function _shopUpdateAdRowState() {
   } else {
     row.style.opacity = '1';
     row.style.pointerEvents = 'auto';
-    badge.textContent = '▶ WATCH';
+    badge.textContent = '▶︎ WATCH';
     desc.textContent = `${cap - used} of ${cap} left today, no coins needed`;
   }
 }

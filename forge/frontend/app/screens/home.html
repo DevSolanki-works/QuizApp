@@ -299,7 +299,7 @@
     align-items: flex-end; justify-content: center;
   }
   .h-streak-sheet {
-    width: 100%; max-width: var(--max-w);
+    width: 100%; max-width: var(--sheet-w);
     background: var(--bg-mid);
     border: 1.5px solid rgba(239,35,60,0.3);
     border-bottom: none; border-radius: 20px 20px 0 0;
@@ -322,14 +322,15 @@
   .h-bottom-nav {
     background: var(--bg-mid);
     border-top: 2px solid rgba(0,0,0,0.3);
-    padding: 9px 4px calc(14px + var(--safe-bottom) / var(--ui-zoom));
-    display: flex; align-items: center;
-    justify-content: space-evenly; flex-shrink: 0;
+    padding: 6px 4px max(8px, calc(var(--safe-bottom) / var(--ui-zoom)));
+    /* Equal columns: sizing tabs by their label made the gaps uneven */
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex-shrink: 0;
   }
   .h-nav-item {
     display: flex; flex-direction: column;
-    align-items: center; gap: 4px;
-    cursor: pointer; padding: 5px 8px; border-radius: 8px;
+    align-items: center; justify-content: center; gap: 4px;
+    cursor: pointer; min-height: 52px; border-radius: 8px;
     -webkit-tap-highlight-color: transparent;
     position: relative;
   }
@@ -342,12 +343,6 @@
     transition: background 0.15s, border-color 0.15s;
   }
 
-  /* HOME center item — slightly larger */
-  .h-nav-item.h-nav-center .h-nav-icon {
-    width: 36px; height: 36px; font-size: 16px;
-    border-radius: 10px;
-  }
-
   .h-nav-item.active .h-nav-icon {
     background: rgba(255,217,61,0.18);
     border-color: rgba(255,217,61,0.45);
@@ -355,7 +350,8 @@
 
   .h-nav-label {
     font-family: var(--font-body); font-weight: 800; font-size: 11px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
+    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
+    line-height: 14px; white-space: nowrap;
   }
 
   .h-nav-item.active .h-nav-label { color: var(--yellow); }
@@ -382,7 +378,7 @@
   }
 
   .h-signin-sheet {
-    width: 100%; max-width: var(--max-w);
+    width: 100%; max-width: var(--sheet-w);
     background: var(--bg-mid);
     border: 1.5px solid rgba(255,255,255,0.12);
     border-bottom: none;
@@ -472,7 +468,7 @@
 
   /* Logged-in profile sheet */
   .h-profile-sheet {
-    width: 100%; max-width: var(--max-w);
+    width: 100%; max-width: var(--sheet-w);
     background: var(--bg-mid);
     border: 1.5px solid rgba(255,255,255,0.12);
     border-bottom: none; border-radius: 20px 20px 0 0;
@@ -542,7 +538,7 @@
     align-items: flex-end; justify-content: center;
   }
   .h-ticket-sheet {
-    width: 100%; max-width: var(--max-w);
+    width: 100%; max-width: var(--sheet-w);
     background: var(--bg-mid);
     border: 1.5px solid rgba(255,255,255,0.12);
     border-bottom: none; border-radius: 20px 20px 0 0;
@@ -612,10 +608,14 @@
     .h-dot { width: 5px; height: 5px; }
     .h-dot.active { width: 16px; }
 
-    .h-bottom-nav { padding: 7px 2px calc(10px + var(--safe-bottom) / var(--ui-zoom)); }
-    .h-nav-item { gap: 3px; padding: 4px 5px; }
-    .h-nav-icon { width: 26px; height: 26px; font-size: 12px; }
-    .h-nav-item.h-nav-center .h-nav-icon { width: 32px; height: 32px; font-size: 14px; }
+    .h-bottom-nav { padding-top: 4px; }
+    .h-nav-item { gap: 3px; min-height: 48px; }
+    .h-nav-icon { width: 28px; height: 28px; font-size: 13px; }
+  }
+
+  /* Tablet landscape: four across, so every mode fits without scrolling */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .h-modes-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 
   @media (max-width: 360px), (max-height: 700px) {
@@ -698,7 +698,7 @@
         <span class="h-solo-name">SOLO PLAY</span>
         <span class="h-solo-desc">ANY TOPIC · CHASE YOUR BEST</span>
       </div>
-      <div class="h-solo-arrow">▶</div>
+      <div class="h-solo-arrow">▶︎</div>
     </div>
 
     <!-- 2×2 GRID -->
@@ -735,7 +735,7 @@
         <span class="h-lucky-name">DAILY LUCKY DRAW</span>
         <span class="h-lucky-desc">FREE SPIN EVERY DAY · WIN COINS & TICKETS</span>
       </div>
-      <div class="h-solo-arrow">▶</div>
+      <div class="h-solo-arrow">▶︎</div>
     </div>
 
     <!-- PAGE DOTS -->
@@ -950,7 +950,7 @@
     </div>
     <div style="display:flex;gap:10px;">
       <button class="btn btn-secondary" style="flex:1;" onclick="hJoinOverlayClose()">CANCEL</button>
-      <button class="btn btn-primary"   style="flex:1;" id="h-join-btn" onclick="hJoinRoomConfirm()">JOIN ▶</button>
+      <button class="btn btn-primary"   style="flex:1;" id="h-join-btn" onclick="hJoinRoomConfirm()">JOIN ▶︎</button>
     </div>
   </div>
 </div>
@@ -1029,6 +1029,7 @@ function _hFindHighlightTarget(step, index, attempt = 0) {
   }
   const target = document.querySelector(step.sel);
   if (target) {
+    revealTarget(target);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       _hPaintHighlightStep(step, target, index);
     }));
@@ -1120,24 +1121,6 @@ function _hSyncHighlightLayout(target, ring, tooltip) {
   _hPlaceTooltip(rect, tooltip);
 }
 
-function _hTrackHighlightViewport(target, ring, tooltip) {
-  const sync = () => _hSyncHighlightLayout(target, ring, tooltip);
-  const vv = window.visualViewport;
-  const events = [
-    [window, 'resize', sync],
-    [window, 'orientationchange', sync],
-  ];
-  if (vv) {
-    events.push([vv, 'resize', sync]);
-    events.push([vv, 'scroll', sync]);
-  }
-  events.forEach(([node, type, handler]) => node.addEventListener(type, handler));
-  requestAnimationFrame(sync);
-  return () => {
-    events.forEach(([node, type, handler]) => node.removeEventListener(type, handler));
-  };
-}
-
 function _hBindHighlightInteractionGuard(allowedTargets = []) {
   const allowed = allowedTargets.filter(Boolean);
   const block = (event) => {
@@ -1194,7 +1177,6 @@ function _hPaintHighlightStep(step, target, index) {
     top:${Math.round(rect.top - ringInset)}px; left:${Math.round(rect.left - ringInset)}px;
     width:${Math.round(rect.width + (ringInset * 2))}px; height:${Math.round(rect.height + (ringInset * 2))}px;
     border-radius:${rectRadius}px; box-shadow:0 0 0 4px var(--yellow), 0 0 24px rgba(255,217,61,0.5);
-    transition:all 0.25s ease;
   `;
 
   const tooltip = document.createElement('div');
@@ -1232,12 +1214,11 @@ function _hPaintHighlightStep(step, target, index) {
   document.body.appendChild(dim);
   document.body.appendChild(ring);
   document.body.appendChild(tooltip);
-  _hSyncHighlightLayout(target, ring, tooltip);
+  const releaseViewportTracking = followTarget(target, () => _hSyncHighlightLayout(target, ring, tooltip));
 
   const releaseGuard = step.isFinal
     ? _hBindHighlightInteractionGuard([target, tooltip, dim])
     : _hBindHighlightInteractionGuard([target, tooltip, dim]); // target taps are caught by onTargetTap below
-  const releaseViewportTracking = _hTrackHighlightViewport(target, ring, tooltip);
 
   target._highlightReleaseViewportTracking = releaseViewportTracking;
 
@@ -1689,7 +1670,7 @@ async function hJoinRoomConfirm() {
     console.error(e);
     Toast.error('Room not found. Check the code!');
   } finally {
-    if (btn) { btn.textContent = 'JOIN ▶'; btn.disabled = false; }
+    if (btn) { btn.textContent = 'JOIN ▶︎'; btn.disabled = false; }
   }
 }
 

@@ -19,7 +19,7 @@
       console.error('[BootCatch]', msg);
     });
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1B2EAD" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Forge is a free AI trivia game where you create live quizzes on any topic, play solo or with friends, and compete through real-time multiplayer rooms." />
@@ -112,6 +112,7 @@
 
       --max-w:        430px;
       --desktop-w:    1024px;
+      --sheet-w:      min(var(--max-w), 640px); /* pop-up sheets stay readable on wide screens */
       --radius-sm:    8px;
       --radius-md:    14px;
       --radius-lg:    20px;
@@ -133,12 +134,13 @@
     @media (min-width: 1000px) and (min-height: 1200px) {
       :root { --ui-zoom: 1.75; }
     }
-    /* Tablets, landscape: height is what runs out, so scale less */
+    /* Tablets, landscape: height is what runs out, so scale less and let
+       the screens use the full width */
     @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-      :root { --ui-zoom: 1.25; }
+      :root { --ui-zoom: 1.25; --max-w: 1120px; }
     }
     @media (min-width: 1300px) and (min-height: 950px) and (orientation: landscape) {
-      :root { --ui-zoom: 1.5; }
+      :root { --ui-zoom: 1.5; --max-w: 1120px; }
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -149,6 +151,19 @@
       --safe-left:   env(safe-area-inset-left, 0px);
       --safe-right:  env(safe-area-inset-right, 0px);
     }
+
+    /* Behave like an app, not a web page: no pinch or double-tap zoom
+       (Capacitor only turns off pinch on iOS, so a double tap used to
+       enlarge the page and leave it shifted), no page bounce, and no text
+       selection or callout menu on long press. */
+    * { touch-action: pan-x pan-y; }
+    input[type="range"] { touch-action: pan-y; }
+    html, body {
+      overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea { -webkit-user-select: text; user-select: text; }
 
     html, body {
       height: 100%;
@@ -298,7 +313,7 @@
       z-index: 9999; display: flex;
       flex-direction: column; gap: 8px;
       pointer-events: none;
-      width: calc(min(var(--max-w), 100vw) - 32px);
+      width: calc(min(var(--sheet-w), 100vw) - 32px);
     }
     .toast {
       zoom: var(--ui-zoom);
@@ -376,7 +391,7 @@
     #app-footer {
       position: fixed; bottom: 0; left: 50%;
       transform: translateX(-50%);
-      width: 100%; max-width: var(--max-w);
+      width: 100%; max-width: var(--sheet-w);
       height: calc(var(--footer-h) + var(--safe-bottom));
       padding-bottom: var(--safe-bottom);
       z-index: 400;
@@ -452,7 +467,7 @@
       align-items: flex-end; justify-content: center;
     }
     .notif-sheet {
-      width: 100%; max-width: var(--max-w);
+      width: 100%; max-width: var(--sheet-w);
       background: var(--bg-mid);
       border: 1.5px solid rgba(255,255,255,0.12);
       border-bottom: none; border-radius: 20px 20px 0 0;
@@ -977,23 +992,70 @@ if (_savedSession) {
  * Chromium returns real viewport pixels, older WebKit returns them divided
  * by the zoom. Measuring a probe of known size tells us which one this is.
  */
+const _screenRectScale = {}; // zoom level -> correction, so the probe runs once per level
 function screenRect(target) {
   const r = target.getBoundingClientRect();
   const screen = target.closest('.screen');
   const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
-  let k = 1;
-  if (zoom !== 1) {
+  let k = zoom === 1 ? 1 : _screenRectScale[zoom];
+  if (!k) {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:0;visibility:hidden;';
     screen.appendChild(probe);
-    k = (100 * zoom) / (probe.getBoundingClientRect().width || 100 * zoom);
+    const width = probe.getBoundingClientRect().width;
     probe.remove();
+    k = width ? (100 * zoom) / width : 1;
+    if (width) _screenRectScale[zoom] = k;
   }
   return {
     top: r.top * k, left: r.left * k, right: r.right * k, bottom: r.bottom * k,
     width: r.width * k, height: r.height * k, x: r.left * k, y: r.top * k,
   };
 }
+
+/** Scrolls `target` into its scrolling parents, if any part of it is cut off. */
+function revealTarget(target) {
+  const screen = target.closest('.screen');
+  const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
+  for (let box = target.parentElement; box && screen?.contains(box); box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const t = screenRect(target);
+    const b = screenRect(box);
+    if (t.top >= b.top + 8 && t.bottom <= b.bottom - 8) continue;
+    const delta = t.height > b.height - 16
+      ? t.top - b.top - 8
+      : (t.top + t.bottom) / 2 - (b.top + b.bottom) / 2;
+    box.scrollTop += delta / zoom;
+  }
+}
+
+/**
+ * Calls `onMove(rect)` now and every time `target` moves or resizes, or the
+ * visible area changes. Scrolling, rotation, the keyboard, late data and
+ * fonts all move things, and no single event covers them, so this compares
+ * the position once per frame. Returns a stop function.
+ */
+function followTarget(target, onMove) {
+  let last = '';
+  let frame = 0;
+  const check = () => {
+    if (!target.isConnected) return;
+    const rect = screenRect(target);
+    const vv = window.visualViewport;
+    const key = [rect.top, rect.left, rect.width, rect.height, vv?.height, vv?.offsetTop, window.innerWidth, window.innerHeight].map(Math.round).join();
+    if (key !== last) { last = key; onMove(rect); }
+    frame = requestAnimationFrame(check);
+  };
+  check();
+  return () => cancelAnimationFrame(frame);
+}
+
+// iOS ignores touch-action in some views, and can leave the page shifted
+// after the keyboard closes.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) window.scrollTo(0, 0);
+}, 100));
 
 /**
  * clip-path for a full-screen tutorial dim layer with a hole over `rect`.
