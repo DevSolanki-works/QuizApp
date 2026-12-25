@@ -23,5 +23,5 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python scripts/compare_question_models.py > /tmp/results.json
+          python scripts/round2_tmp.py > /tmp/results.json
           echo "RESULTS $(gzip -c /tmp/results.json | base64 -w0)"
