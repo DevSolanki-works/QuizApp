@@ -304,14 +304,7 @@ function _hGetHighlightMetrics(rect) {
   const tooltipMargin = Math.round(_hClamp(viewportWidth * 0.035, 10, 18));
   const tooltipGap = Math.round(_hClamp(viewportWidth * 0.03, 10, 16));
   const tooltipMaxWidth = Math.round(Math.min(420, viewportWidth - (tooltipMargin * 2)));
-  const styles = window.getComputedStyle(rect.target);
-  const targetRadius = Math.max(
-    parseFloat(styles.borderTopLeftRadius) || 0,
-    parseFloat(styles.borderTopRightRadius) || 0,
-    parseFloat(styles.borderBottomLeftRadius) || 0,
-    parseFloat(styles.borderBottomRightRadius) || 0
-  );
-  const rectRadius = Math.max(14, Math.round(targetRadius + ringInset));
+  const rectRadius = tutorialRingRadius(rect.target, ringInset);
   return { ringInset, tooltipMargin, tooltipGap, tooltipMaxWidth, rectRadius };
 }
 
@@ -343,7 +336,7 @@ function _hSyncHighlightLayout(target, ring, tooltip) {
 
   const { ringInset, tooltipMargin, tooltipMaxWidth, rectRadius } = _hGetHighlightMetrics(rect);
   const dim = document.getElementById('h-highlight-dim');
-  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset);
+  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset, rectRadius);
   ring.style.top = `${Math.round(rect.top - ringInset)}px`;
   ring.style.left = `${Math.round(rect.left - ringInset)}px`;
   ring.style.width = `${Math.round(rect.width + (ringInset * 2))}px`;
@@ -603,7 +596,7 @@ function _hRenderSigninButton() {
     container.innerHTML = `
       ${appleBtnHtml}
       <button class="btn h-login" onclick="nativeGoogleSignIn()">
-        <img src="https://developers.google.com/identity/images/g-logo.png"
+        <img src="google-g.svg"
              alt="Google" style="width:22px;height:22px;" />
         Continue with Google
       </button>`;

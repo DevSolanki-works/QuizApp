@@ -15,7 +15,6 @@
   #tut-google-btn-container { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .tut-login { --edge: #A9B6E3; background: #fff; color: var(--ink); }
   .tut-apple { background: #000; color: #fff; --edge: #55555c; }
-  .tut-foot { width: 100%; max-width: 520px; align-self: center; }
   .tut-foot p { text-align: center; }
 </style>
 
@@ -25,7 +24,7 @@
     <h1 class="splash-name">Forge</h1>
     <p>A quiz on anything. Let's play a quick one so you know how it works.</p>
   </div>
-  <div class="page-foot tut-foot">
+  <div class="page-foot narrow tut-foot">
     <p class="row tut-gift"><svg class="ico"><use href="#i-gift"/></svg>Sign in to earn 20 coins for this first game</p>
     <!-- Filled by _tutRenderSigninButton() -->
     <div id="tut-google-btn-container"></div>
@@ -60,7 +59,7 @@ function _tutRenderSigninButton() {
     container.innerHTML = `
       ${appleBtnHtml}
       <button class="btn tut-login" onclick="_tutNativeSignIn()">
-        <img src="https://developers.google.com/identity/images/g-logo.png" alt="Google" style="width:22px;height:22px;" />
+        <img src="google-g.svg" alt="Google" style="width:22px;height:22px;" />
         Continue with Google
       </button>`;
   } else {

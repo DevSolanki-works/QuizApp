@@ -553,12 +553,20 @@ document.addEventListener('focusout', () => setTimeout(() => {
  * context). Clipping leaves the target visible AND tappable, because
  * clipped-out areas don't receive pointer events.
  */
-function tutorialDimHole(rect, inset = 6) {
-  const l = `${Math.round(rect.left - inset)}px`;
-  const t = `${Math.round(rect.top - inset)}px`;
-  const r = `${Math.round(rect.right + inset)}px`;
-  const b = `${Math.round(rect.bottom + inset)}px`;
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l} ${t}, ${r} ${t}, ${r} ${b}, ${l} ${b}, ${l} ${t})`;
+function tutorialDimHole(rect, inset = 6, radius = 14) {
+  const l = Math.round(rect.left - inset), t = Math.round(rect.top - inset);
+  const r = Math.round(rect.right + inset), b = Math.round(rect.bottom + inset);
+  const c = Math.min(radius, (r - l) / 2, (b - t) / 2);
+  const arc = (x, y) => `A${c} ${c} 0 0 1 ${x} ${y}`;
+  const rounded = `path(evenodd, "M0 0H9999V9999H0ZM${l + c} ${t}H${r - c}${arc(r, t + c)}V${b - c}${arc(r - c, b)}H${l + c}${arc(l, b - c)}V${t + c}${arc(l + c, t)}Z")`;
+  if (CSS.supports('clip-path', rounded)) return rounded;
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${t}px, ${r}px ${t}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${t}px)`;
+}
+
+/** Corner radius for a ring drawn `inset` px around `target`, in real pixels like screenRect(). */
+function tutorialRingRadius(target, inset = 6) {
+  const zoom = target.offsetWidth ? screenRect(target).width / target.offsetWidth : 1;
+  return Math.max(14, Math.round((parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0) * zoom + inset));
 }
 
 /**
@@ -681,13 +689,16 @@ async function goTo(name, skipHash = false) {
       const res  = await fetch(cfg.file);
       if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${cfg.file}`);
       const html = await res.text();
-      el.innerHTML = html;
-      el.dataset.loaded = 'true';
-      el.querySelectorAll('script').forEach(old => {
-        const s = document.createElement('script');
-        s.textContent = old.textContent;
-        document.body.appendChild(s);
-      });
+      // Two quick calls can both get here; a screen's scripts may run only once
+      if (!el.dataset.loaded) {
+        el.innerHTML = html;
+        el.dataset.loaded = 'true';
+        el.querySelectorAll('script').forEach(old => {
+          const s = document.createElement('script');
+          s.textContent = old.textContent;
+          document.body.appendChild(s);
+        });
+      }
     } catch (e) {
       console.error('[Router] Failed to load screen:', name, e);
       Toast.error('Failed to load screen. Please refresh.');
@@ -1290,7 +1301,7 @@ const StreakNotif = {
         if (fire > now) {
           notifications.push({
             id,
-            title: '🔥 Streak reminder!',
+            title: 'Keep your streak',
             body : `You haven't played today. Keep your ${streakCount}-day streak alive!`,
             schedule: { at: fire, allowWhileIdle: true },
             sound: null,
@@ -1311,7 +1322,7 @@ const StreakNotif = {
         const tomorrowId = id + 1000;
         notifications.push({
           id: tomorrowId,
-          title: '🔥 Don\'t break your streak!',
+          title: 'Don\'t lose your streak',
           body : `Play today to keep your ${streakCount}-day streak going!`,
           schedule: { at: fire, allowWhileIdle: true },
           sound: null,

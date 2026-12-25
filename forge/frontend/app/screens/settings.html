@@ -3,20 +3,12 @@
   in forge_settings_v1 (sound.js reads its part from there too).
 -->
 <style>
-  #settings-body h2 { margin: 18px 0 9px; }
-  #settings-body section:first-child h2 { margin-top: 0; }
   #settings-body .pick { margin-bottom: 10px; }
   #settings-body .go { font-size: 18px; color: var(--muted); }
   .volume { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 40px; background: none; outline: none; }
   .volume::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ink) var(--at, 100%), var(--soft-edge) var(--at, 100%)); }
   .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
   #settings-vol-val { width: 44px; text-align: right; font-weight: 700; }
-  .settings-links { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
-  .settings-links .btn-text { font-size: 14px; color: var(--muted); }
-  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    #settings-body { display: block; columns: 2; column-gap: 28px; }
-    #settings-body section { break-inside: avoid; }
-  }
 </style>
 
 <div class="page">
@@ -24,7 +16,7 @@
     <button class="back-btn" onclick="settingsGoBack()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
     <h1>Settings</h1>
   </header>
-  <div class="page-body" id="settings-body">
+  <div class="page-body"><div class="sections" id="settings-body">
     <section>
       <h2>Sound</h2>
       <div class="list">
@@ -69,7 +61,7 @@
       <button onclick="settingsConfirmClear()"><svg class="ico c-trophy"><use href="#i-trash"/></svg><b class="grow">Clear data on this device</b><svg class="ico go"><use href="#i-next"/></svg></button>
       </div>
     </section>
-  </div>
+  </div></div>
   <nav class="tabbar"></nav>
 </div>
 

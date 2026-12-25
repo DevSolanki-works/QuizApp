@@ -1,14 +1,8 @@
 <!-- HOW TO PLAY — the rules in one place, opened from Settings. -->
 <style>
-  #htp-body h2 { margin: 18px 0 9px; }
-  #htp-body section:first-child h2 { margin-top: 0; }
   #htp-body .list > * { align-items: flex-start; gap: 14px; padding: 13px 16px; color: var(--muted); font-size: 15px; }
   #htp-body .list .ico { margin-top: 1px; }
   #htp-body b { color: var(--ink); font-size: 16px; }
-  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    #htp-body { display: block; columns: 2; column-gap: 28px; }
-    #htp-body section { break-inside: avoid; }
-  }
 </style>
 
 <div class="page">
@@ -16,7 +10,7 @@
     <button class="back-btn" onclick="htpGoBack()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
     <h1>How to play</h1>
   </header>
-  <div class="page-body" id="htp-body">
+  <div class="page-body"><div class="sections" id="htp-body">
     <section>
       <h2>Ways to play</h2>
       <div class="list">
@@ -56,7 +50,7 @@
       <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span><b>Streak</b><br>Play at least one game a day. Miss a day and it goes back to zero. Settings has a reminder you can turn on.</span></div>
       </div>
     </section>
-  </div>
+  </div></div>
 </div>
 
 <script>

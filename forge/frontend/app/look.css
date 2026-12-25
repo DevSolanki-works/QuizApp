@@ -139,6 +139,15 @@ b, strong { font-weight: 700; }
 }
 .page-body > * { flex-shrink: 0; }
 .page-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px var(--pad) 18px; }
+.page-foot.narrow { width: 100%; max-width: 520px; align-self: center; }
+/* Sections of lists: two columns where there's room */
+.sections section + section { margin-top: 18px; }
+.sections h2 { margin-bottom: 9px; }
+@media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+  .sections { columns: 2; column-gap: 28px; }
+  .sections section { break-inside: avoid; padding-bottom: 18px; }
+  .sections section + section { margin-top: 0; }
+}
 
 /* ── TYPE ──────────────────────────────────────────────── */
 h1 { font: 800 26px/1.1 var(--font); letter-spacing: -0.6px; }

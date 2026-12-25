@@ -408,6 +408,7 @@ function _duelResolveTopic(d) {
 
   if (!d.spin) { land(); return; }
 
+  document.getElementById('duel-pick-status').innerHTML = '';
   // The picks differ: the outline jumps between the two, then stops on the winner
   const pool = [...new Set(Object.values(d.picks || {}))];
   title.textContent = 'Spinning…';

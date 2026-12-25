@@ -269,7 +269,7 @@ let _lobbyTutStopSync = null;
 
 const LOBBY_TUTORIAL_STEPS = [
   {
-    sel: '#input-topic',
+    sel: '#screen-lobby .field',
     label: 'Type any topic you like, such as Marvel movies or world capitals.',
   },
   {
@@ -547,7 +547,9 @@ function _paintLobbyTutorialStep(step, target, index) {
   _lobbyTutStopSync = followTarget(target, (rect) => {
     const vv = window.visualViewport;
     const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    overlay.style.clipPath = tutorialDimHole(rect);
+    const radius = tutorialRingRadius(target);
+    overlay.style.clipPath = tutorialDimHole(rect, 6, radius);
+    ring.style.borderRadius = `${radius}px`;
     ring.style.top = `${rect.top - 6}px`;
     ring.style.left = `${rect.left - 6}px`;
     ring.style.width = `${rect.width + 12}px`;
