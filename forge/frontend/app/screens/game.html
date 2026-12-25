@@ -16,10 +16,10 @@
   .game-wrap.has-powerups, .game-wrap.is-duel { padding-bottom: 84px; }
   .game-wrap.has-powerups.is-duel { padding-bottom: 146px; }
 
-  /* Phones and sideways tablets: the question and answers share the whole
-     height, so the answers end up near the thumbs. Upright tablets keep
-     their natural sizes. */
-  @media (max-width: 699px), (orientation: landscape) {
+  /* Sideways screens: the question and answers share the whole height.
+     Upright tablets keep their natural sizes. Phones have their own block at
+     the end of this stylesheet. */
+  @media (min-width: 700px) and (orientation: landscape) {
     .game-wrap .game-question-card {
       flex: 1 1 auto; max-height: 320px;
       display: flex; flex-direction: column; justify-content: center;
@@ -50,37 +50,6 @@
     .game-wrap.has-powerups.is-duel .report-btn { bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
     .game-wrap.has-powerups .duel-emoji-bar { left: 66%; }
   }
-  /* Short screens (small phones): tighten the page so it fits */
-  @media (max-height: 740px) and (max-width: 699px) {
-    .game-wrap .game-topbar { padding: 8px 0 8px; }
-    .game-wrap .game-info-row { margin-top: 8px; }
-    .game-wrap .game-stage { margin: 8px 0; }
-    .game-wrap .timer-wrap { zoom: 0.75; }
-    .game-wrap .game-question-card { padding: 12px 16px; }
-    .game-wrap .game-question-number { margin-bottom: 6px; }
-    .game-wrap .game-question-text { font-size: 17px; line-height: 1.35; }
-    .game-wrap .game-options-grid { margin-top: 12px; gap: 10px; grid-auto-rows: minmax(54px, 1fr); }
-    .game-wrap .option-btn { min-height: 54px; padding: 8px 12px; }
-    .game-wrap .option-text { font-size: 14px; }
-    .game-wrap.is-duel .game-stage { margin: 4px 0; }
-    .game-wrap.is-duel .timer-wrap { zoom: 0.6; }
-    .game-wrap.is-duel .game-question-card { padding: 10px 14px; }
-    .game-wrap.is-duel .game-question-text { font-size: 16px; }
-    .game-wrap.is-duel .game-options-grid { margin-top: 10px; gap: 8px; grid-auto-rows: minmax(48px, 1fr); }
-    .game-wrap.is-duel .option-btn { min-height: 48px; padding: 6px 10px; }
-  }
-
-  /* Long questions and answers: smaller text, so everything still fits */
-  @media (max-width: 699px) {
-    .game-wrap.long-text .game-stage { margin: 8px 0; }
-    .game-wrap.long-text .game-question-card { padding: 12px 14px; }
-    .game-wrap.long-text .game-question-number { margin-bottom: 6px; }
-    .game-wrap.long-text .game-question-text { font-size: 16px; line-height: 1.35; }
-    .game-wrap.long-text .game-options-grid { margin-top: 12px; gap: 10px; }
-    .game-wrap.long-text .option-btn { padding: 8px 10px; }
-    .game-wrap.long-text .option-text { font-size: 14px; overflow-wrap: anywhere; }
-  }
-
   /* ── TOP STATUS BAR ─────────────────────────────────────── */
   .game-topbar {
     width: 100%; display: grid;
@@ -101,6 +70,13 @@
     border: 1px solid rgba(255,217,61,0.3);
     font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow);
+  }
+  .game-leave-btn {
+    background: rgba(239,35,60,0.15); border: 1px solid rgba(239,35,60,0.35);
+    border-radius: var(--radius-pill); color: var(--red);
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    padding: 6px 10px; cursor: pointer; flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
   }
   .game-topic-chip {
     font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
@@ -679,6 +655,98 @@
     letter-spacing: 0.5px; line-height: 2;
   }
   .big-emoji { font-size: 52px; animation: trophy-bounce 2s infinite ease-in-out; }
+
+  /* ── PHONES: one calm column ────────────────────────────────
+     Dev found the phone version too busy, then too stretched. So: no card
+     around the question, no glows or drifting stars, answers in one list at
+     their natural height, and colour only on the letters until the reveal.
+     Spare height goes around the question, never into the answers. */
+  @media (max-width: 699px) {
+    #game-stars, #streak-edge-glow, .fire-particle, .correct-burst,
+    .game-question-number, #streak-label { display: none; }
+    .game-info-row:not(.alert), .game-info-row .game-topic-chip { display: none; }
+    .game-info-row.alert { justify-content: center; }
+
+    .game-topbar { padding: 14px 0 12px; }
+    .game-q-counter { font-size: 11px; color: var(--white); }
+    .game-score-chip { background: none; border: none; padding: 6px 0; font-size: 12px; }
+    .game-leave-btn {
+      background: none; border: none; color: rgba(255,255,255,0.7);
+      min-height: 44px; margin: -8px 0; padding: 0 0 0 12px;
+    }
+    .game-progress-track { height: 4px; flex-shrink: 0; }
+    .game-progress-fill { background: var(--yellow); }
+
+    .game-stage { margin: 22px 0 0; }
+    .timer-wrap { zoom: 0.8; }
+    #powerup-2x-badge, #streak-inner, #streak-badge.mega #streak-inner {
+      width: auto; height: auto; padding: 7px 10px; flex-direction: row; gap: 5px;
+      background: #2338B5; border: none; border-radius: var(--radius-pill);
+      box-shadow: none; animation: none; color: var(--yellow);
+    }
+    #streak-badge { top: 50%; translate: 0 -50%; }
+    .streak-fire { font-size: 14px; }
+    .streak-count { font-size: 11px; text-shadow: none; }
+
+    .game-wrap .game-question-card {
+      flex: 1 1 auto; padding: 20px 4px;
+      display: flex; flex-direction: column; justify-content: center;
+      background: none; border: none;
+    }
+    .game-question-text { font-size: 23px; line-height: 1.35; text-wrap: balance; }
+
+    .game-options-grid { grid-template-columns: 1fr; gap: 10px; margin-top: 0; flex-shrink: 0; }
+    .game-wrap .option-btn.option-btn {
+      min-height: 60px; padding: 10px 14px; gap: 14px;
+      background: #2338B5; box-shadow: none;
+    }
+    .game-wrap .option-btn.option-btn:active:not([disabled]) { background: #2E46CC; box-shadow: none; transform: scale(0.98); }
+    .option-letter { width: 34px; height: 34px; border-radius: 9px; font-size: 13px; }
+    .option-btn[data-idx="0"] .option-letter { background: var(--opt-a); }
+    .option-btn[data-idx="1"] .option-letter { background: var(--opt-b); }
+    .option-btn[data-idx="2"] .option-letter { background: #078A68; }
+    .option-btn[data-idx="3"] .option-letter { background: var(--opt-d); }
+    .option-text { font-size: 17px; overflow-wrap: anywhere; }
+    .option-result-icon { position: static; transform: none; animation: none; color: #fff; }
+
+    .game-wrap .option-btn.option-btn.picked { box-shadow: inset 0 0 0 2px var(--white) !important; }
+    .game-wrap .option-btn.option-btn.reveal-correct { background: #078A68; box-shadow: none !important; filter: none; }
+    .game-wrap .option-btn.option-btn.chosen-wrong { background: #C92A3A !important; box-shadow: none !important; }
+    .game-wrap .option-btn.option-btn.dimmed { filter: none; transform: none; }
+    .reveal-correct .option-letter.option-letter, .chosen-wrong .option-letter.option-letter { background: rgba(0,0,0,0.22); }
+
+    .powerup-bar, .duel-emoji-bar { background: none; border: none; backdrop-filter: none; padding: 0; gap: 14px; }
+    .powerup-btn { width: 46px; height: 46px; background: #2338B5; border: none; }
+    .duel-emoji-btn { background: none; border: none; }
+
+    /* Duels add a score banner and a second bar */
+    .is-duel .game-stage { margin-top: 12px; }
+    .is-duel .game-question-card { padding: 12px 4px; }
+    .is-duel .game-question-text { font-size: 20px; }
+    .game-wrap.is-duel .option-btn.option-btn { min-height: 52px; padding: 8px 12px; }
+    .is-duel .game-options-grid { gap: 8px; }
+
+    .long-text .game-question-text { font-size: 19px; }
+    .long-text .option-text { font-size: 15px; }
+  }
+  /* Short phones */
+  @media (max-width: 699px) and (max-height: 740px) {
+    .game-topbar { padding: 8px 0; }
+    .game-stage, .is-duel .game-stage { margin-top: 10px; }
+    .timer-wrap { zoom: 0.7; }
+    .game-wrap .game-question-card { padding: 10px 4px; }
+    .game-question-text { font-size: 19px; }
+    .game-options-grid { gap: 8px; }
+    .game-wrap .option-btn.option-btn { min-height: 52px; padding: 8px 12px; }
+    .option-text { font-size: 15px; }
+    .long-text .game-question-text, .is-duel .game-question-text { font-size: 16px; }
+    .long-text .option-text { font-size: 14px; }
+    .is-duel .timer-wrap { zoom: 0.55; }
+    .game-wrap.is-duel .game-question-card { padding: 6px 4px; }
+    .is-duel .game-options-grid { gap: 6px; }
+    .game-wrap.is-duel .option-btn.option-btn { min-height: 44px; padding: 5px 10px; }
+    .is-duel .option-letter { width: 28px; height: 28px; font-size: 11px; }
+  }
 </style>
 
 <!-- Screen-edge glow for mega-streak (5+) -->
@@ -693,13 +761,7 @@
     <div class="game-score-chip">
       ⭐ <span id="game-my-score">0</span>
     </div>
-    <button onclick="leaveModalOpen()" style="
-        background:rgba(239,35,60,0.15); border:1px solid rgba(239,35,60,0.35);
-        border-radius:var(--radius-pill); color:var(--red);
-        font-family:var(--font-body);font-weight:800; font-size:12px;
-        padding:6px 10px; cursor:pointer; flex-shrink:0;
-        -webkit-tap-highlight-color:transparent;
-      ">✕ LEAVE</button>
+    <button class="game-leave-btn" onclick="leaveModalOpen()">✕ LEAVE</button>
   </div>
 
   <!-- TEAM SCORE BANNER (hidden in non-team modes) -->
@@ -1315,6 +1377,8 @@ function _disableOptions(chosenIdx = null) {
     if (chosenIdx !== null && i !== chosenIdx) {
       btn.style.opacity   = '0.45';
       btn.style.transform = 'scale(0.97)';
+    } else if (chosenIdx !== null) {
+      btn.classList.add('picked');
     }
   });
 }
@@ -1833,7 +1897,10 @@ async function _onGameOver(data) {
 /* ── UTILS ───────────────────────────────────────────────── */
 function _setPhaseLabel(label) {
   const el = document.getElementById('game-phase-label');
-  if (el) el.textContent = label;
+  if (!el) return;
+  el.textContent = label;
+  // Phones only show this line when it says something the screen doesn't
+  el.closest('.game-info-row')?.classList.toggle('alert', label.includes('SUDDEN'));
 }
 
 /* ── LEAVE MODAL ────────────────────────────────────────── */
