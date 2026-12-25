@@ -67,6 +67,10 @@
 @media (min-width: 1300px) and (min-height: 950px) and (orientation: landscape) {
   :root { --ui-zoom: 1.5; --max-w: 1120px; }
 }
+/* Upright, a screen always fills the width: big phones are wider than 430px */
+@media (orientation: portrait) {
+  :root { --max-w: 100%; }
+}
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
