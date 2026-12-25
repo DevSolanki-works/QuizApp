@@ -40,7 +40,7 @@ async def build_topic_bank(topic: str) -> list[dict]:
     for i in range(BATCHES_PER_TOPIC):
         print(f"  [{topic}] batch {i + 1}/{BATCHES_PER_TOPIC}...")
         try:
-            questions = await generate_questions(topic, max_output_tokens=4096)
+            questions = await generate_questions(topic)
         except Exception as exc:
             print(f"  [{topic}] batch {i + 1} failed: {exc} — skipping")
             await asyncio.sleep(SECONDS_BETWEEN_CALLS)
@@ -50,7 +50,7 @@ async def build_topic_bank(topic: str) -> list[dict]:
             key = q.question.strip().lower()
             if key not in seen_questions:
                 seen_questions.add(key)
-                bank.append(q.model_dump())
+                bank.append(q.model_dump(exclude={"source"}))
 
         await asyncio.sleep(SECONDS_BETWEEN_CALLS)
 

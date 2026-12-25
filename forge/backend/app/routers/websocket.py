@@ -101,6 +101,7 @@ from app.services.powerups import (
     give_back as give_back_powerup,
 )
 from app.services.tickets import TicketError, refund_generation, use_generation
+from app.services.reports import save_report
 from app.services.quick_picks import (
     QUICK_PICK_TOPICS,
     is_quick_pick_topic,
@@ -318,6 +319,33 @@ def _round_payload(room) -> dict[str, Any]:
         payload["teams"]       = dict(room.teams)
         payload["team_names"]  = dict(room.team_names)
     return payload
+
+
+def _can_report(room, index: object) -> bool:
+    """Whether a player may report this question: only once its answer is shown."""
+    if not isinstance(index, int) or isinstance(index, bool):
+        return False
+    if not 0 <= index < len(room.questions):
+        return False
+    return index < room.current_q_index or (
+        index == room.current_q_index and room.phase != RoundPhase.QUESTION
+    )
+
+
+async def _report_question(room, player_name: str, index: int, websocket: WebSocket) -> None:
+    """Save one player's report of a question, once, and tell them if it worked."""
+    question = room.questions[index]
+    saved = True
+    if (player_name, index) not in room.reported:
+        room.reported.add((player_name, index))
+        chosen = room.answers_this_round.get(player_name) if index == room.current_q_index else None
+        try:
+            await save_report(question, room.topic, chosen)
+        except Exception as exc:
+            logger.error("Could not save a question report: %s", exc)
+            room.reported.discard((player_name, index))
+            saved = False
+    await send_to(websocket, {"type": "QUESTION_REPORTED", "data": {"index": index, "saved": saved}})
 
 
 def _connected_players(room) -> list[Player]:
@@ -801,6 +829,7 @@ def _reset_room_for_rematch(room) -> None:
     room.status               = GameStatus.WAITING
     room.phase                = RoundPhase.LOBBY
     room.questions            = []
+    room.reported             = set()
     room.current_q_index      = 0
     room.answers_this_round   = {}
     room.points_gained        = {}
@@ -1207,6 +1236,7 @@ def _reopen_lobby(room) -> None:
     room.phase               = RoundPhase.LOBBY
     room.topic               = ""
     room.questions           = []
+    room.reported            = set()
     room.current_q_index     = 0
     room.answers_this_round  = {}
     room.points_gained       = {}
@@ -2044,6 +2074,14 @@ async def websocket_endpoint(
                 room.status          = GameStatus.ACTIVE
                 room.current_q_index = 0
                 await broadcast_question(room_code)
+
+            # ── report_question ───────────────────────────────────────────────
+            elif action == "report_question":
+                index = msg.get("index")
+                if not _can_report(room, index):
+                    continue
+                # In the background, so a slow save can't hold up their next answer.
+                _spawn(_report_question(room, player_name, index, websocket))
 
             # ── answer ────────────────────────────────────────────────────────
             elif action == "answer":
