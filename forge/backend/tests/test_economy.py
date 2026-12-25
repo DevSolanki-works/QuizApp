@@ -1,11 +1,12 @@
 """Who can change a balance, by how much, and how often."""
 
+import asyncio
 import time
 
 import pytest
 
 from app.core import state
-from app.models.quiz import GameStatus
+from app.models.quiz import GameStatus, Player, PlayMode, Room
 from app.routers import http, websocket as ws
 from app.services import lucky_draw, powerups, profiles, tickets
 from tests.test_game_rooms import answer, make_room, start, until
@@ -119,13 +120,82 @@ def play_classic(client, ana="u1", ben="u2"):
             return until(a, "GAME_OVER")["economy"]
 
 
-def test_classic_game_moves_the_pot_and_leaves_the_loser_an_ad_refund(client, signed_in):
+def test_classic_game_moves_the_pot_and_leaves_each_player_one_ad_bonus(client, signed_in):
     economy = play_classic(client)
     assert (coins("u1"), coins("u2")) == (225, 175)
     assert (economy["Ana"]["coins_delta"], economy["Ben"]["coins_delta"]) == (25, -25)
-    claim = lambda uid: client.post("/economy/reward", json={"user_id": uid, "coins_delta": 25}).status_code
-    assert (claim("u1"), claim("u2"), claim("u2")) == (400, 200, 400)
-    assert coins("u2") == 200
+    assert (economy["Ana"]["is_winner"], economy["Ben"]["is_winner"]) == (True, False)
+    # The app asks for the winner's payout, or the loser's entry fee.
+    claim = lambda uid, n: client.post("/economy/reward", json={"user_id": uid, "coins_delta": n}).status_code
+    assert (claim("u1", economy["Ana"]["payout"]), claim("u1", 50)) == (200, 400)
+    assert (claim("u2", 25), claim("u2", 25)) == (200, 400)
+    assert (coins("u1"), coins("u2")) == (275, 200)
+
+
+async def settle(mode, players, left=()):
+    """End a paid game. `players` maps a name to (team, score, signed in)."""
+    room = Room(code="1234", host="x", play_mode=mode)
+    for name, (team, score, signed_in) in players.items():
+        uid = name.lower() if signed_in else None
+        room.players[name] = Player(name=name, user_id=uid, score=score, left=name in left)
+        if team:
+            room.teams[name] = team
+        if signed_in:
+            profiles.charge_entry_fee(uid)
+            room.entry_fees[name] = 25.0
+    scores = {n: p.score for n, p in room.players.items()}
+    economy = await ws._finalize_economy(room, scores, {})
+    return {n: (e["coins_delta"], e["is_winner"]) for n, e in economy.items()}
+
+
+@pytest.mark.parametrize("players, left, expected", [
+    pytest.param(
+        {"Ana": ("A", 900, True), "Ben": ("B", 600, True), "Cat": ("B", 500, True)}, (),
+        {"Ana": (-25, False), "Ben": (13, True), "Cat": (13, True)},
+        id="winning team beats the top scorer, in whole coins",
+    ),
+    pytest.param(
+        {"Ana": ("A", 500, True), "Ben": ("B", 300, True), "Cat": ("B", 200, True)}, (),
+        {"Ana": (0, False), "Ben": (0, False), "Cat": (0, False)},
+        id="a draw refunds everyone",
+    ),
+    pytest.param(
+        {"Ana": ("A", 900, True), "Dan": ("A", 100, True), "Ben": ("B", 100, True)}, ("Dan",),
+        {"Ana": (50, True), "Dan": (-25, False), "Ben": (-25, False)},
+        id="leaving gives up your share",
+    ),
+    pytest.param(
+        {"Ana": ("A", 900, False), "Dan": ("A", 0, True), "Ben": ("B", 100, True)}, (),
+        {"Dan": (25, True), "Ben": (-25, False)},
+        id="a guest helps the team win but is not paid",
+    ),
+    pytest.param(
+        {"Ana": ("A", 900, False), "Ben": ("B", 100, True)}, (),
+        {"Ben": (0, False)},
+        id="a winning team of guests refunds whoever paid",
+    ),
+])
+def test_team_pot_goes_to_the_winning_team(players, left, expected):
+    assert asyncio.run(settle(PlayMode.TEAM, players, left)) == expected
+
+
+def test_only_a_real_win_can_be_doubled():
+    asyncio.run(settle(PlayMode.CLASSIC, {"Ana": (None, 5, True), "Ben": (None, 5, True)}))
+    with pytest.raises(ValueError):
+        profiles.claim_ad_bonus("ana", 25)
+
+
+def test_nobody_can_switch_team_during_a_game(client):
+    code = make_room(client, "Ana")
+    with client.websocket_connect(f"/ws/{code}/Ana") as ana:
+        ana.send_json({"action": "lock_room"})
+        ana.send_json({"action": "set_lobby_mode", "mode": "team"})
+        ana.send_json({"action": "join_team", "team_id": "A"})
+        ana.send_json({"action": "start_game", "mode": "medium", "play_mode": "team"})
+        until(ana, "QUESTION")
+        ana.send_json({"action": "join_team", "team_id": "B"})
+        answer(ana)
+        assert until(ana, "ANSWER_REVEAL")["teams"] == {"Ana": "A"}
 
 
 def test_nobody_is_charged_when_one_player_cannot_pay(client):
