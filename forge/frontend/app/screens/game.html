@@ -1032,7 +1032,7 @@ function onGameShow() {
   // we explicitly clear it here.
   _stopTimer();
   _clearLeaderboardTimers();
-  Sound.stopBgMusic();
+  Sound.startGameMusic();
   const starsEl = document.getElementById('game-stars');
   if (starsEl) { starsEl.innerHTML = ''; spawnStars(starsEl); }
 
@@ -1106,7 +1106,7 @@ let _suddenDeath = false;
 function _onSuddenDeath(d) {
   _suddenDeath = true;
   _setPhaseLabel('☠️ SUDDEN DEATH');
-  Sound.gameStart();
+  Sound.alert();
   const flash = document.createElement('div');
   flash.className = 'sd-flash';
   flash.innerHTML = `
@@ -1239,7 +1239,9 @@ function _onQuestion(data) {
     banner.textContent = '🔥 FINAL STRETCH — 2X POINTS!';
     document.body.appendChild(banner);
     setTimeout(() => banner.remove(), 2200);
-    Sound.gameStart?.();
+    Sound.alert();
+  } else {
+    Sound.question();
   }
 
   _clearLeaderboardTimers();
@@ -1333,7 +1335,7 @@ function _startTimer(limitMs, receivedAt = null) {
 
     if (remaining > 0 && remaining <= 5000 && secsLeft !== _lastTickSecond) {
       _lastTickSecond = secsLeft;
-      Sound.tick();
+      Sound.tick(secsLeft);
     }
     if (remaining > 0 && remaining <= 5000) {
       circleEl.classList.add('urgent');
@@ -1403,8 +1405,10 @@ function _onAnswerReveal(data) {
 
   // Sound
   if (didAnswer) {
-    if (isCorrect) Sound.correct();
+    if (isCorrect) Sound.correct(_myStreak);
     else           Sound.wrong();
+  } else {
+    Sound.timeUp();
   }
 
   // Streak badge update
@@ -1720,6 +1724,7 @@ function puUse(id) {
 }
 
 function _onPowerup5050(d) {
+  Sound.powerup('fifty_fifty');
   // Defense in depth: only filter out the correct answer if we actually
   // KNOW it as a real integer. State.currentQ.correct_index is normally
   // undefined on a live question (server never sends it — anti-cheat),
@@ -1753,6 +1758,7 @@ function _puShiftTimer(deltaMs) {
 }
 
 function _onPowerupFreeze(d) {
+  Sound.powerup('time_freeze');
   _puShiftTimer((d.seconds || 5) * 1000);
   const wrap = document.getElementById('timer-wrap');
   if (wrap) { wrap.classList.add('timer-freeze-flash'); setTimeout(() => wrap.classList.remove('timer-freeze-flash'), 950); }
@@ -1760,6 +1766,7 @@ function _onPowerupFreeze(d) {
 }
 
 function _onPowerupDouble() {
+  Sound.powerup('double_points');
   const badge = document.getElementById('powerup-2x-badge');
   if (badge) badge.style.display = 'block';
   Toast.success('✨ 2X POINTS ARMED — make it count!');
@@ -1774,7 +1781,7 @@ function _onPowerupSteal(d) {
   const wrap = document.getElementById('timer-wrap');
   if (wrap) { wrap.classList.add('timer-steal-flash'); setTimeout(() => wrap.classList.remove('timer-steal-flash'), 950); }
   Toast.error(`⏳ ${(d.from || 'Opponent')} stole ${d.seconds || 5} seconds from you!`);
-  Sound.wrong?.();
+  Sound.powerup('time_steal');
 }
 
 function _onPowerupUsed(d) {

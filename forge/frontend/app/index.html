@@ -82,6 +82,7 @@
     <!-- Sign in with Apple wrapper — Guideline 4.8 -->
   <script src="appleauth.js"></script>
   <script src="analytics.js"></script>
+  <script src="sound.js"></script>
   <script src="push.js"></script>
   <script src="invite.js"></script>
   <script src="review.js"></script>
@@ -1601,162 +1602,6 @@ function spawnStars(container) {
 }
 
 /* ══════════════════════════════════════════════════════════
-   SOUND ENGINE
-   ══════════════════════════════════════════════════════════ */
-const Sound = {
-  _ctx        : null,
-  _masterGain : null,
-  _bgInterval : null,
-  _unlocked   : false,
-  sfxEnabled  : true,
-  bgmEnabled  : true,
-  muted       : false,
-
-  init() {
-    if (this._ctx) return;
-    try {
-      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
-      this._masterGain = this._ctx.createGain();
-      this._masterGain.connect(this._ctx.destination);
-      try {
-        const s = JSON.parse(localStorage.getItem('forge_settings_v1') || '{}');
-        const vol       = s.volume != null ? s.volume / 100 : 1;
-        this.sfxEnabled = s.sfx  !== false;
-        this.bgmEnabled = s.bgm  !== false;
-        this.muted      = vol === 0;
-        this._masterGain.gain.value = vol;
-      } catch (_) {
-        this._masterGain.gain.value = 1;
-      }
-    } catch (e) {
-      console.warn('[Sound] Web Audio API unavailable:', e);
-    }
-  },
-
-  unlock() {
-    if (this._unlocked) return;
-    this.init();
-    if (!this._ctx) return;
-    const doUnlock = () => {
-      if (this._unlocked) return;
-      this._unlocked = true;
-      if (this.bgmEnabled) this._startBgmNow();
-    };
-    if (this._ctx.state === 'running') {
-      doUnlock();
-    } else {
-      this._ctx.resume().then(doUnlock).catch(() => {});
-    }
-  },
-
-  _tone(freq, type, duration, volume, startTime) {
-    if (!this._ctx || !this._masterGain) return;
-    try {
-      const osc  = this._ctx.createOscillator();
-      const gain = this._ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, startTime);
-      gain.gain.setValueAtTime(volume, startTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-      osc.connect(gain);
-      gain.connect(this._masterGain);
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.02);
-    } catch (_) {}
-  },
-
-  _startBgmNow() {
-    if (this._bgInterval) return;
-    const notes = [261, 329, 392, 440, 523, 392, 329, 261];
-    let i = 0;
-    this._bgInterval = setInterval(() => {
-      if (!this._ctx || !this._unlocked) return;
-      if (!this.bgmEnabled) { this.stopBgMusic(); return; }
-      if (this._ctx.state !== 'running') return;
-      const t = this._ctx.currentTime;
-      try {
-        const osc  = this._ctx.createOscillator();
-        const gain = this._ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(notes[i % notes.length], t);
-        gain.gain.setValueAtTime(0.325, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-        osc.connect(gain);
-        gain.connect(this._masterGain);
-        osc.start(t);
-        osc.stop(t + 0.58);
-      } catch (_) {}
-      i++;
-    }, 500);
-  },
-
-  startBgMusic() {
-    if (!this.bgmEnabled) return;
-    if (this._unlocked) this._startBgmNow();
-  },
-
-  stopBgMusic() {
-    clearInterval(this._bgInterval);
-    this._bgInterval = null;
-  },
-
-  click()      { if (!this.sfxEnabled || !this._unlocked) return; this._tone(700, 'sine', 0.06, 0.22, this._ctx.currentTime); },
-  tick()       { if (!this.sfxEnabled || !this._unlocked) return; this._tone(1050, 'square', 0.04, 0.18, this._ctx.currentTime); },
-  playerJoin() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    this._tone(880,  'sine', 0.12, 0.28, t);
-    this._tone(1100, 'sine', 0.18, 0.22, t + 0.10);
-  },
-  correct() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    this._tone(523,  'sine', 0.15, 0.45, t);
-    this._tone(659,  'sine', 0.15, 0.45, t + 0.10);
-    this._tone(784,  'sine', 0.20, 0.45, t + 0.20);
-    this._tone(1047, 'sine', 0.35, 0.40, t + 0.32);
-  },
-  wrong() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    this._tone(220, 'sawtooth', 0.18, 0.35, t);
-    this._tone(155, 'sawtooth', 0.22, 0.28, t + 0.18);
-  },
-  gameStart() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    [523, 659, 784, 1047].forEach((f, i) => this._tone(f, 'square', 0.14, 0.28, t + i * 0.14));
-  },
-  combo() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    this._tone(523,  'square', 0.12, 0.40, t);
-    this._tone(659,  'square', 0.12, 0.40, t + 0.09);
-    this._tone(784,  'square', 0.12, 0.40, t + 0.18);
-    this._tone(1047, 'square', 0.18, 0.50, t + 0.27);
-    this._tone(1319, 'sine',   0.28, 0.55, t + 0.39);
-  },
-  gameOver() {
-    if (!this.sfxEnabled || !this._unlocked) return;
-    const t = this._ctx.currentTime;
-    const notes = [523, 659, 523, 784, 659, 1047];
-    const times = [0, 0.14, 0.28, 0.40, 0.54, 0.68];
-    notes.forEach((f, i) => this._tone(f, 'sine', 0.22, 0.40, t + times[i]));
-  },
-  setVolume(val) {
-    if (!this._masterGain || !this._ctx) return;
-    this._masterGain.gain.setTargetAtTime(val, this._ctx.currentTime, 0.05);
-    this.muted = (val === 0);
-  },
-  toggleMute() {
-    this.muted = !this.muted;
-    this.setVolume(this.muted ? 0 : 1);
-    try { localStorage.setItem('forge_muted', String(this.muted)); } catch (_) {}
-    return this.muted;
-  },
-};
-
-/* ══════════════════════════════════════════════════════════
   NOTIFICATION PERMISSION FLOW
   Shown once on first native app open.
   Uses the native OS permission dialog directly (no custom pre-banner).
@@ -1987,41 +1832,22 @@ async function checkAndShowDailyReward() {
    AUDIO UNLOCK + APP LIFECYCLE
    ══════════════════════════════════════════════════════════ */
 (function () {
-  function _unlock() {
-    Sound.init();
-    Sound.unlock();
-  }
+  Sound.preload();
+  Sound.watchAds();
 
+  const _unlock = () => Sound.unlock();
   document.addEventListener('touchend', _unlock, false);
   document.addEventListener('mouseup',  _unlock, false);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      Sound.stopBgMusic();
-      if (Sound._ctx) Sound._ctx.suspend().catch(() => {});
-    } else {
-      if (Sound._ctx && Sound._ctx.state === 'suspended') {
-        Sound._ctx.resume().catch(() => {});
-      }
-      if (State.currentScreen !== 'game' && Sound.bgmEnabled) {
-        Sound.startBgMusic();
-      }
-    }
+    if (document.hidden) Sound.suspend();
+    else                 Sound.resume();
   });
 
-  document.addEventListener('pause', () => {
-    Sound.stopBgMusic();
-    if (Sound._ctx) Sound._ctx.suspend().catch(() => {});
-  }, false);
+  document.addEventListener('pause', () => Sound.suspend(), false);
 
   document.addEventListener('resume', () => {
-    if (Sound._ctx) {
-      Sound._ctx.resume().then(() => {
-        if (State.currentScreen !== 'game' && Sound.bgmEnabled) {
-          Sound.startBgMusic();
-        }
-      }).catch(() => {});
-    }
+    Sound.resume();
     StreakNotif.schedule();
     if (typeof AppUpdate !== 'undefined') AppUpdate.checkAndPrompt().catch(() => {});
     // No manual refresh call needed here anymore — Supabase's own

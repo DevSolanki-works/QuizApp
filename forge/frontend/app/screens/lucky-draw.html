@@ -233,14 +233,16 @@ async function _ldDoSpin(isRespin) {
   const segAngle = 360 / n;
   // Rotate so segment_index's center lands under the top pointer.
   const target = 360 * 5 - res.segment_index * segAngle;
-  _ldRotation += target + (360 - (_ldRotation % 360));
+  const turn = target + (360 - (_ldRotation % 360));
+  _ldRotation += turn;
+  Sound.spinWheel(turn / segAngle, 4.2, [0.12, 0.65, 0.08, 1]);
   const wheel = document.getElementById('ld-wheel');
   wheel.style.transition = 'transform 4.2s cubic-bezier(0.12, 0.65, 0.08, 1)';
   wheel.style.transform = `rotate(${_ldRotation}deg)`;
 
   setTimeout(() => {
     _ldSpinning = false;
-    Sound.correct();
+    Sound.reward();
 
     const isJackpot = res.kind === 'coins' && res.amount >= 200;
     const resultEl = document.getElementById('ld-result');

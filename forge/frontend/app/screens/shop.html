@@ -377,7 +377,7 @@ async function shopBuyPowerup(powerupId) {
       Analytics.logEvent('powerup_purchased', { powerup_id: powerupId }).catch?.(() => {});
     }
     Toast.success('Power-up added to your arsenal!');
-    Sound.correct();
+    Sound.buy();
     _shopRender(); // refreshes coin pill, ticket affordability, and the grid
   } catch (e) {
     console.error('[Shop] Power-up buy failed:', e);
@@ -491,7 +491,7 @@ async function shopWatchAdForTicket() {
       Analytics.track('ad_reward_granted', { trigger: 'shop_watch_for_ticket', amount: 1 });
     }
     Toast.success('+1 generation ticket!');
-    Sound.correct();
+    Sound.reward();
     _shopRender();
   } catch (e) {
     console.error('[Shop] Ad ticket grant failed:', e);
@@ -538,7 +538,7 @@ async function shopBuyTickets() {
     }
 
     Toast.success(`+${_shopQty} generation ticket${_shopQty > 1 ? 's' : ''}!`);
-    Sound.correct();
+    Sound.buy();
 
     _shopQty = 1;
     _shopRender();
