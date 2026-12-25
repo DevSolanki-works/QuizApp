@@ -57,13 +57,17 @@ async def main() -> None:
                 return
             spent += WORST_CASE
             try:
-                reply = await client.messages.create(**ai.quiz_request(wording), stop_sequences=["\n"])
+                reply = await client.messages.create(**ai.quiz_request(wording), stop_sequences=["}"])
+            except anthropic.BadRequestError as e:  # refused, so not charged
+                spent -= WORST_CASE
+                names[wording] = str(e)[:150]
+                return
             except Exception as e:
                 names[wording] = f"{type(e).__name__}: {str(e)[:150]}"
                 return
             usage = reply.usage
             spent += (usage.input_tokens * PRICE_IN + usage.output_tokens * PRICE_OUT) / 1e6 * RUPEES - WORST_CASE
-            line = "".join(b.text for b in reply.content if b.type == "text")
+            line = "".join(b.text for b in reply.content if b.type == "text") + "}"
             part = ai.parse_line(line)
             names[wording] = part.key if isinstance(part, ai.TopicName) else f"no name: {line[:100]!r}"
 
