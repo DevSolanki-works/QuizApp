@@ -16,10 +16,10 @@
   .game-wrap.has-powerups, .game-wrap.is-duel { padding-bottom: 84px; }
   .game-wrap.has-powerups.is-duel { padding-bottom: 146px; }
 
-  /* Phones and sideways tablets: the question and answers share the whole
-     height, so the answers end up near the thumbs. Upright tablets keep
-     their natural sizes. */
-  @media (max-width: 699px), (orientation: landscape) {
+  /* Sideways screens: the question and answers share the whole height.
+     Upright tablets keep their natural sizes. Phones have their own block at
+     the end of this stylesheet. */
+  @media (min-width: 700px) and (orientation: landscape) {
     .game-wrap .game-question-card {
       flex: 1 1 auto; max-height: 320px;
       display: flex; flex-direction: column; justify-content: center;
@@ -50,37 +50,6 @@
     .game-wrap.has-powerups.is-duel .report-btn { bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
     .game-wrap.has-powerups .duel-emoji-bar { left: 66%; }
   }
-  /* Short screens (small phones): tighten the page so it fits */
-  @media (max-height: 740px) and (max-width: 699px) {
-    .game-wrap .game-topbar { padding: 8px 0 8px; }
-    .game-wrap .game-info-row { margin-top: 8px; }
-    .game-wrap .game-stage { margin: 8px 0; }
-    .game-wrap .timer-wrap { zoom: 0.75; }
-    .game-wrap .game-question-card { padding: 12px 16px; }
-    .game-wrap .game-question-number { margin-bottom: 6px; }
-    .game-wrap .game-question-text { font-size: 17px; line-height: 1.35; }
-    .game-wrap .game-options-grid { margin-top: 12px; gap: 10px; grid-auto-rows: minmax(54px, 1fr); }
-    .game-wrap .option-btn { min-height: 54px; padding: 8px 12px; }
-    .game-wrap .option-text { font-size: 14px; }
-    .game-wrap.is-duel .game-stage { margin: 4px 0; }
-    .game-wrap.is-duel .timer-wrap { zoom: 0.6; }
-    .game-wrap.is-duel .game-question-card { padding: 10px 14px; }
-    .game-wrap.is-duel .game-question-text { font-size: 16px; }
-    .game-wrap.is-duel .game-options-grid { margin-top: 10px; gap: 8px; grid-auto-rows: minmax(48px, 1fr); }
-    .game-wrap.is-duel .option-btn { min-height: 48px; padding: 6px 10px; }
-  }
-
-  /* Long questions and answers: smaller text, so everything still fits */
-  @media (max-width: 699px) {
-    .game-wrap.long-text .game-stage { margin: 8px 0; }
-    .game-wrap.long-text .game-question-card { padding: 12px 14px; }
-    .game-wrap.long-text .game-question-number { margin-bottom: 6px; }
-    .game-wrap.long-text .game-question-text { font-size: 16px; line-height: 1.35; }
-    .game-wrap.long-text .game-options-grid { margin-top: 12px; gap: 10px; }
-    .game-wrap.long-text .option-btn { padding: 8px 10px; }
-    .game-wrap.long-text .option-text { font-size: 14px; overflow-wrap: anywhere; }
-  }
-
   /* ── TOP STATUS BAR ─────────────────────────────────────── */
   .game-topbar {
     width: 100%; display: grid;
@@ -101,6 +70,13 @@
     border: 1px solid rgba(255,217,61,0.3);
     font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
     color: var(--yellow);
+  }
+  .game-leave-btn {
+    background: rgba(239,35,60,0.15); border: 1px solid rgba(239,35,60,0.35);
+    border-radius: var(--radius-pill); color: var(--red);
+    font-family: var(--font-body); font-weight: 800; font-size: 12px;
+    padding: 6px 10px; cursor: pointer; flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
   }
   .game-topic-chip {
     font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
@@ -679,6 +655,92 @@
     letter-spacing: 0.5px; line-height: 2;
   }
   .big-emoji { font-size: 52px; animation: trophy-bounce 2s infinite ease-in-out; }
+
+  /* ── PHONES ─────────────────────────────────────────────────
+     Dev's pick (Dec 2026): a question box with the timer on its top edge and
+     four raised, coloured tiles. Boxes keep their natural height and spare
+     height goes around them, never into them. No stars, glows or extra
+     labels here. */
+  @media (max-width: 699px) {
+    #game-stars, #streak-edge-glow, .fire-particle, .correct-burst,
+    .game-question-number, #streak-label { display: none; }
+    .game-info-row:not(.alert), .game-info-row .game-topic-chip { display: none; }
+    .game-info-row.alert { justify-content: center; }
+
+    .game-topbar { padding: 14px 0 12px; }
+    .game-q-counter { font-size: 11px; color: var(--white); }
+    .game-score-chip { background: none; border: none; padding: 6px 0; font-size: 12px; }
+    .game-leave-btn {
+      background: none; border: none; color: rgba(255,255,255,0.75);
+      min-height: 44px; margin: -8px 0; padding: 0 0 0 12px;
+    }
+    .game-progress-track { height: 5px; flex-shrink: 0; }
+    .final-stretch-tag, .duel-gap-chip { margin-bottom: 8px; }
+    .game-progress-fill { background: var(--yellow); }
+
+    /* The timer hangs over the top edge of the question box */
+    .game-wrap .game-stage { margin: auto 0 0; padding-top: 14px; z-index: 11; }
+    .game-wrap .timer-wrap {
+      zoom: 0.95; margin-bottom: -40px;
+      background: #0F1F96; border-radius: 50%;
+    }
+    #powerup-2x-badge, #streak-inner, #streak-badge.mega #streak-inner {
+      width: auto; height: auto; padding: 7px 10px; flex-direction: row; gap: 5px;
+      background: #2338B5; border: none; border-radius: var(--radius-pill);
+      box-shadow: none; animation: none; color: var(--yellow);
+    }
+    #powerup-2x-badge, #streak-badge { top: 6px; translate: none; }
+    .streak-fire { font-size: 14px; }
+    .streak-count { font-size: 11px; text-shadow: none; }
+
+    .game-wrap .game-question-card {
+      flex: 0 0 auto; min-height: 206px; padding: 54px 20px 26px;
+      display: flex; flex-direction: column; justify-content: center;
+      background: #2338B5; border: none;
+    }
+    .game-question-text { font-size: 21px; line-height: 1.38; text-wrap: balance; }
+
+    .game-wrap .game-options-grid { flex: 0 0 auto; grid-auto-rows: minmax(92px, auto); margin: 14px 0 auto; }
+    .option-btn[data-idx="2"] { background: #05B888; }
+    .option-text { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+    .option-result-icon { display: none; }
+
+    .option-btn.picked.picked { box-shadow: inset 0 0 0 3px var(--white); }
+    .option-btn.reveal-correct.reveal-correct { background: #0A9468; box-shadow: inset 0 0 0 3px var(--white) !important; filter: none; }
+    .option-btn.chosen-wrong.chosen-wrong { background: #C92A3A !important; box-shadow: none !important; }
+    .option-btn.dimmed.dimmed { filter: none; transform: none; opacity: 0.35; }
+
+    .powerup-bar, .duel-emoji-bar { background: none; border: none; backdrop-filter: none; padding: 0; gap: 14px; }
+    .powerup-btn { width: 46px; height: 46px; background: #2338B5; border: none; }
+    .duel-emoji-btn { background: none; border: none; }
+
+    /* Duels add a score banner and a second bar */
+    .game-wrap.is-duel .game-question-card { min-height: 160px; padding: 48px 16px 18px; }
+    .is-duel .game-question-text { font-size: 19px; }
+    .game-wrap.is-duel .game-options-grid { grid-auto-rows: minmax(76px, auto); }
+
+    .long-text .game-question-text { font-size: 18px; }
+    .long-text .option-btn { padding: 8px 10px; gap: 8px; }
+    .long-text .option-text { font-size: 14px; }
+  }
+  /* Short phones */
+  @media (max-width: 699px) and (max-height: 740px) {
+    .game-topbar { padding: 8px 0; }
+    .game-wrap .timer-wrap { zoom: 0.75; }
+    .game-wrap .game-stage { padding-top: 10px; }
+    #powerup-2x-badge, #streak-badge { top: 4px; }
+    #powerup-2x-badge, #streak-inner, #streak-badge.mega #streak-inner { padding: 5px 8px; }
+    .game-wrap .game-question-card { min-height: 150px; padding: 40px 16px 16px; }
+    .game-question-text { font-size: 18px; }
+    .game-wrap .game-options-grid { gap: 10px; margin-top: 12px; grid-auto-rows: minmax(76px, auto); }
+    .option-text { font-size: 15px; }
+    .option-btn { min-height: 0; }
+    .long-text .game-question-text, .is-duel .game-question-text { font-size: 16px; line-height: 1.3; }
+    .long-text .option-text { font-size: 13px; }
+    .game-wrap.is-duel .game-question-card { min-height: 0; padding: 36px 12px 10px; }
+    .game-wrap.is-duel .game-options-grid { gap: 8px; margin-top: 10px; grid-auto-rows: minmax(56px, auto); }
+    .is-duel .option-btn { padding: 6px 10px; }
+  }
 </style>
 
 <!-- Screen-edge glow for mega-streak (5+) -->
@@ -693,13 +755,7 @@
     <div class="game-score-chip">
       ⭐ <span id="game-my-score">0</span>
     </div>
-    <button onclick="leaveModalOpen()" style="
-        background:rgba(239,35,60,0.15); border:1px solid rgba(239,35,60,0.35);
-        border-radius:var(--radius-pill); color:var(--red);
-        font-family:var(--font-body);font-weight:800; font-size:12px;
-        padding:6px 10px; cursor:pointer; flex-shrink:0;
-        -webkit-tap-highlight-color:transparent;
-      ">✕ LEAVE</button>
+    <button class="game-leave-btn" onclick="leaveModalOpen()">✕ LEAVE</button>
   </div>
 
   <!-- TEAM SCORE BANNER (hidden in non-team modes) -->
@@ -1317,6 +1373,8 @@ function _disableOptions(chosenIdx = null) {
     if (chosenIdx !== null && i !== chosenIdx) {
       btn.style.opacity   = '0.45';
       btn.style.transform = 'scale(0.97)';
+    } else if (chosenIdx !== null) {
+      btn.classList.add('picked');
     }
   });
 }
@@ -1840,7 +1898,10 @@ async function _onGameOver(data) {
 /* ── UTILS ───────────────────────────────────────────────── */
 function _setPhaseLabel(label) {
   const el = document.getElementById('game-phase-label');
-  if (el) el.textContent = label;
+  if (!el) return;
+  el.textContent = label;
+  // Phones only show this line when it says something the screen doesn't
+  el.closest('.game-info-row')?.classList.toggle('alert', label.includes('SUDDEN'));
 }
 
 /* ── LEAVE MODAL ────────────────────────────────────────── */
