@@ -21,3 +21,6 @@ for round in first again-after-undo; do
   sql -f "$here/../02_undo.sql" -f "$here/../01_undo.sql" -f "$here/open_before.sql"
   echo "ok: $round"
 done
+# Adds only new things, so there is nothing to undo.
+sql -f "$here/../06_question_reports.sql" -f "$here/after_06.sql"
+echo "ok: question reports"

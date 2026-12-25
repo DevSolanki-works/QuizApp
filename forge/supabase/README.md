@@ -12,6 +12,7 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `03_drop_challenges.sql` | **Permanent.** Deletes the `challenges` table and its daily cleanup job. | Already run on the live database on 2026-12-24. |
 | `04_wallets.sql` | Adds `player_wallets`, where the server keeps the real balances. Apps can't read or change it. The leaderboard row becomes a copy. | **Before** deploying the server with `WALLETS_IN_DATABASE=true`. Changes nothing until then. |
 | `05_finish_wallets.sql` | Opens a wallet for everyone else, with the balance they have now. | Right after that deploy. |
+| `06_question_reports.sql` | Adds `question_reports`, where the server saves questions players flag as wrong. | Before players get the app version with the report button. Until then the server logs an error and tells the player it was not sent. |
 
 `01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 
@@ -29,6 +30,17 @@ database checks the date and pays the reward itself.
 
 Still possible with a modified app: collecting an ad reward without watching the
 ad. The server limits those to 5 tickets a day and one bonus per finished game.
+
+## Reported questions
+
+To see what players flagged, most reported first, run this in the SQL editor:
+
+```sql
+select * from reported_questions;
+```
+
+`source` is `bank` for Quick Picks (fix those in
+`backend/app/data/quick_picks_questions.json`) or the model that wrote it.
 
 ## Backups
 
