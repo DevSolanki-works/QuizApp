@@ -39,7 +39,8 @@ FIRST_QUESTION_SECONDS = 7
 NEXT_QUESTION_SECONDS = 4
 # All tries together, for the whole quiz.
 QUIZ_SECONDS = 25
-MAX_OUTPUT_TOKENS = 4096
+# Hindi and other scripts need several times as many as English.
+MAX_OUTPUT_TOKENS = 6000
 
 
 class UnsuitableTopic(Exception):
@@ -56,7 +57,8 @@ ACCURACY COMES FIRST. A wrong answer ruins the game.
 - Start each question from a fact you are certain is true. If you are unsure of a name, date, number or record, choose a better-known fact instead.
 - Check every detail in the question, not only the answer: years, titles, teams, who did what. A question built on something false is wrong even if its answer looks right.
 - Exactly one option may be correct. Check each wrong option and replace it if it could also be defended as right.
-- Use "first", "only", "most" or "record" only when you are certain. Records and totals change, so state the year or event they refer to, or avoid them.
+- Use "first" or "only" only when you are certain.
+- What you know may be out of date. Never ask who holds a record, who has the most titles, goals or wins, or who does a job now. Ask what happened in a named year or event instead.
 - Never invent behind-the-scenes stories, quotes or "surprising" claims.
 - If you know little about the topic, ask about its best-known basics or the wider subject it belongs to.
 
@@ -146,6 +148,8 @@ def _to_question(item: dict[str, Any]) -> Question:
         raise ValueError("repeats an option")
     if any(_COMBINED_OPTION.search(o) for o in options):
         raise ValueError("has an all/none of the above option")
+    if re.search(rf"(?<!\w){re.escape(re.sub(r'^(the|an?) ', '', answer, flags=re.I))}(?!\w)", question, re.I):
+        raise ValueError("gives its own answer away")
     # Models favour the middle positions, so the server decides the order.
     random.shuffle(options)
     return Question(question=question, options=options, correct_index=options.index(answer))

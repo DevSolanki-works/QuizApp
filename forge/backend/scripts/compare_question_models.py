@@ -4,9 +4,16 @@ Measure how fast, how dear and how suitable the AI's custom-topic quizzes are.
 SPENDS ANTHROPIC CREDIT: roughly Rs 0.06 a quiz without thinking and Rs 0.10
 with it. Tell the owner the amount and get a yes first. LIMIT stops the run.
 
-    ANTHROPIC_API_KEY=... python scripts/compare_question_models.py out.json
+    ANTHROPIC_API_KEY=... python scripts/compare_question_models.py out.json [topic ...]
 
-out.json gets every question, to be checked for mistakes, plus the timings.
+Named topics are written once each, without thinking. out.json gets
+every question, to be checked for mistakes, plus the timings.
+
+Measured 2026-12-25, claude-haiku-5-5:
+    no thinking    first question 0.8 s, slowest 1.2; ten in 5.0 s, slowest 6.8
+    thinking, low  first question 0.8 s, slowest 15.6; ten in 5.8 s, slowest 17.2
+Clear mistakes in 200 questions without thinking: 5. Two of them were records that had
+since been broken or shared; the prompt now avoids those.
 """
 
 import asyncio
@@ -36,7 +43,7 @@ SETTINGS = {
 RUPEES = 92.88  # per dollar
 PRICE_IN, PRICE_OUT = 0.10, 0.50  # dollars per million tokens
 LIMIT = 2.9
-WORST_CASE = 0.25  # one reply that uses all of MAX_OUTPUT_TOKENS
+WORST_CASE = 0.3  # one reply that uses all of MAX_OUTPUT_TOKENS
 AT_ONCE = 3
 
 
@@ -76,10 +83,13 @@ async def main() -> None:
     # No retries: a repeated request could be charged twice without being counted.
     async with anthropic.AsyncAnthropic(max_retries=0, timeout=60) as client:
         fast, slow = SETTINGS
-        await asyncio.gather(
-            *(measure(client, fast, t) for t in UNSUITABLE + TOPICS),
-            *(measure(client, slow, t) for t in TOPICS[:10]),
-        )
+        if chosen := sys.argv[2:]:
+            await asyncio.gather(*(measure(client, fast, t) for t in chosen))
+        else:
+            await asyncio.gather(
+                *(measure(client, fast, t) for t in UNSUITABLE + TOPICS),
+                *(measure(client, slow, t) for t in TOPICS[:10]),
+            )
 
     for setting in SETTINGS:
         quizzes = [r for r in rows if r["setting"] == setting and len(r["ready"]) >= ai.QUIZ_SIZE]

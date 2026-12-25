@@ -23,5 +23,5 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          python scripts/compare_question_models.py /tmp/out.json
+          python scripts/compare_question_models.py /tmp/out.json "IPL" "FIFA World Cup"
           echo "DATA $(gzip -c /tmp/out.json | base64 -w0)"
