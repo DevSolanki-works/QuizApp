@@ -691,7 +691,7 @@ async function _hLoadDaily() {
   const today = await Daily.load();
   card.style.display = today ? 'flex' : 'none';
   if (!today) return;
-  if (!today.played) desc.textContent = 'Same ten for everyone';
+  if (!today.played) desc.textContent = 'One try a day';
   else desc.textContent = `Next in ${Daily.timeLeft(today.seconds_left)}`;
 }
 
