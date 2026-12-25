@@ -308,21 +308,31 @@ let _entryFeeAdUsed = false;
 let _doubleWinAdUsed = false;
 let _soloDoubleUsed = false;
 
-/**
- * Plays the standard reward chime cleanly, without background music
- * clashing underneath it. Watching a rewarded ad can take anywhere from
- * a few seconds to much longer than the BGM's own resume delay, so BGM
- * may already be playing by the time the reward fires — this mutes it
- * for the chime, then restores it, so the reward always sounds the same
- * regardless of how long the ad took.
- */
-function _playRewardChimeOverBgm() {
-  const wasPlaying = !!Sound._bgInterval;
-  if (wasPlaying) Sound.stopBgMusic();
-  Sound.correct();
-  if (wasPlaying) {
-    setTimeout(() => { if (Sound.bgmEnabled) Sound.startBgMusic(); }, 900);
+/** Win, loss, or a neutral finish for solo games, draws and mid-table places. */
+function _playResultSound() {
+  const me     = State.playerName;
+  const scores = State.scores || {};
+  const mode   = State.playMode;
+  let won = null; // null = neither
+
+  if (mode === 'duel') {
+    const winner = State.resultStats?.duel_winner;
+    if (winner) won = winner === me;
+  } else if (mode === 'team') {
+    const mine   = (State.teams || {})[me];
+    const totals = State.teamScores || {};
+    const others = Object.keys(totals).filter(id => id !== mine).map(id => totals[id]);
+    if (mine && others.length) {
+      if (others.every(s => totals[mine] > s)) won = true;
+      else if (others.some(s => s > totals[mine])) won = false;
+    }
+  } else if (mode !== 'solo' && Object.keys(scores).length > 1) {
+    if (Object.keys(scores).every(name => name === me || scores[name] < scores[me])) won = true;
   }
+
+  if (won === true)       Sound.win();
+  else if (won === false) Sound.lose();
+  else                    Sound.gameOver();
 }
 
 function onResultsShow() {
@@ -331,7 +341,8 @@ function onResultsShow() {
   _soloDoubleUsed = false;
   const conf = document.getElementById('results-confetti');
   if (conf) { conf.innerHTML = ''; spawnConfetti(conf); }
-  Sound.gameOver();
+  Sound.stopBgMusic();
+  _playResultSound();
   _confettiBurst();
 
   const topicEl = document.getElementById('results-topic');
@@ -430,7 +441,7 @@ function onResultsShow() {
   _watchForReturningPlayers();
   _renderEconomyResult();
   Review.gameFinished(_iWonThisGame());
-  setTimeout(() => Sound.startBgMusic(), 1200);
+  setTimeout(() => { if (State.currentScreen !== 'game') Sound.startBgMusic(); }, 2200);
 }
 
 /** A good moment to ask for a rating. Solo has no opponent, so 7 in 10 right counts. */
@@ -593,7 +604,7 @@ async function doubleSoloCoins() {
               Analytics.track('ad_reward_granted', { trigger: 'solo_double_coins', amount: bonus });
             }
             Toast.success(`+${bonus} bonus coins — doubled!`);
-            _playRewardChimeOverBgm();
+            Sound.reward();
           }
   } catch (e) {
     console.error('[SoloDouble] Reward grant failed:', e);
@@ -662,7 +673,7 @@ async function doubleWinnings() {
       Analytics.track('ad_reward_granted', { trigger: 'double_winnings', amount: payout });
     }
     Toast.success(`+${payout} bonus coins — winnings doubled!`);
-    _playRewardChimeOverBgm();
+    Sound.reward();
     if (wrap) wrap.style.display = 'none';
   } catch (e) {
     console.error('[DoubleWinnings] Reward grant failed:', e);
@@ -729,7 +740,7 @@ async function recoverEntryFee() {
       Analytics.track('ad_reward_granted', { trigger: 'entry_fee_recovery', amount: entryFee });
     }
     Toast.success(`+${entryFee} coins refunded!`);
-    _playRewardChimeOverBgm();
+    Sound.reward();
     if (wrap) wrap.style.display = 'none';
   } catch (e) {
     console.error('[EntryFeeRecovery] Reward grant failed:', e);

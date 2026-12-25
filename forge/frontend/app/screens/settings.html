@@ -373,7 +373,7 @@
         <div class="settings-row-icon icon-bg-purple">🎶</div>
         <div class="settings-row-info">
           <span class="settings-row-name">BACKGROUND MUSIC</span>
-          <span class="settings-row-desc">Ambient music on home and lobby</span>
+          <span class="settings-row-desc">Menu music, and a quieter track in games</span>
         </div>
         <div class="settings-toggle on" id="toggle-bgm" onclick="settingsToggle('bgm', this)">
           <div class="settings-toggle-knob"></div>
@@ -624,12 +624,7 @@ function settingsOnVolume(rawVal) {
   _settingsSave();
 
   // Apply to Sound engine
-  if (Sound._masterGain && Sound._ctx) {
-    const gain = val / 100;
-    Sound._masterGain.gain.setTargetAtTime(gain, Sound._ctx.currentTime, 0.05);
-    Sound.muted = (val === 0);
-    try { localStorage.setItem('forge_muted', String(val === 0)); } catch (_) {}
-  }
+  Sound.setVolume(val / 100);
 }
 
 function _settingsUpdateVolumeUI(val) {
@@ -650,9 +645,7 @@ function settingsToggle(key, el) {
   _settingsSave();
 
   if (key === 'bgm') {
-    Sound.bgmEnabled = isOn;
-    if (isOn) Sound.startBgMusic();
-    else      Sound.stopBgMusic();
+    Sound.setMusicEnabled(isOn);
   }
 
   if (key === 'sfx') {

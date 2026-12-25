@@ -478,7 +478,7 @@ function _duelResolveTopic(d) {
     topicEl.textContent = d.topic;
     topicEl.classList.add('duel-final-topic');
     if (labelEl) labelEl.textContent = 'BATTLEGROUND LOCKED';
-    Sound.correct();
+    Sound.reward();
   };
 
   if (!d.spin) { land(); return; }
@@ -497,6 +497,7 @@ function _duelResolveTopic(d) {
       return;
     }
     topicEl.style.opacity = '0.35';
+    Sound.peg();
     setTimeout(() => {
       if (!_duelSpinTimer) return; // spin already landed — never overwrite the final topic
       topicEl.textContent = pool[ticks % pool.length] || d.topic;

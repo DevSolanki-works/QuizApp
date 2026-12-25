@@ -520,7 +520,7 @@ async function drClaim(day, coins, tickets) {
     } else if (!ticketAuthExpired) {
       Toast.success(`+${coins} coins claimed! (Tickets pending — see message above)`);
     }
-    Sound.correct();
+    Sound.reward();
 
     // Auto-dismiss after 2s
     setTimeout(drDismiss, 2000);

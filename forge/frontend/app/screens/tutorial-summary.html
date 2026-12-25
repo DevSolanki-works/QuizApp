@@ -102,7 +102,7 @@ async function _tsumGrantRewardIfSignedIn() {
       }
       if (rewardBox) rewardBox.style.display = 'flex';
       Toast.success('Tutorial reward claimed!');
-      Sound.correct();
+      Sound.reward();
     }
   } catch (e) {
     console.warn('[Tutorial] Reward grant failed (non-fatal):', e);
