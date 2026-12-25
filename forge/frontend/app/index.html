@@ -86,6 +86,7 @@
   <script src="push.js"></script>
   <script src="invite.js"></script>
   <script src="review.js"></script>
+  <script src="daily.js"></script>
 
   <style>
     /* ══════════════════════════════════════════════════════
@@ -569,6 +570,7 @@
   <section id="screen-how-to-play"  class="screen"></section>
   <section id="screen-duel"         class="screen"></section>
   <section id="screen-lucky-draw"   class="screen"></section>
+  <section id="screen-daily"        class="screen"></section>
   <section id="screen-profile"      class="screen"></section>
 
   <!-- COOKIE CONSENT BANNER -->
@@ -1078,6 +1080,7 @@ const Screens = {
   'how-to-play': { id: 'screen-how-to-play',  file: 'screens/how-to-play.html'  },
   duel         : { id: 'screen-duel',         file: 'screens/duel.html'         },
   'lucky-draw' : { id: 'screen-lucky-draw',   file: 'screens/lucky-draw.html'   },
+  daily        : { id: 'screen-daily',        file: 'screens/daily.html'        },
   profile      : { id: 'screen-profile',      file: 'screens/profile.html'      },
 };
 
@@ -1181,7 +1184,7 @@ function _escHtml(s) {
    API
    ══════════════════════════════════════════════════════════ */
 const API = {
-  async createRoom(hostName, playMode = 'classic') {
+  async createRoom(hostName, playMode = 'classic', daily = false) {
     const r = await fetch(`${API_BASE}/rooms/create`, {
       method  : 'POST',
       headers : { 'Content-Type': 'application/json' },
@@ -1189,6 +1192,7 @@ const API = {
         host_name : hostName,
         play_mode : playMode,
         user_id   : State.user?.id || null,
+        daily,
       }),
     });
     if (!r.ok) throw new Error(await r.text());

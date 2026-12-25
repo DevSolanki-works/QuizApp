@@ -80,6 +80,7 @@ from app.models.quiz import (
     RoundPhase,
     time_limit_for_mode,
 )
+from app.services import daily
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
@@ -217,6 +218,8 @@ async def _delayed_room_cleanup(room_code: str, room, delay: float) -> None:
         return  # gone already, or it filled up and emptied again (with its own timer)
     if not any(p.websocket is not None for p in room.players.values()):
         _cancel_round_timeout(room_code)
+        if room.daily_day and room.status == GameStatus.ACTIVE:
+            await _finish_game(room_code)  # there is no second try, so what they got counts
         rooms.pop(room_code, None)
         logger.info("Room '%s' deleted after grace period", room_code)
 
@@ -445,6 +448,25 @@ def _pot_winners(room, final_scores: dict[str, int]) -> list[str]:
     return stayed or payers
 
 
+async def _save_daily_result(room, player: Player) -> bool:
+    """Put a finished daily challenge on the day's board. False if it doesn't count."""
+    try:
+        return await asyncio.to_thread(
+            daily.save_result, room.daily_day, player.user_id, player.score, player.correct_answers
+        )
+    except daily.DailyError:
+        return False
+
+
+async def _daily_standing(room) -> dict[str, Any] | None:
+    """The day's board for the results screen, or None if it can't be read."""
+    player = next(iter(room.players.values()))
+    try:
+        return await asyncio.to_thread(daily.standing, room.daily_day, player.user_id)
+    except daily.DailyError:
+        return None
+
+
 async def _finalize_economy(
     room, final_scores: dict[str, int], correct_answers: dict[str, int]
 ) -> dict[str, Any]:
@@ -462,6 +484,10 @@ async def _finalize_economy(
                 continue
             correct = int(correct_answers.get(name, 0))
             coins_delta, trophies_delta = solo_rewards(correct)
+            if room.daily_day:
+                coins_delta = float(correct * daily.COINS_PER_CORRECT)
+                if not await _save_daily_result(room, player):
+                    continue
             deltas_to_apply[player.user_id] = {
                 "coins_delta":    coins_delta,
                 "trophies_delta": trophies_delta,
@@ -1086,6 +1112,8 @@ async def _finish_game(room_code: str) -> None:
         "play_mode":            room.play_mode.value,
         "economy":              economy,
     }
+    if room.daily_day:
+        game_over["daily"] = await _daily_standing(room)
     if room.play_mode == PlayMode.DUEL:
         game_over["topic"]              = room.topic
         game_over["duel_winner"]        = duel_winner_name(room)
@@ -1262,6 +1290,48 @@ async def _start_custom_quiz(room, topic: str, announce) -> str:
     return ""
 
 
+async def _start_daily(room) -> str:
+    """Start today's challenge in a room made for it. Returns an error message or ""."""
+    day = daily.today()
+    user_id = next(iter(room.players.values())).user_id
+    room.status = GameStatus.STARTING
+    try:
+        questions = await asyncio.to_thread(daily.questions, day)
+        played = bool(user_id) and (await asyncio.to_thread(daily.standing, day, user_id))["mine"]
+    except daily.DailyError as exc:
+        room.status = GameStatus.WAITING
+        return str(exc)
+    # Or they could read the questions on one phone and answer on another. No
+    # await between this check and claiming the day, so two starts can't both pass.
+    playing = user_id and any(
+        r.daily_day == day and any(p.user_id == user_id for p in r.players.values()) for r in rooms.values()
+    )
+    if played or playing:
+        room.status = GameStatus.WAITING
+        return "You already played today's challenge. A new one starts at midnight, India time."
+
+    room.daily_day       = day
+    room.topic           = daily.TOPIC
+    room.mode            = DEFAULT_GAME_MODE
+    room.time_limit_ms   = time_limit_for_mode(room.mode)
+    room.questions       = questions
+    room.current_q_index = 0
+    await broadcast(room.code, {
+        "type": "GAME_STARTING",
+        "data": {
+            "topic":           room.topic,
+            "mode":            room.mode.value,
+            "play_mode":       room.play_mode.value,
+            "time_limit_ms":   room.time_limit_ms,
+            "total_questions": len(questions),
+            "daily":           day,
+        },
+    })
+    room.status = GameStatus.ACTIVE
+    await broadcast_question(room.code)
+    return ""
+
+
 def _reopen_lobby(room) -> None:
     """Turn a finished Classic/Team room back into an empty lobby for the same group.
 
@@ -1356,9 +1426,10 @@ async def _handle_disconnect(
     if not _connected_players(room):
         room.emptied_at = time.time()
         may_return = _is_group_room(room) and room.status in (GameStatus.WAITING, GameStatus.FINISHED)
-        _spawn(_delayed_room_cleanup(
-            room_code, room, EMPTY_LOBBY_TTL_SECONDS if may_return else EMPTY_GAME_TTL_SECONDS
-        ))
+        delay = EMPTY_LOBBY_TTL_SECONDS if may_return else EMPTY_GAME_TTL_SECONDS
+        if room.daily_day and left:
+            delay = 0  # so the app shows their result straight away
+        _spawn(_delayed_room_cleanup(room_code, room, delay))
         return
 
     if in_lobby:
@@ -1436,6 +1507,10 @@ async def websocket_endpoint(
     room = rooms.get(room_code)
     if not room:
         await refuse("Room not found")
+        return
+    if room.daily and not socket_identity_ok(user_id, ticket, need_ticket=True):
+        # Without proof, anyone could use up someone else's one try.
+        await refuse(UNPROVEN_ACCOUNT_MESSAGE)
         return
 
     # Sanitize the player name from the URL path
@@ -1819,6 +1894,12 @@ async def websocket_endpoint(
                         "data": {"message": "That power-up can't be used in this mode."},
                     })
                     continue
+                if room.daily:
+                    await send_to(websocket, {
+                        "type": "ERROR",
+                        "data": {"message": "No power-ups in the Daily Challenge, so it's fair for everyone."},
+                    })
+                    continue
                 if player_name in room.answers_this_round:
                     continue
                 round_key = f"{player_name}:{pid}"
@@ -1955,6 +2036,12 @@ async def websocket_endpoint(
                         "type": "ERROR",
                         "data": {"message": "Game already started"},
                     })
+                    continue
+
+                if room.daily:
+                    problem = await _start_daily(room)
+                    if problem:
+                        await send_to(websocket, {"type": "ERROR", "data": {"message": problem}})
                     continue
 
                 # Rate-limit quiz generation (uses last-IP)

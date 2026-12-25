@@ -250,7 +250,7 @@
           </div>
           <div class="solo-stat">
             <span id="solo-high-score" style="display:block;font-family:var(--font-pixel);font-size:12px;line-height:1.4;margin-bottom:6px;">0</span>
-            <span style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:rgba(255,255,255,0.6);">HIGH SCORE</span>
+            <span id="solo-high-label" style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:rgba(255,255,255,0.6);">HIGH SCORE</span>
           </div>
         </div>
         <p id="solo-best-note" style="margin-top:16px;font-family:var(--font-body);font-size:13px;font-weight:800;color:var(--green);text-align:center;"></p>
@@ -347,6 +347,8 @@ function onResultsShow() {
 
   const topicEl = document.getElementById('results-topic');
   if (topicEl) topicEl.textContent = "🎯 " + (State.topic || "Trivia");
+
+  document.getElementById('play-again-btn').innerHTML = Daily.isOn() ? "TODAY'S BOARD" : '🔄 &nbsp;PLAY AGAIN';
 
   const isSolo  = State.playMode === 'solo';
   const isTeam  = State.playMode === 'team';
@@ -789,6 +791,12 @@ function _renderSoloResult() {
   const accuracy = (stats.accuracy_percentages && stats.accuracy_percentages[State.playerName]) || 0;
   const correct  = (stats.correct_answers      && stats.correct_answers[State.playerName])      || 0;
   const total    = stats.total_questions || State.totalQ || 10;
+  const isDaily = Daily.isOn();
+  document.getElementById('solo-high-label').textContent = isDaily ? "TODAY'S PLACE" : 'HIGH SCORE';
+  if (isDaily) {
+    _renderDailyResult(score, accuracy, correct, total);
+    return;
+  }
   const storageKey = "forge.solo.highScore." + (State.mode || 'medium');
   let prev = 0;
   try { prev = Number(localStorage.getItem(storageKey)) || 0; } catch {}
@@ -799,6 +807,19 @@ function _renderSoloResult() {
   document.getElementById('solo-high-score').textContent  = highScore.toLocaleString();
   document.getElementById('solo-best-note').textContent   = score > prev ? 'NEW PERSONAL BEST!' : 'KEEP IT UP!';
   document.getElementById('my-result-rank').textContent   = 'SOLO MODE';
+}
+
+/** The daily challenge is a Solo game with a place on the day's board instead of a high score. */
+function _renderDailyResult(score, accuracy, correct, total) {
+  Daily.finished(score, correct);
+  const day  = State.resultStats?.daily;
+  const mine = day?.mine;
+  document.getElementById('lb-card-title').textContent   = 'HOW YOU DID';
+  document.getElementById('my-result-score').textContent = score.toLocaleString();
+  document.getElementById('my-result-rank').textContent  = '';
+  document.getElementById('solo-accuracy').textContent   = accuracy + '% (' + correct + '/' + total + ')';
+  document.getElementById('solo-high-score').textContent = mine ? '#' + mine.rank + ' of ' + day.players : '–';
+  document.getElementById('solo-best-note').textContent  = day ? 'Next challenge in ' + Daily.timeLeft(day.seconds_left) : '';
 }
 
 /* ── PODIUM ──────────────────────────────────────────────── */
@@ -944,6 +965,7 @@ async function _playAgainWithGroup() {
 }
 
 async function resultsPlayAgain() {
+  if (Daily.isOn()) { goTo('daily'); return; }
   if (_isGroupMode() && State.roomCode) {
     if (_playAgainBusy) return;
     _playAgainBusy = true;

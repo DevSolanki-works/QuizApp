@@ -171,11 +171,12 @@ def create_play_ticket(user_id: str) -> dict:
     }
 
 
-def socket_identity_ok(user_id: str | None, ticket: str | None) -> bool:
+def socket_identity_ok(user_id: str | None, ticket: str | None, need_ticket: bool = False) -> bool:
     """Whether a game socket may act as `user_id`.
 
     Until WS_REQUIRE_TICKET is on, app versions that don't send a ticket are
     let through as before. A ticket for a different account never is.
+    `need_ticket` is for things those versions don't have.
     """
     if not user_id:
         return True  # guest
@@ -187,7 +188,7 @@ def socket_identity_ok(user_id: str | None, ticket: str | None) -> bool:
             return claims.get("sub") == user_id
         except pyjwt.PyJWTError:
             pass  # expired or malformed: same as no ticket
-    if settings.WS_REQUIRE_TICKET:
+    if settings.WS_REQUIRE_TICKET or need_ticket:
         return False
     logger.info("Game socket without a valid play ticket")
     return True

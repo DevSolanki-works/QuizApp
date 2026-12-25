@@ -201,6 +201,17 @@
     color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
   }
 
+  /* ── DAILY CHALLENGE ───────────────────────────────────── */
+  .h-daily-row { display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
+  .h-daily-card {
+    background: #2338B5; border-radius: 12px; padding: 13px 16px;
+    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .h-daily-card:active { filter: brightness(1.12); }
+  .h-daily-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow); }
+  .h-daily-desc { font-weight: 800; font-size: 13px; line-height: 1.4; color: rgba(255,255,255,0.85); }
+
   .h-solo-arrow {
     width: 34px; height: 34px; background: var(--yellow);
     border-radius: 8px;
@@ -243,14 +254,6 @@
   .h-badge-live { background: rgba(6,214,160,0.15);   color: var(--green);  border-color: rgba(6,214,160,0.3); }
   .h-badge-hot  { background: rgba(239,35,60,0.15);   color: var(--red);    border-color: rgba(239,35,60,0.3); }
   .h-badge-soon { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.1); }
-
-  /* ── PAGE DOTS ─────────────────────────────────────────── */
-  .h-page-dots {
-    display: flex; gap: 5px; justify-content: center; flex-shrink: 0;
-  }
-
-  .h-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.12); }
-  .h-dot.active { background: var(--yellow); width: 18px; border-radius: 3px; }
 
   /* ── HOW TO PLAY LINK ──────────────────────────────────── */
 
@@ -610,12 +613,9 @@
     .h-mode-card { padding: 11px 9px; gap: 5px; }
     .h-mode-icon { font-size: 18px; }
 
-    .h-lucky-card { padding: 11px 12px; gap: 10px; }
+    .h-daily-row { gap: 10px; }
+    .h-daily-card, .h-lucky-card { padding: 11px 12px; gap: 10px; }
     .h-lucky-icon { font-size: 22px; }
-
-    .h-page-dots { gap: 4px; }
-    .h-dot { width: 5px; height: 5px; }
-    .h-dot.active { width: 16px; }
 
     .h-bottom-nav { padding-top: 4px; }
     .h-nav-item { gap: 3px; min-height: 48px; }
@@ -625,13 +625,15 @@
   /* Tablet landscape: four across, so every mode fits without scrolling */
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
     .h-modes-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .h-daily-row { flex-direction: row; }
+    .h-daily-row > * { flex: 1; }
   }
 
   @media (max-width: 360px), (max-height: 700px) {
     .h-forge-title { font-size: 22px; letter-spacing: 4px; }
     .h-stats { gap: 5px; }
     .h-stat { padding: 7px 4px; }
-    .h-solo-card, .h-lucky-card { padding-left: 10px; padding-right: 10px; }
+    .h-solo-card, .h-daily-card, .h-lucky-card { padding-left: 10px; padding-right: 10px; }
   }
 </style>
 
@@ -737,23 +739,26 @@
       </div>
     </div>
 
+    <div class="h-daily-row z1">
+    <!-- DAILY CHALLENGE — hidden until the server says there is one -->
+    <div class="h-daily-card z1" id="h-daily-card" style="display:none;" onclick="hEnterDaily()">
+      <div class="h-lucky-info">
+        <span class="h-daily-name">DAILY CHALLENGE</span>
+        <span class="h-daily-desc" id="h-daily-desc"></span>
+      </div>
+      <div class="h-solo-arrow">▶︎</div>
+    </div>
+
     <!-- LUCKY DRAW BANNER -->
     <div class="h-lucky-card z1" onclick="hEnterLuckyDraw()">
       <span class="h-lucky-icon">🎡</span>
       <div class="h-lucky-info">
         <span class="h-lucky-name">DAILY LUCKY DRAW</span>
-        <span class="h-lucky-desc">FREE SPIN EVERY DAY · WIN COINS & TICKETS</span>
+        <span class="h-lucky-desc">FREE SPIN · COINS & TICKETS</span>
       </div>
       <div class="h-solo-arrow">▶︎</div>
     </div>
-
-    <!-- PAGE DOTS -->
-    <div class="h-page-dots">
-      <div class="h-dot active"></div>
-      <div class="h-dot"></div>
-      <div class="h-dot"></div>
     </div>
-
   </div>
 
   <!-- BOTTOM NAV — order: RANKS · SHOP · HOME(center) · PROFILE · SETTINGS -->
@@ -1367,6 +1372,8 @@ function _hRenderCurrency() {
 /* ── STATS (async) ────────────────────────────────────────── */
 
 async function _hLoadStats() {
+  _hLoadDaily();
+
   // Win rate from localStorage
   try {
     const wins   = Number(localStorage.getItem('forge_stat_wins')   || 0);
@@ -1593,6 +1600,25 @@ function hEnterLuckyDraw() {
     return;
   }
   goTo('lucky-draw');
+}
+
+function hEnterDaily() {
+  Sound.click();
+  goTo('daily');
+}
+
+async function _hLoadDaily() {
+  const card = document.getElementById('h-daily-card');
+  const desc = document.getElementById('h-daily-desc');
+  const today = await Daily.load();
+  card.style.display = today ? 'flex' : 'none';
+  if (!today) return;
+  if (!today.played) {
+    desc.textContent = 'Ten questions, the same for everyone';
+    return;
+  }
+  const place = today.mine?.rank ? `#${today.mine.rank} of ${today.players.toLocaleString()} · ` : 'Done · ';
+  desc.textContent = `${place}next in ${Daily.timeLeft(today.seconds_left)}`;
 }
 
 function hEnterDuel() {

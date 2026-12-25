@@ -1033,7 +1033,7 @@ function onGameShow() {
   const topicEl = document.getElementById('game-topic-label');
   if (topicEl) {
     const modeLabel = (State.mode || 'medium').toUpperCase();
-    topicEl.textContent = State.topic ? `${State.topic} · ${modeLabel}` : modeLabel;
+    topicEl.textContent = Daily.isOn() ? State.topic : State.topic ? `${State.topic} · ${modeLabel}` : modeLabel;
   }
 
   // Team banner setup — reused as a live YOU-vs-OPPONENT bar in duels
@@ -1662,7 +1662,7 @@ function _puRenderBar() {
   const usable = PU_CATALOG.filter(p =>
     (isDuel || !p.duelOnly) && Number(inv[p.id] || 0) > 0
   );
-  const show = !!State.user && usable.length > 0;
+  const show = !!State.user && usable.length > 0 && !Daily.isOn();
   document.getElementById('game-wrap')?.classList.toggle('has-powerups', show);
   if (!show) { bar.style.display = 'none'; return; }
 
@@ -1858,7 +1858,7 @@ async function _onGameOver(data) {
     // strings instead, which is Firebase's own recommended pattern.
     const isQuickPick = typeof isQuickPickTopic === 'function' ? isQuickPickTopic(State.topic || '') : false;
     Analytics.track('game_completed', {
-      play_mode: State.playMode,
+      play_mode: Daily.isOn() ? 'daily' : State.playMode,
       score: myScore,
       total_questions: data.total_questions || State.totalQ,
       is_quick_pick: isQuickPick ? 'true' : 'false',
@@ -1919,8 +1919,12 @@ function leaveModalOpen() {
     items.push('☠️ You forfeit — opponent wins the pot');
     items.push('🏆 −5 trophies for the loss');
   }
-  items.push('📊 All score progress this round');
-  if (isSolo) {
+  if (Daily.isOn()) {
+    items.push("📅 Today's one try. Your score so far is what counts");
+  } else {
+    items.push('📊 All score progress this round');
+  }
+  if (isSolo && !Daily.isOn()) {
     items.push('💰 Coin rewards for this session');
   }
   if (isMulti) {
@@ -1945,7 +1949,7 @@ function leaveModalClose() {
 
 function leaveModalConfirm() {
   if (typeof Analytics !== 'undefined') {
-    Analytics.track('game_abandoned', { play_mode: State.playMode, question_index: _qIndex });
+    Analytics.track('game_abandoned', { play_mode: Daily.isOn() ? 'daily' : State.playMode, question_index: _qIndex });
   }
   leaveModalClose();
   _stopTimer();
