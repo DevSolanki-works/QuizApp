@@ -35,6 +35,8 @@
   <link rel="preconnect" href="https://pagead2.googlesyndication.com" />
   <link href="vendor/fonts.css" rel="stylesheet" />
 
+  <!-- First, and not deferred, so it also hears errors during launch -->
+  <script src="crash-reports.js"></script>
   <script src="platform.js"></script>
   <script>window.ForgePlatform && window.ForgePlatform.loadAdSense();</script>
 
@@ -1121,11 +1123,13 @@ async function goTo(name, skipHash = false) {
       el.dataset.loaded = 'true';
       el.querySelectorAll('script').forEach(old => {
         const s = document.createElement('script');
-        s.textContent = old.textContent;
+        // Names the file in error stacks, instead of every screen being index.html
+        s.textContent = `${old.textContent}\n//# sourceURL=${cfg.file}`;
         document.body.appendChild(s);
       });
     } catch (e) {
       console.error('[Router] Failed to load screen:', name, e);
+      CrashReports.record(e, `load screen ${name}`);
       Toast.error('Failed to load screen. Please refresh.');
       return;
     }
@@ -2192,6 +2196,7 @@ function waitForSupabase(timeoutMs = 3000) {
     if (_bootFinished) return;
     const errors = window.__forgeBootErrors || [];
     console.error('[Boot] Timed out after 8s.', errors);
+    CrashReports.record(new Error(errors.length ? 'errors during launch' : 'no error, probably a hung request'), 'launch took over 8s');
     _dismissSplash();
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const homeEl = document.getElementById('screen-home');

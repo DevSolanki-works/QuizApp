@@ -115,6 +115,17 @@ Wrapper: `frontend/app/analytics.js`, via `@capacitor-firebase/analytics`. Metho
 - `ad_reward_granted` (trigger, amount) — wired on all rewarded-ad success paths: `entry_fee_recovery`, `double_winnings`, `solo_double_coins`, `streak_saver`, `shop_watch_for_ticket`.
 - `Analytics.identify(userId)` on sign-in, `Analytics.reset()` on sign-out.
 
+### Crash reports — Firebase Crashlytics (free on the Spark plan)
+
+Dashboard: Firebase console, project `forgeai-trivia-showdown`, Crashlytics. Plugin: `@capacitor-firebase/crashlytics`, same version line as the other two Firebase plugins.
+
+- **Native crashes** need no code. The Android `-ndk` line in `app/build.gradle` adds native signals, which is how a dying WebView takes the app down.
+- **JavaScript errors** never crash the app, so `frontend/app/crash-reports.js` sends them as "non-fatal". It covers uncaught errors by itself; for an error you catch and that breaks a feature, call `CrashReports.record(e, 'what failed')`. Lost-connection errors are left out on purpose.
+- **Privacy:** no user ID, names, topics or room codes in a report. The privacy page and both store forms say so.
+- **iPhone symbols:** the last Xcode build phase uploads them. If it breaks, the Codemagic log says "Crashlytics symbol upload failed" and reports show addresses instead of names.
+- **Check a release:** tap the Settings title seven times, close and reopen the app, and "Test report from Settings" shows up under non-fatals within a few minutes.
+- **After pulling a change to `package.json`, run `npm ci` before `npx cap sync`,** or the build misses the new plugin.
+
 **Not yet tracked:** Team mode game lifecycle, lobby abandonment (room created/joined but never started), Shop views without purchase, Daily Reward claims as a dedicated event, sign-in/sign-out as dedicated events.
 
 ---
