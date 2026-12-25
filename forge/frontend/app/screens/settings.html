@@ -312,6 +312,12 @@
     -webkit-tap-highlight-color: transparent;
   }
   .settings-link:active { color: var(--yellow); }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .settings-scroll { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start; align-content: start; }
+    .settings-footer { grid-column: 1 / -1; }
+  }
 </style>
 
 <div class="settings-wrap">
