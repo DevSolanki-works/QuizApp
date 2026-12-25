@@ -4,7 +4,7 @@ ai.py — Gemini AI service for quiz question generation.
 FLOW:
   1. Ask GEMINI_MODEL for a quiz as JSON, one true fact per question.
   2. Drop unusable questions and shuffle where each correct answer sits.
-  3. If the model fails, is slow or replies with junk, ask GEMINI_BACKUP_MODEL.
+  3. If the model fails, is slow or replies with junk, ask it once more.
   4. Return exactly 10 Question objects, or raise so the player is refunded.
 
 This calls Gemini's REST API directly. Google retired the old
@@ -29,9 +29,9 @@ logger = logging.getLogger(__name__)
 QUIZ_SIZE = 10
 # A few spares, so one unusable question doesn't cost the whole quiz.
 QUESTIONS_REQUESTED = 12
-# Main model, then backup. The main one usually takes 3 seconds and the backup 8.
+# Seconds for each try. A quiz usually takes 3.
 # Together they have to fit inside websocket.GENERATION_TIMEOUT_SECONDS.
-ATTEMPT_TIMEOUTS = (11, 17)
+ATTEMPT_TIMEOUTS = (14, 14)
 MAX_OUTPUT_TOKENS = 8192
 
 # ── Prompt ────────────────────────────────────────────────────────────────────
@@ -206,16 +206,16 @@ async def generate_questions(topic: str) -> List[Question]:
     """
     Write a quiz of QUIZ_SIZE questions on any topic.
 
-    The backup model takes over when the main one fails, so a retired model or
-    an outage doesn't stop games. Raises RuntimeError when both fail.
+    A failed try is repeated once, so one bad reply doesn't stop a game.
+    Raises RuntimeError when both tries fail.
     """
     if not settings.GEMINI_API_KEY:
         logger.warning("Gemini is not configured; using fallback questions for topic '%s'", topic)
         return [Question(**item) for item in FALLBACK_QUESTIONS]
 
     async with httpx.AsyncClient(timeout=max(ATTEMPT_TIMEOUTS)) as client:
-        models = (settings.GEMINI_MODEL, settings.GEMINI_BACKUP_MODEL)
-        for model, timeout in zip(models, ATTEMPT_TIMEOUTS):
+        model = settings.GEMINI_MODEL
+        for timeout in ATTEMPT_TIMEOUTS:
             try:
                 text, _ = await asyncio.wait_for(
                     ask_gemini(client, model, QUIZ_INSTRUCTIONS, f"TOPIC: {topic}"),
@@ -230,4 +230,4 @@ async def generate_questions(topic: str) -> List[Question]:
             logger.info("%s wrote a quiz on '%s'", model, topic)
             return questions
 
-    raise RuntimeError("no model could write this quiz")
+    raise RuntimeError(f"{model} could not write this quiz")

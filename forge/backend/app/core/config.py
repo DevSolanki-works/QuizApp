@@ -19,10 +19,8 @@ class Settings(BaseSettings):
     # Gemini API key — optional for local fallback mode.
     GEMINI_API_KEY: str = ""
 
-    # Optional: override the model name without redeploying
-    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    # Used when the main model fails or takes too long.
-    GEMINI_BACKUP_MODEL: str = "gemini-3.8-flash"
+    # Chosen for its price. Ask the owner before moving to a dearer model.
+    GEMINI_MODEL: str = "gemini-2.5-flash-lite"
 
     # Milestone 17: Google Auth
     GOOGLE_CLIENT_ID: str = ""
