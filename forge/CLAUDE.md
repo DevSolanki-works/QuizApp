@@ -63,6 +63,13 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 2. **`Interstitial`** — plain, non-rewarded. Preloaded at boot. Now the ONLY interstitial format actually used (see below).
 3. **`RewardedInterstitial`** — fully built and functional (confirmed exact plugin method/event names against `node_modules`), but **currently unused/dormant**. Real usage data showed poor player understanding/engagement with this format, and free generations are already abundant via other sources — not worth the added complexity right now. Code is intentionally left intact for future revival with a higher-value reward. **Do NOT auto-preload this at boot** — nothing calls it currently, preloading would be a 100% wasted ad request.
 
+### Unity Ads mediation (Android and iPhone)
+
+- **Android:** the adapter line in `android/app/build.gradle`.
+- **iPhone:** a package reference inside `ios/App/App.xcodeproj`, pinned to the commit of adapter 4.21.0.0. **Don't add it to `CapApp-SPM/Package.swift`:** `cap sync ios` rewrites that file on every build. The `-ObjC` linker flag must stay, because Google's SDK finds the adapter by class name and the linker drops it otherwise, with no error.
+- **Keep `@capacitor-community/admob` at exactly 8.2.1** unless there is a reason to move. It pins Google's iPhone SDK to 13.11.0, the version adapter 4.21.0.0 was built with. From 8.3 on it adds a third-party native package (`webview-native-ui`) we have no use for, and 9.x needs Capacitor 9.
+- Since 8.1 the plugin keeps one ad per ad unit and drops it when the ad closes. **Load the next ad after the close event, never while one is on screen,** or every second ad fails.
+
 ### Current Ad Triggers, By Mode — FINAL architecture (tap-driven only, no background timers)
 
 **Solo Mode (Quick Pick AND Custom Topic — both, per current spec):**
@@ -107,6 +114,17 @@ Wrapper: `frontend/app/analytics.js`, via `@capacitor-firebase/analytics`. Metho
 - `game_abandoned` (play_mode, question_index) — fires on Leave Game. Best available drop-off signal.
 - `ad_reward_granted` (trigger, amount) — wired on all rewarded-ad success paths: `entry_fee_recovery`, `double_winnings`, `solo_double_coins`, `streak_saver`, `shop_watch_for_ticket`.
 - `Analytics.identify(userId)` on sign-in, `Analytics.reset()` on sign-out.
+
+### Crash reports — Firebase Crashlytics (free on the Spark plan)
+
+Dashboard: Firebase console, project `forgeai-trivia-showdown`, Crashlytics. Plugin: `@capacitor-firebase/crashlytics`, same version line as the other two Firebase plugins.
+
+- **Native crashes** need no code. The Android `-ndk` line in `app/build.gradle` adds native signals, which is how a dying WebView takes the app down.
+- **JavaScript errors** never crash the app, so `frontend/app/crash-reports.js` sends them as "non-fatal". It covers uncaught errors by itself; for an error you catch and that breaks a feature, call `CrashReports.record(e, 'what failed')`. Lost-connection errors are left out on purpose.
+- **Privacy:** no user ID, names, topics or room codes in a report. The privacy page and both store forms say so.
+- **iPhone symbols:** the last Xcode build phase uploads them. If it breaks, the Codemagic log says "Crashlytics symbol upload failed" and reports show addresses instead of names.
+- **Check a release:** tap the Settings title seven times, close and reopen the app, and "Test report from Settings" shows up under non-fatals within a few minutes.
+- **After pulling a change to `package.json`, run `npm ci` before `npx cap sync`,** or the build misses the new plugin.
 
 **Not yet tracked:** Team mode game lifecycle, lobby abandonment (room created/joined but never started), Shop views without purchase, Daily Reward claims as a dedicated event, sign-in/sign-out as dedicated events.
 

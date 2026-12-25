@@ -164,6 +164,7 @@ const Interstitial = {
   _loaded: false,
   _loadedAt: 0,
   _loadPromise: null,
+  _closeListeners: null,
   TEST_AD_UNIT_ID: 'ca-app-pub-3940256099942544/1033173712',
   TEST_AD_UNIT_ID_IOS: 'ca-app-pub-3940256099942544/4411468910',
   PROD_AD_UNIT_ID: 'ca-app-pub-4922314688440658/3840946730',
@@ -208,6 +209,22 @@ const Interstitial = {
     return this._loadPromise;
   },
 
+  /**
+   * Load the next ad only once this one has closed. The plugin keeps one ad
+   * per ad unit and drops it on close, so an ad loaded while another is still
+   * on screen would be thrown away with it.
+   */
+  _listenForClose(plugin) {
+    if (!this._closeListeners) {
+      const reload = () => { this._loaded = false; this._preload(); };
+      this._closeListeners = Promise.all([
+        plugin.addListener('interstitialAdDismissed', reload),
+        plugin.addListener('interstitialAdFailedToShow', reload),
+      ]);
+    }
+    return this._closeListeners;
+  },
+
   async show() {
     const plugin = this._plugin;
     if (!plugin || !window.Capacitor?.isNativePlatform?.()) return false;
@@ -219,9 +236,9 @@ const Interstitial = {
     }
     if (!this._isReady) return false;
     try {
+      await this._listenForClose(plugin);
       await plugin.showInterstitial();
       this._loaded = false;
-      this._preload();
       return true;
     } catch (e) {
       console.warn('[Interstitial] Show failed:', e);
