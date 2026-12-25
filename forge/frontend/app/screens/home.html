@@ -573,13 +573,22 @@
     color: rgba(255,255,255,0.75); line-height: 1.4;
   }
 
-  @media (max-width: 390px), (max-height: 760px) {
+  /* Narrow phones: only the top bar runs out of width */
+  @media (max-width: 390px) {
     .h-topbar { padding: 10px 12px 8px; }
     .h-profile { gap: 8px; }
     .h-avatar { width: 34px; height: 34px; }
     .h-topbar-right { gap: 4px; }
     .h-currency-pill { padding: 4px 6px; }
+  }
 
+  /* Tall phones: spread the sections over the free height */
+  @media (max-width: 699px) and (min-height: 761px) {
+    .h-main { justify-content: space-between; }
+  }
+
+  /* Short screens: tighten everything so it fits */
+  @media (max-height: 760px) {
     .h-main { padding: 14px 12px 10px; gap: 10px; }
     .h-forge-title { font-size: 24px; letter-spacing: 5px; }
     .h-forge-sub { letter-spacing: 0.5px; }

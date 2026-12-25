@@ -191,6 +191,12 @@
     font-family: var(--font-body); font-size: 14px; font-weight: 700;
     color: rgba(255,255,255,0.7); line-height: 1.7;
   }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .shop-pu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .shop-ticket-card .shop-buy-btn { max-width: 420px; }
+  }
 </style>
 
 <div class="shop-wrap">

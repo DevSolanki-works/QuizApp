@@ -199,6 +199,17 @@
     to   { transform: translate(-50%, -140px) scale(1.25); opacity: 0; }
   }
   .duel-rematch-note { font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.7); text-align: center; letter-spacing: 0.5px; line-height: 2; }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .results-main-content { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+    #team-winner-section, #duel-result-section { grid-column: 1 / -1; }
+    #classic-podium-wrap { grid-column: 1; grid-row: 3; }
+    .my-result-card { grid-column: 1; grid-row: 4; }
+    .results-lb-card { grid-column: 2; grid-row: 3 / span 2; }
+    .results-actions { max-width: 640px; }
+    .results-header { padding: 14px 0 4px; }
+  }
 </style>
 
 <div class="results-wrap" id="results-wrap">
