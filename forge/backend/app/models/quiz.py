@@ -73,6 +73,7 @@ class Question(BaseModel):
     question: str = Field(..., description="The question text")
     options: list[str] = Field(..., min_length=4, max_length=4)
     correct_index: int = Field(..., ge=0, le=3)
+    source: str = ""  # who wrote it: "bank" or a model name; never sent to players
 
 
 class Player(BaseModel):

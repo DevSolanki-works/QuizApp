@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     # Optional: override the model name without redeploying
     GEMINI_MODEL: str = "gemini-2.5-flash-lite"
+    # Used when the main model fails or takes too long.
+    GEMINI_BACKUP_MODEL: str = "gemini-3.5-flash-lite"
 
     # Milestone 17: Google Auth
     GOOGLE_CLIENT_ID: str = ""
