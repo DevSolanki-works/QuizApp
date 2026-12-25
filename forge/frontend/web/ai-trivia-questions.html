@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>How AI Generates Trivia Questions (And Why They're Surprisingly Good) — Forge</title>
-  <meta name="description" content="Discover how Google Gemini AI generates fresh, unique trivia on any topic. Learn why AI beats static databases and how validation ensures quality on Forge." />
+  <meta name="description" content="Discover how Claude, an AI model by Anthropic, generates fresh, unique trivia on any topic. Learn why AI beats static databases and how validation ensures quality on Forge." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="https://forgetrivia.online/ai-trivia-questions.html" />
   <meta property="og:type" content="article" />
   <meta property="og:title" content="How AI Generates Trivia Questions (And Why They're Surprisingly Good)" />
-  <meta property="og:description" content="A CS student explains how Google Gemini generates, validates, and serves fresh trivia questions in real time." />
+  <meta property="og:description" content="A CS student explains how AI generates, validates, and serves fresh trivia questions in real time." />
   <meta property="og:url" content="https://forgetrivia.online/ai-trivia-questions.html" />
   <script src="platform.js"></script>
   <script>window.ForgePlatform && window.ForgePlatform.loadAdSense();</script>
@@ -243,7 +243,7 @@
       <p class="breadcrumb"><a href="/">Home</a> › How AI Works</p>
       <h1>How AI Generates Trivia Questions (And Why They're Surprisingly Good)</h1>
       <p>If you've played trivia games for a while, you've probably noticed a pattern. You start seeing the same questions pop up again and again. "What's the capital of Australia?" (Canberra, not Sydney — a classic trap). After a while, it stops being trivia and starts feeling like a memory test of a dusty database.</p>
-      <p>That's exactly why I built <a href="https://forgetrivia.online">Forge: AI Trivia Showdown</a> differently. Instead of pulling from a static database of pre-written questions, Forge uses <strong>Google Gemini AI</strong> to generate fresh, dynamic trivia on the fly. As the CS student who built this system, I want to show you exactly how it works — and why it produces questions that are genuinely challenging.</p>
+      <p>That's exactly why I built <a href="https://forgetrivia.online">Forge: AI Trivia Showdown</a> differently. Instead of pulling from a static database of pre-written questions, Forge uses <strong>Claude, an AI model made by Anthropic,</strong> to generate fresh, dynamic trivia on the fly. As the CS student who built this system, I want to show you exactly how it works — and why it produces questions that are genuinely challenging.</p>
     </article>
 
     <div class="article-body">
@@ -268,10 +268,10 @@
 
       <p>AI solves all three problems simultaneously: no repetition, always fresh, and infinite topics. But how does it actually work?</p>
 
-      <h2>How Google Gemini Understands Topics and Generates Questions</h2>
-      <p>At the core of Forge is <strong>Google Gemini</strong>, a state-of-the-art large language model (LLM). Think of Gemini as having processed a massive portion of the public internet — encyclopedias, news articles, scientific papers, Wikipedia, and more. It doesn't "know" facts in the human sense, but it has built a statistical model of how words, concepts, and relationships connect.</p>
-      <p>When you ask Forge to generate trivia about "the Roman Empire," Gemini doesn't look up a fact. Instead, it draws on its internal representation of that topic — the emperors, the battles, the architecture, the fall — and generates a question that fits the patterns it has learned. This is fundamentally different from database lookup.</p>
-      <p>The magic happens through <strong>prompt engineering</strong>. The prompt tells Gemini exactly what we need: a specific difficulty level, four answer options with exactly one correct answer, plausible distractors, and a JSON format we can parse programmatically. Gemini produces a structured response that flows directly into the game.</p>
+      <h2>How Claude Understands Topics and Generates Questions</h2>
+      <p>At the core of Forge is <strong>Claude</strong>, a large language model (LLM) made by Anthropic. Think of Claude as having processed a massive portion of the public internet — encyclopedias, news articles, scientific papers, Wikipedia, and more. It doesn't "know" facts in the human sense, but it has built a statistical model of how words, concepts, and relationships connect.</p>
+      <p>When you ask Forge to generate trivia about "the Roman Empire," Claude doesn't look up a fact. Instead, it draws on its internal representation of that topic — the emperors, the battles, the architecture, the fall — and generates a question that fits the patterns it has learned. This is fundamentally different from database lookup.</p>
+      <p>The magic happens through <strong>prompt engineering</strong>. The prompt tells Claude exactly what we need: a specific difficulty level, four answer options with exactly one correct answer, plausible distractors, and a JSON format we can parse programmatically. Claude produces a structured response that flows directly into the game.</p>
 
       <h2>What Makes a Good Trivia Question?</h2>
       <p>Not all questions are created equal. A good trivia question has specific properties — and getting an AI to reliably produce them is harder than it sounds.</p>
@@ -283,7 +283,7 @@
       </ul>
 
       <h2>How Forge Instructs the AI for Medium-High Difficulty</h2>
-      <p>In Forge, I wanted questions that felt challenging but fair — not so hard that casual players feel defeated, but not so easy that trivia veterans get bored. The prompt instructs Gemini to:</p>
+      <p>In Forge, I wanted questions that felt challenging but fair — not so hard that casual players feel defeated, but not so easy that trivia veterans get bored. The prompt instructs Claude to:</p>
       <ul>
         <li>Avoid the most obvious, overused facts about a topic</li>
         <li>Reach for the second or third layer of knowledge</li>
@@ -308,10 +308,10 @@
         </ul>
       </div>
 
-      <p>If any check fails — say, Gemini returns only three options, or the correct answer index is out of range — the question is rejected immediately and never reaches the player. The system falls back to a curated question bank while logging the failure for review. This "generate-then-validate" approach eliminates the most common failure modes even if it can't catch every factual error.</p>
+      <p>If any check fails — say, Claude returns only three options, or repeats one — the question is rejected immediately and never reaches the player. Claude writes a few spare questions for exactly this reason, and the failure is logged for review. This "generate-then-validate" approach eliminates the most common failure modes even if it can't catch every factual error.</p>
 
       <h2>The Limitations of AI Trivia</h2>
-      <p>Let's be honest: AI isn't perfect. Sometimes Gemini generates a question with a subtle factual error. Sometimes a distractor is actually technically correct. These are real limitations worth acknowledging.</p>
+      <p>Let's be honest: AI isn't perfect. Sometimes Claude generates a question with a subtle factual error. Sometimes a distractor is actually technically correct. These are real limitations worth acknowledging.</p>
       <p>Why do errors happen? LLMs are statistical pattern-matchers, not truth engines. They can "hallucinate" — generate plausible-sounding but incorrect information, especially on niche topics where training data is sparse. This is why <strong>Forge is entertainment, not an encyclopedia</strong>. The occasional quirk is a trade-off for the incredible variety and freshness AI enables. And honestly, a debatable question now and then can make for a great conversation.</p>
       <p>If you spot a question that seems factually wrong, please <a href="/contact.html">let me know</a> — I genuinely read every message and use that feedback to improve the prompt and validation pipeline.</p>
 
@@ -337,8 +337,8 @@
         </div>
       </div>
 
-      <h2>Built by a Student, Powered by Gemini</h2>
-      <p>Forge started as a personal CS project — a way to explore what's possible when you combine modern AI with classic game design. Google Gemini provides the generative engine, and careful prompt engineering plus Pydantic validation provides the reliability. Together, they create a trivia experience that feels alive, fresh, and endlessly replayable.</p>
+      <h2>Built by a Student, Powered by Claude</h2>
+      <p>Forge started as a personal CS project — a way to explore what's possible when you combine modern AI with classic game design. Claude provides the generative engine, and careful prompt engineering plus Pydantic validation provides the reliability. Together, they create a trivia experience that feels alive, fresh, and endlessly replayable.</p>
       <p>Every question you see in Forge was generated just for you, in that moment, by an AI that has processed more information than any human ever could. That's a pretty remarkable foundation for a game built by a student on a laptop during semester break.</p>
 
       <div class="cta-box">

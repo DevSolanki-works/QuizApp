@@ -160,7 +160,7 @@
     <p>Forge uses the following third-party services:</p>
     <ul>
       <!-- The AI provider is named only here. Change this line if the provider changes. -->
-      <li id="ai-provider"><strong>AI provider: Google Gemini API.</strong> Used to generate trivia questions from the topic you enter. See <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">its terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>.</li>
+      <li id="ai-provider"><strong>AI provider: Anthropic (Claude API).</strong> Used to generate trivia questions from the topic you enter. See <a href="https://www.anthropic.com/legal/commercial-terms" target="_blank" rel="noopener noreferrer">its terms</a> and <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data" target="_blank" rel="noopener noreferrer">how long it keeps data</a>.</li>
       <li><strong>Google Sign-In and Sign in with Apple:</strong> Used to sign in players who want to save their progress and appear on the leaderboard.</li>
       <li><strong>Supabase:</strong> Stores sign-in records, game progress, leaderboard entries, notification tokens, and donation claims.</li>
       <li><strong>Google Cloud:</strong> Runs our game server and stores its logs and backups.</li>
@@ -191,16 +191,17 @@
     <p>When you or the game host types a trivia topic into Forge, our server sends that topic to our <a href="#ai-provider">AI provider</a>, which writes the quiz questions.</p>
     <ul>
       <li>We send only the <strong>topic text</strong>. We never send your account details, display name, or game progress.</li>
-      <li>The AI provider handles the topic under its own terms, linked in section 4.</li>
+      <li>The AI provider deletes topics and questions within 30 days, unless it has to keep them longer to enforce its safety rules or to follow the law. Its terms, linked in section 4, do not allow it to train AI models on them.</li>
       <li>Our server logs record the topic so we can find and fix problems. The log entry does not include your name or account.</li>
     </ul>
+    <p>These questions are written by an AI, not a person, and can contain mistakes. Topics that are not suitable for teenagers are turned down.</p>
     <p>Please don't enter personal information as a quiz topic.</p>
 
     <h2>7. Website vs Mobile Apps</h2>
     <p>The public website at <a href="https://forgetrivia.online">forgetrivia.online</a> is the crawlable web version of Forge and uses Google AdSense. The Android and iOS apps are packaged separately through Capacitor and use app-appropriate monetization through Google AdMob and its mediation partners. App-only game modes may be available in the mobile apps without changing the public website experience.</p>
 
     <h2>8. Children's Privacy</h2>
-    <p>Forge is a general-audience game and is not directed at children under 13. We do not knowingly collect personal information from children under 13. If you believe a child has provided us with personal information, please contact us so we can delete it.</p>
+    <p>Forge is a general-audience game and is not directed at children under 13. We follow the child privacy laws that apply to us, such as COPPA in the United States. We do not knowingly collect personal information from children under 13. If you believe a child has provided us with personal information, please contact us so we can delete it.</p>
 
     <h2>9. Data Retention</h2>
     <p>Active room data (player names, answers, and live scores) is kept in memory only while the game is running. If you sign in, we keep your account data and game progress until you delete your account. We make a backup of game progress, leaderboard entries, and donation claims every night, and each backup is deleted after 30 days.</p>

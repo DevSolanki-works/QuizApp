@@ -137,7 +137,7 @@ Dev removed it because it got almost no use. Don't rebuild it without asking. Re
 
 Real-time matchmaking within ±100 trophies, 30-second wait window with **live online-in-queue count shown** (skip straight to bot-fallback offer if count is 0, rather than a fake 30s wait), 25-coin entry fee per player (pot = 50 coins, winner takes all — reuses the existing `ROOM_ENTRY_FEE`/`_charge_room_entry_fees`/pot-split pattern already proven in Classic/Team, same shape with exactly 2 players).
 
-**Questions:** drawn from the static Quick Picks bank only (not live Gemini) — keeps Duel mode fully isolated from the ticket/generation economy, and guarantees both players get the identical question set for a fair match.
+**Questions:** drawn from the static Quick Picks bank only (not live AI) — keeps Duel mode fully isolated from the ticket/generation economy, and guarantees both players get the identical question set for a fair match.
 
 **Timer:** 15 seconds per question — shorter than standard Medium (20s) to keep real competitive pressure and reduce cheating window, but deliberately not shorter than existing Hard mode (10s) so it doesn't feel like pure reflexes over knowledge.
 
@@ -192,7 +192,7 @@ Frontend dir rule, router caching gotcha, USB debug testing flow, AdMob test-dev
 
 ## 🏗️ Technical Stack (unchanged, now includes analytics + update layers)
 
-HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 2.5 Flash-Lite (chosen for its price; ask Dev before using a dearer model or any paid test), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
+HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Claude Haiku 5.5 for custom topics (chosen for its price and because Google's Gemini terms ban apps likely used by under-18s; ask Dev before using a dearer model or any paid test; `ai.py` streams, so a game starts on question 1 while the rest are written), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
 
 ---
 
@@ -380,7 +380,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 - **⚠️ OPEN BUG (root cause found on iOS testing, fix not yet applied) — Tutorial demo 50/50 can hide the correct answer:** `puUse()`'s tutorial-only demo path simulates 50/50 using `State.currentQ.correct_index` — but the server deliberately never includes `correct_index` in the live `QUESTION` broadcast for ANY mode (anti-cheat, see `websocket.py`), only in `ANSWER_REVEAL`. So the demo's "exclude the correct answer" filter runs against `undefined`, picking 2 fully random options — sometimes the real correct one. `_onPowerup5050()`'s "defense in depth" filter is also silently broken: `Number(undefined)` is `NaN`, and `idx !== NaN` is always `true`, so it never actually filters anything. **Fix: since the tutorial reward is a flat grant (not score-based), there's no real stake in tutorial correctness — stop the demo path from touching real option buttons at all (a toast explaining the mechanic instead), and separately fix `_onPowerup5050()`'s comparison to only filter when `correct_index` is a real known integer (`Number.isInteger()` check).**
 - **⚠️ OPEN BUG (reported on iOS testing, root cause NOT yet confirmed) — Leaderboard screen sometimes shows fully blank instead of data or an error state**, after finishing a game and navigating to it. `_lbLoad()`'s existing try/catch should surface `'FAILED TO LOAD'` on any thrown error, so a truly blank screen suggests either an exception outside that try block, or a hang inside `waitForSupabase()`/`_initSupabase()`. Not yet reproduced with visible error output — next step: capture via wireless `adb logcat` (already set up from Unity Ads debugging) or a temporary on-screen `Toast.error(e.message)` fallback.
 - (All `lbUpsertPlayer`, `.single()` vs `.maybeSingle()`, Gradle/AGP, and Play Store questionnaire lessons from prior sessions remain valid and unchanged — see earlier CLAUDE.md revisions if needed for full detail, condensed here for length.)
-- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `httpx` (Gemini REST API), Firebase Admin SDK (FCM)
+- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `anthropic` (Claude API), `httpx` (Supabase), Firebase Admin SDK (FCM)
 
 ---
 
