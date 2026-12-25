@@ -1,0 +1,125 @@
+<!--
+  DAILY CHALLENGE — today's challenge, the player's result and the day's board.
+  The logic is in daily.js.
+-->
+<style>
+  .dc-card { position: relative; overflow: hidden; border-radius: 22px; padding: 20px; min-height: 210px; background: radial-gradient(circle at 84% 90%, #FFAE00 130px, var(--yellow) 131px); }
+  .dc-card > .block { position: absolute; right: 18px; bottom: 20px; }
+  .dc-card .date { font-weight: 700; font-size: 16px; }
+  .dc-card .title { font-size: 43px; line-height: 1; letter-spacing: -1.5px; margin: 8px 0 10px; }
+  .dc-card .rules { max-width: 210px; font-weight: 600; }
+  .dc-board-head { justify-content: space-between; gap: 12px; margin: 20px 0 10px; }
+  .dc-empty { text-align: center; padding: 26px 10px; color: var(--muted); }
+  .dc-foot-note { text-align: center; font-weight: 600; }
+  @media (max-height: 700px) { .dc-card { min-height: 170px; padding: 16px; } .dc-card .title { font-size: 34px; } }
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    #dc-body { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    .dc-board-head { margin-top: 4px; }
+  }
+</style>
+
+<div class="page">
+  <header class="page-head">
+    <button class="back-btn" onclick="dcBack()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1>Daily challenge</h1>
+  </header>
+  <div class="page-body" id="dc-body">
+    <div class="dc-card" id="dc-panel"></div>
+    <div id="dc-board"></div>
+  </div>
+  <div class="page-foot" id="dc-foot"></div>
+</div>
+
+<script>
+let _dcShown = 0;  // tells an answer for an earlier visit from the current one
+
+async function onDailyShow() {
+  const visit = ++_dcShown;
+  const board = document.getElementById('dc-board');
+  const foot = document.getElementById('dc-foot');
+  _dcCard('Same ten<br>for everyone', 'One try a day.', 'wow');
+  board.innerHTML = '<div class="dc-empty"><div class="dot-loader"><span></span><span></span><span></span></div></div>';
+  foot.innerHTML = '';
+  const today = await Daily.load();
+  if (visit !== _dcShown) return;
+  if (!today) {
+    board.innerHTML = '<p class="dc-empty">Couldn\'t load today\'s challenge.<br>Check your internet.</p>';
+    foot.innerHTML = '<button class="btn" onclick="Sound.click(); onDailyShow()">Try again</button>';
+    return;
+  }
+  board.innerHTML = _dcBoard(today);
+  if (today.played) _dcShowResult(today, foot);
+  else _dcInvite(today, foot);
+}
+
+function _dcCard(title, text, mood) {
+  // The challenge changes at midnight in India, so the date is India's too
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+  document.getElementById('dc-panel').innerHTML =
+    `<p class="date">${date}</p><p class="big title">${title}</p><p class="rules">${text}</p>${Art.block('red', mood, 68, 6)}`;
+}
+
+function _dcInvite(today, foot) {
+  _dcCard('Same ten<br>for everyone', State.user
+    ? `One try. ${today.coins_per_correct} coins for each right answer.`
+    : 'One try. Sign in first to earn coins and get on the board.', 'wow');
+  foot.innerHTML = `<button class="btn" id="dc-play" onclick="dcPlay()">Play today's ten</button>
+    ${State.user ? '' : _dcSignIn()}`;
+}
+
+function _dcShowResult(today, foot) {
+  const mine = today.mine;
+  if (mine) {
+    const place = mine.rank ? `, ${mine.rank}${_dcOrdinal(mine.rank)} of ${today.players.toLocaleString()}` : '';
+    _dcCard(`${mine.correct}/10<br>right`, `${mine.score.toLocaleString()} points${place}.`, mine.correct >= 7 ? 'grin' : mine.correct >= 4 ? 'happy' : 'think');
+  } else {
+    _dcCard('That was<br>today\'s try', 'A new ten comes at midnight, India time.', 'sleep');
+  }
+  const signIn = today.asGuest && !State.user;
+  foot.innerHTML = signIn
+    ? `<p class="dc-foot-note">Sign in before the next one to earn coins and get on the board.</p>
+       <button class="btn" onclick="dcSignIn()">Sign in</button>`
+    : `<p class="dc-foot-note muted">Next ten in ${Daily.timeLeft(today.seconds_left)}</p>
+       <button class="btn btn-secondary" onclick="dcBack()">Home</button>`;
+}
+
+function _dcOrdinal(n) {
+  const tens = n % 100;
+  return tens >= 11 && tens <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th';
+}
+
+function _dcSignIn() {
+  return '<button class="btn-text" onclick="dcSignIn()">Sign in</button>';
+}
+
+function _dcBoard(today) {
+  const head = `<div class="row dc-board-head"><h2>Today's best</h2><span class="small muted">Ends in ${Daily.timeLeft(today.seconds_left)}</span></div>`;
+  if (!today.top.length) return `${head}<p class="dc-empty">Nobody is on today's board yet.</p>`;
+  return `${head}<div class="list">${today.top.map((row) => `
+    <div class="standing ${row.you ? 'is-you' : ''}">
+      <span class="place">${row.rank}</span>${Art.avatar(row.name, 34)}
+      <span class="name">${_escHtml(row.name)}</span>
+      <span class="small muted">${row.correct}/10</span>
+      <span class="value">${row.score.toLocaleString()}</span>
+    </div>`).join('')}</div>`;
+}
+
+function dcPlay() {
+  Sound.click();
+  const button = document.getElementById('dc-play');
+  button.disabled = true;
+  button.textContent = 'Starting…';
+  Daily.play(() => { if (State.currentScreen === 'daily') onDailyShow(); });
+}
+
+function dcSignIn() {
+  Sound.click();
+  openSignIn();
+}
+
+function dcBack() {
+  Sound.click();
+  if (State.ws) { State.ws.close(); State.ws = null; }  // a start still under way
+  goTo('home');
+}
+</script>

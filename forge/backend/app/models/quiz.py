@@ -137,6 +137,10 @@ class Room(BaseModel):
     # Results owed to players who were offline when the game ended.
     missed_results: dict[str, dict] = Field(default_factory=dict)
 
+    # ── Daily challenge fields ─────────────────────────────────────────────────
+    daily: bool = False   # a Solo room that plays today's shared questions
+    daily_day: str = ""   # the day it is being played for, once started
+
     # ── Team mode fields ───────────────────────────────────────────────────────
     # teams: { player_name → team_id }  where team_id is "A" or "B"
     teams: dict[str, str] = Field(default_factory=dict)

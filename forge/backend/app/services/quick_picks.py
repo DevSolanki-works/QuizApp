@@ -215,3 +215,28 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
         for row in selected:
             recent.append(row["question"])
         return [_shuffled(row) for row in selected]
+
+
+def mixed_questions(count: int, avoid: set[str]) -> list[Question]:
+    """
+    Return questions spread evenly over every topic, leaving out those in `avoid`.
+
+    Raises ValueError if the bank can't supply that many.
+    """
+    asked = set(avoid)
+    pools = []
+    for topic_rows in _load_bank().values():
+        pool = [row for row in topic_rows if row["question"] not in asked]
+        asked.update(row["question"] for row in pool)  # some are filed under two topics
+        random.shuffle(pool)
+        pools.append(pool)
+    random.shuffle(pools)
+
+    chosen: list[dict[str, Any]] = []
+    while len(chosen) < count and any(pools):
+        chosen += [pool.pop() for pool in pools if pool]
+    if len(chosen) < count:
+        raise ValueError(f"The bank has {len(chosen)} questions to mix, need {count}.")
+    chosen = chosen[:count]
+    random.shuffle(chosen)
+    return [_shuffled(row) for row in chosen]

@@ -20,7 +20,7 @@
     });
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1B2EAD" />
+  <meta name="theme-color" content="#FFFFFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Forge is a free AI trivia game where you create live quizzes on any topic, play solo or with friends, and compete through real-time multiplayer rooms." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -34,6 +34,7 @@
 
   <link rel="preconnect" href="https://pagead2.googlesyndication.com" />
   <link href="vendor/fonts.css" rel="stylesheet" />
+  <link href="look.css" rel="stylesheet" />
 
   <script src="platform.js"></script>
   <script>window.ForgePlatform && window.ForgePlatform.loadAdSense();</script>
@@ -86,475 +87,26 @@
   <script src="push.js"></script>
   <script src="invite.js"></script>
   <script src="review.js"></script>
+  <script src="daily.js"></script>
 
-  <style>
-    /* ══════════════════════════════════════════════════════
-       CSS VARIABLES — FORGE QUIZ THEME
-       ══════════════════════════════════════════════════════ */
-    :root {
-      --bg:           #0D1B8E;
-      --bg-mid:       #1B2EAD;
-      --bg-light:     #2540CC;
-      --white:        #FFFFFF;
-      --off-white:    #EEF2FF;
-      --text-dark:    #1A1A2E;
-
-      --yellow:       #FFD93D;
-      --yellow-dark:  #E6B800;
-      --green:        #06D6A0;
-      --red:          #EF233C;
-      --purple:       #9B5DE5;
-
-      --opt-a:        #E63946;
-      --opt-b:        #2196F3;
-      --opt-c:        #06D6A0;
-      --opt-d:        #9B5DE5;
-
-      --font-pixel:   'Press Start 2P', monospace;
-      --font-body:    'Nunito', sans-serif;
-
-      --max-w:        430px;
-      --desktop-w:    1024px;
-      --sheet-w:      min(var(--max-w), 640px); /* pop-up sheets stay readable on wide screens */
-      --radius-sm:    8px;
-      --radius-md:    14px;
-      --radius-lg:    20px;
-      --radius-pill:  999px;
-
-      --footer-h:     0px;
-      --header-h:     0px;
-
-      /* How much .screen (and the sheets/toasts outside it) are scaled up.
-         Text sizes are set for phones; bigger devices scale the whole
-         layout instead of stretching a phone column. */
-      --ui-zoom:      1;
-    }
-
-    /* Tablets, portrait: the column fills the full width */
-    @media (min-width: 700px) and (min-height: 700px) {
-      :root { --ui-zoom: 1.4; --max-w: 640px; }
-    }
-    @media (min-width: 1000px) and (min-height: 1200px) {
-      :root { --ui-zoom: 1.75; }
-    }
-    /* Tablets, landscape: height is what runs out, so scale less and let
-       the screens use the full width */
-    @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-      :root { --ui-zoom: 1.25; --max-w: 1120px; }
-    }
-    @media (min-width: 1300px) and (min-height: 950px) and (orientation: landscape) {
-      :root { --ui-zoom: 1.5; --max-w: 1120px; }
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --safe-top:    env(safe-area-inset-top, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-      --safe-left:   env(safe-area-inset-left, 0px);
-      --safe-right:  env(safe-area-inset-right, 0px);
-    }
-
-    /* Behave like an app, not a web page: no pinch or double-tap zoom
-       (Capacitor only turns off pinch on iOS, so a double tap used to
-       enlarge the page and leave it shifted), no page bounce, and no text
-       selection or callout menu on long press. */
-    * { touch-action: pan-x pan-y; }
-    input[type="range"] { touch-action: pan-y; }
-    html, body {
-      overscroll-behavior: none;
-      -webkit-user-select: none; user-select: none;
-      -webkit-touch-callout: none;
-    }
-    input, textarea { -webkit-user-select: text; user-select: text; }
-
-    html, body {
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      font-family: var(--font-body);
-      color: var(--white);
-      -webkit-font-smoothing: antialiased;
-      -webkit-text-size-adjust: 100%;
-      text-size-adjust: 100%;
-    }
-
-    /* ── APP SHELL ──────────────────────────────────────── */
-    #app {
-      width: 100%;
-      height: 100vh;
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      align-items: center;
-      background: var(--bg);
-      background-image:
-        radial-gradient(circle at 10% 10%, rgba(37,64,204,0.2) 0%, transparent 40%),
-        radial-gradient(circle at 90% 90%, rgba(37,64,204,0.2) 0%, transparent 40%),
-        radial-gradient(ellipse at 50% 0%, #1B2EAD 0%, #0D1B8E 70%);
-      padding: 0;
-      position: fixed;
-      inset: 0;
-    }
-
-    .screen {
-      width: 100%;
-      max-width: var(--max-w);
-      height: calc(100% - var(--footer-h) - var(--header-h));
-      margin-top: var(--header-h);
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      overflow-y: auto;
-      overflow-x: hidden;
-      position: relative;
-      /* No backdrop-filter/transform here: either one makes .screen the
-         containing block for the position:fixed popups inside it, which
-         traps them in the column and scrolls them away with the content. */
-      background: rgba(13,27,142,0.4);
-      border-right: 1px solid rgba(255,255,255,0.05);
-      border-left:  1px solid rgba(255,255,255,0.05);
-      /* Pushes every screen's own top bar (back/profile buttons, etc.)
-         below the iPhone notch/status bar. Applied here once instead of
-         to every individual screen's topbar class so nothing gets missed. */
-      padding-top: calc(var(--safe-top) / var(--ui-zoom));
-      padding-bottom: calc(var(--safe-bottom) / var(--ui-zoom));
-      zoom: var(--ui-zoom);
-    }
-
-    /* Screens with a solid top bar: carry its colour up behind the status
-       bar. Home's bottom nav does the same at the bottom itself. */
-    #screen-home, #screen-leaderboard, #screen-settings, #screen-shop, #screen-how-to-play {
-      background: linear-gradient(var(--bg-mid), var(--bg-mid)) top / 100% calc(var(--safe-top) / var(--ui-zoom)) no-repeat var(--bg);
-    }
-    /* These scroll inside themselves, so their own lists carry the bottom gap */
-    #screen-home, #screen-leaderboard, #screen-settings, #screen-shop, #screen-how-to-play { padding-bottom: 0; }
-    .screen.active { display: flex; }
-    .screen:not(.active) { pointer-events: none; }
-
-    /* ── BUTTONS ─────────────────────────────────────────── */
-    .btn {
-      display: flex; align-items: center; justify-content: center;
-      gap: 8px; width: 100%; min-height: 56px;
-      border: none; border-radius: var(--radius-pill);
-      font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-      letter-spacing: 0.5px; cursor: pointer;
-      transition: transform 0.1s ease;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn-primary {
-      background: var(--yellow); color: var(--text-dark);
-      box-shadow: 0 6px 0 var(--yellow-dark), 0 8px 20px rgba(255,217,61,0.35);
-    }
-    .btn-primary:active { box-shadow: 0 2px 0 var(--yellow-dark); transform: translateY(4px); }
-    .btn-secondary {
-      background: rgba(255,255,255,0.12); color: var(--white);
-      border: 2px solid rgba(255,255,255,0.3);
-      box-shadow: 0 4px 0 rgba(0,0,0,0.2);
-    }
-    .btn-secondary:active { box-shadow: none; transform: translateY(4px); }
-    .btn-danger { background: var(--red); color: var(--white); box-shadow: 0 6px 0 #9B0019; }
-    .btn-danger:active { box-shadow: 0 2px 0 #9B0019; transform: translateY(4px); }
-
-    /* ── INPUTS ──────────────────────────────────────────── */
-    .input-label {
-      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-      color: var(--yellow); letter-spacing: 0.5px;
-      margin-bottom: 6px; display: block;
-    }
-    .input-field {
-      width: 100%; height: 56px;
-      background: rgba(255,255,255,0.1);
-      border: 2px solid rgba(255,255,255,0.2);
-      border-radius: var(--radius-md);
-      color: var(--white); font-family: var(--font-body);
-      font-size: 18px; font-weight: 700;
-      padding: 0 18px; outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .input-field::placeholder { color: rgba(255,255,255,0.6); font-weight: 400; }
-    .input-field:focus {
-      border-color: var(--yellow);
-      box-shadow: 0 0 0 4px rgba(255,217,61,0.18);
-    }
-
-    /* ── CARD ────────────────────────────────────────────── */
-    .card {
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: var(--radius-lg);
-    }
-
-    /* ── BADGE ───────────────────────────────────────────── */
-    .badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 14px; border-radius: var(--radius-pill);
-      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    }
-    .badge-yellow { background: rgba(255,217,61,0.18); color: var(--yellow); border: 1px solid rgba(255,217,61,0.4); }
-    .badge-green  { background: rgba(6,214,160,0.18);  color: var(--green);  border: 1px solid rgba(6,214,160,0.4); }
-    .badge-white  { background: rgba(255,255,255,0.12); color: var(--white); border: 1px solid rgba(255,255,255,0.25); }
-
-    /* ── DIVIDER ─────────────────────────────────────────── */
-    .divider-text {
-      display: flex; align-items: center; gap: 12px;
-      color: rgba(255,255,255,0.6);
-      font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; width: 100%;
-    }
-    .divider-text::before, .divider-text::after {
-      content: ''; flex: 1; height: 1px;
-      background: rgba(255,255,255,0.15);
-    }
-
-    /* ── TOAST ───────────────────────────────────────────── */
-    #toast-container {
-      position: fixed; top: calc(var(--safe-top) + 12px); left: 50%;
-      transform: translateX(-50%);
-      z-index: 9999; display: flex;
-      flex-direction: column; gap: 8px;
-      pointer-events: none;
-      width: calc(min(var(--sheet-w), 100vw) - 32px);
-    }
-    .toast {
-      zoom: var(--ui-zoom);
-      padding: 12px 18px; border-radius: var(--radius-md);
-      font-family: var(--font-pixel); font-size: 10px; line-height: 1.8;
-      animation: toast-in 0.25s ease forwards; pointer-events: all;
-    }
-    .toast-error   { background: var(--red);    color: #fff; }
-    .toast-success { background: var(--green);  color: #003; }
-    .toast-info    { background: var(--yellow); color: #1A1A2E; }
-    @keyframes toast-in {
-      from { opacity: 0; transform: translateY(-8px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Tutorial tips live on <body>, outside .screen's zoom */
-    #h-highlight-tooltip > *, #lobby-tutorial-tip > * { zoom: var(--ui-zoom); }
-
-    /* ── DOT LOADER ──────────────────────────────────────── */
-    .dot-loader { display: flex; gap: 6px; align-items: center; }
-    .dot-loader span {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--yellow);
-      animation: dot-bounce 1.2s infinite ease-in-out;
-    }
-    .dot-loader span:nth-child(2) { animation-delay: 0.2s; }
-    .dot-loader span:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes dot-bounce {
-      0%,80%,100% { transform: scale(0.7); opacity: 0.5; }
-      40%          { transform: scale(1.1); opacity: 1; }
-    }
-
-    /* ── DECORATIVE BG ELEMENTS ──────────────────────────── */
-    .confetti-bg, .stars-bg {
-      position: absolute; inset: 0;
-      pointer-events: none; overflow: hidden; z-index: 0;
-    }
-    .confetti-piece {
-      position: absolute; border-radius: 3px;
-      animation: confetti-fall var(--dur,8s) linear var(--delay,0s) infinite;
-      opacity: 0.15;
-    }
-    @keyframes confetti-fall {
-      0%   { transform: translateY(-20px) rotate(0deg);   opacity: 0; }
-      10%  { opacity: 0.15; }
-      90%  { opacity: 0.15; }
-      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
-    }
-    .star {
-      position: absolute; border-radius: 50%;
-      background: rgba(255,255,255,0.6);
-      animation: twinkle var(--dur,3s) infinite ease-in-out var(--delay,0s);
-    }
-    @keyframes twinkle {
-      0%,100% { opacity: 0.2; transform: scale(1); }
-      50%      { opacity: 0.9; transform: scale(1.4); }
-    }
-
-    /* ── UTILS ───────────────────────────────────────────── */
-    .z1 { position: relative; z-index: 1; }
-    .pixel { font-family: var(--font-pixel) !important; }
-    .text-center { text-align: center; }
-    .fade-up { animation: fade-up 0.35s ease forwards; }
-    @keyframes fade-up {
-      from { opacity: 0; transform: translateY(18px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    /* scrollbar */
-    ::-webkit-scrollbar { width: 3px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
-
-    /* ── PERSISTENT FOOTER NAV ───────────────────────────── */
-    #app-footer {
-      position: fixed; bottom: 0; left: 50%;
-      transform: translateX(-50%);
-      width: 100%; max-width: var(--sheet-w);
-      height: calc(var(--footer-h) + var(--safe-bottom));
-      padding-bottom: var(--safe-bottom);
-      z-index: 400;
-      display: flex; align-items: center;
-      justify-content: flex-start; gap: 14px; padding: 0 16px;
-      background: rgba(9,19,100,0.92);
-      border-top: 1px solid rgba(255,255,255,0.08);
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      transition: opacity 0.25s ease;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    #app-footer::-webkit-scrollbar { display: none; }
-    #app-footer a, #app-footer span {
-      font-family: var(--font-body); font-weight: 800; font-size: 12px;
-      color: rgba(255,255,255,0.6); text-decoration: none;
-      letter-spacing: 0.3px; white-space: nowrap; transition: color 0.15s;
-    }
-    #app-footer a:hover { color: var(--yellow); }
-    #app-footer .footer-dot {
-      width: 3px; height: 3px; border-radius: 50%;
-      background: rgba(255,255,255,0.2); flex-shrink: 0;
-    }
-    #app-footer.game-active { opacity: 0; pointer-events: none; }
-
-    /* ── COOKIE CONSENT BANNER ───────────────────────────── */
-    #cookie-banner {
-      position: fixed;
-      bottom: var(--footer-h, 32px);
-      left: 50%; transform: translateX(-50%) translateY(110%);
-      width: 100%; max-width: var(--max-w, 430px);
-      z-index: 9990;
-      background: rgba(9,19,100,0.97);
-      border: 1px solid rgba(255,217,61,0.28);
-      border-bottom: none; border-radius: 16px 16px 0 0;
-      padding: 16px 18px 14px;
-      display: flex; flex-direction: column; gap: 12px;
-      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 -4px 30px rgba(0,0,0,0.35);
-      transition: transform 0.45s cubic-bezier(0.22,1,0.36,1), visibility 0.45s;
-      visibility: hidden; pointer-events: none;
-    }
-    #cookie-banner.visible {
-      transform: translateX(-50%) translateY(0);
-      visibility: visible; pointer-events: auto;
-    }
-    .cookie-text {
-      font-family: 'Nunito', sans-serif; font-size: 13px;
-      font-weight: 700; color: rgba(255,255,255,0.8); line-height: 1.65;
-    }
-    .cookie-text a { color: #FFD93D; text-decoration: underline; text-underline-offset: 2px; }
-    .cookie-actions { display: flex; gap: 9px; }
-    .cookie-btn {
-      flex: 1; height: 38px; border: none; border-radius: 999px;
-      font-family: var(--font-body); font-weight: 800; font-size: 12px;
-      letter-spacing: 0.3px; cursor: pointer;
-      transition: transform 0.1s, opacity 0.1s;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .cookie-btn:active { transform: scale(0.97); }
-    .cookie-accept { background: #FFD93D; color: #1A1A2E; box-shadow: 0 3px 0 #b89a00; }
-    .cookie-accept:hover { opacity: 0.92; }
-    .cookie-decline {
-      background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.7);
-      border: 1px solid rgba(255,255,255,0.18) !important; font-size: 11px;
-    }
-    .cookie-decline:hover { background: rgba(255,255,255,0.14); }
-
-    /* ── NOTIFICATION PERMISSION SHEET ───────────────────── */
-    #notif-permission-modal {
-      display: none; position: fixed; inset: 0; z-index: 8000;
-      background: rgba(9,15,80,0.96); backdrop-filter: blur(8px);
-      align-items: flex-end; justify-content: center;
-    }
-    .notif-sheet {
-      width: 100%; max-width: var(--sheet-w);
-      background: var(--bg-mid);
-      border: 1.5px solid rgba(255,255,255,0.12);
-      border-bottom: none; border-radius: 20px 20px 0 0;
-      padding: 28px 24px calc(28px + var(--safe-bottom));
-      zoom: var(--ui-zoom);
-      display: flex; flex-direction: column; gap: 20px;
-      animation: sheet-up 0.35s cubic-bezier(0.22,1,0.36,1) both;
-    }
-    @keyframes sheet-up {
-      from { transform: translateY(100%); }
-      to   { transform: translateY(0); }
-    }
-    .notif-sheet-title {
-      font-family: var(--font-pixel); font-size: 11px;
-      color: var(--white); text-align: center; letter-spacing: 1px; line-height: 1.6;
-    }
-    .notif-perks { display: flex; flex-direction: column; gap: 10px; }
-    .notif-perk {
-      display: flex; align-items: center; gap: 12px;
-      padding: 10px 14px; border-radius: 10px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.08);
-    }
-    .notif-perk-icon { font-size: 18px; flex-shrink: 0; }
-    .notif-perk-text {
-      font-family: var(--font-body); font-size: 13px; font-weight: 700;
-      color: rgba(255,255,255,0.75); line-height: 1.4;
-    }
-    .notif-close {
-      font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-      color: rgba(255,255,255,0.6); text-align: center;
-      cursor: pointer; padding: 4px;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .notif-close:active { color: rgba(255,255,255,0.7); }
-  </style>
 </head>
 <body>
+<script src="icons.js"></script>
+<script src="art.js"></script>
 <!-- ═══════════════════════════════════════════
      SPLASH SCREEN
 ════════════════════════════════════════════ -->
-<div id="forge-splash" style="
-  position: fixed; inset: 0; z-index: 99999;
-  background: #0D1B8E;
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 0;
-  transition: opacity 0.5s ease, transform 0.5s ease;
-">
-  <div style="font-size:52px;line-height:1;margin-bottom:24px;animation:splash-trophy 1.2s cubic-bezier(0.34,1.56,0.64,1) both;">🏆</div>
-  <div style="font-family:'Press Start 2P',monospace;font-size:32px;color:#FFD93D;letter-spacing:8px;line-height:1;animation:splash-title 0.8s cubic-bezier(0.34,1.56,0.64,1) 0.15s both;">FORGE</div>
-  <div style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);letter-spacing:0.5px;margin-top:10px;animation:splash-title 0.8s ease 0.3s both;">AI TRIVIA SHOWDOWN</div>
-  <div style="display:flex;gap:7px;margin-top:48px;animation:splash-title 0.6s ease 0.5s both;">
-    <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 0.6s infinite ease-in-out;"></div>
-    <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 0.8s infinite ease-in-out;"></div>
-    <div style="width:8px;height:8px;border-radius:50%;background:#FFD93D;animation:splash-dot 1.2s 1.0s infinite ease-in-out;"></div>
-  </div>
+<div id="forge-splash">
+  <div class="splash-blocks" id="splash-blocks"></div>
+  <div class="splash-name">Forge</div>
 </div>
-
-<style>
-  @keyframes splash-trophy {
-    from { transform: scale(0) rotate(-20deg); opacity: 0; }
-    to   { transform: scale(1) rotate(0deg);   opacity: 1; }
-  }
-  @keyframes splash-title {
-    from { opacity: 0; transform: translateY(12px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes splash-dot {
-    0%,80%,100% { transform: scale(0.6); opacity: 0.4; }
-    40%          { transform: scale(1.2); opacity: 1; }
-  }
-  #forge-splash.splash-out {
-    opacity: 0; transform: scale(1.03); pointer-events: none;
-  }
-</style>
+<script>
+  document.getElementById('splash-blocks').innerHTML =
+    Art.block('red', 'grin', 58) + Art.block('blue', 'think', 74) + Art.block('yellow', 'happy', 62) + Art.block('green', 'wink', 56);
+</script>
 
 <div id="app">
   <div id="toast-container"></div>
-
-  <header id="app-header" style="
-    position:fixed;top:0;left:50%;transform:translateX(-50%);
-    width:100%;max-width:var(--max-w);height:var(--header-h);
-    z-index:1000;display:none;
-  "></header>
 
   <section id="screen-home"         class="screen"></section>
   <section id="screen-tutorial-intro" class="screen active"></section>
@@ -569,6 +121,7 @@
   <section id="screen-how-to-play"  class="screen"></section>
   <section id="screen-duel"         class="screen"></section>
   <section id="screen-lucky-draw"   class="screen"></section>
+  <section id="screen-daily"        class="screen"></section>
   <section id="screen-profile"      class="screen"></section>
 
   <!-- COOKIE CONSENT BANNER -->
@@ -583,31 +136,23 @@
       <a href="https://forgetrivia.online/terms.html" target="_blank" rel="noopener">Terms of Service</a>.
     </p>
     <div class="cookie-actions">
-      <button class="cookie-btn cookie-accept"  onclick="cookieAccept()">✓ &nbsp;GOT IT</button>
-      <button class="cookie-btn cookie-decline" onclick="cookieDecline()">NON-PERSONALISED ADS</button>
+      <button class="btn" onclick="cookieAccept()">Got it</button>
+      <button class="btn btn-secondary" onclick="cookieDecline()">Non-personalised ads</button>
     </div>
   </div>
 
   <!-- FORCE-UPDATE BLOCKING OVERLAY — priority 4/5 releases only.
        Deliberately has NO close button and NO background-click dismiss. -->
-  <div id="force-update-overlay" style="
-    display:none; position:fixed; inset:0; z-index:9999;
-    background:rgba(9,15,80,0.98); backdrop-filter:blur(10px);
+  <div id="force-update-overlay" class="center" style="
+    display:none; position:fixed; inset:0; z-index:9999; background:var(--paper);
     align-items:center; justify-content:center; padding:28px;
   ">
-    <div style="
-      width:100%; max-width:340px; text-align:center;
-      display:flex; flex-direction:column; align-items:center; gap:18px;
-    ">
-      <div style="font-size:48px;">⬆️</div>
-      <p style="font-family:var(--font-pixel);font-size:12px;color:var(--yellow);line-height:1.8;">
-        UPDATE REQUIRED
-      </p>
-      <p style="font-family:var(--font-body);font-size:14px;font-weight:700;color:rgba(255,255,255,0.7);line-height:1.6;">
-        This version can no longer be used. Please update to keep playing Forge.
-      </p>
-      <button class="btn btn-primary" onclick="appUpdateRetry()">
-        ⬇️ &nbsp;UPDATE NOW
+    <div style="zoom:var(--ui-zoom); width:100%; max-width:340px; display:flex; flex-direction:column; align-items:center; gap:14px;">
+      <span id="force-update-block"></span>
+      <h1 style="margin-top:8px;">Time to update</h1>
+      <p class="muted" style="font-size:16px;">This version no longer works. Update Forge to keep playing.</p>
+      <button class="btn" style="margin-top:8px;" onclick="appUpdateRetry()">
+        <svg class="ico"><use href="#i-download"/></svg>Update now
       </button>
     </div>
   </div>
@@ -615,29 +160,15 @@
   <!-- NOTIFICATION PERMISSION BOTTOM SHEET
        Shown on first native app open, before home screen.
        Explains why, then triggers the real OS permission dialog. -->
-  <div id="notif-permission-modal" onclick="_notifModalBgClick(event)">
-    <div class="notif-sheet" onclick="event.stopPropagation()">
-
-      <p class="notif-sheet-title">🔔 STAY IN THE GAME</p>
-
-      <div class="notif-perks">
-        <div class="notif-perk">
-          <span class="notif-perk-icon">🔥</span>
-          <span class="notif-perk-text">Daily streak reminders so you never lose your winning streak</span>
-        </div>
-        <div class="notif-perk">
-          <span class="notif-perk-icon">🎁</span>
-          <span class="notif-perk-text">Get nudged when your daily login reward is waiting</span>
-        </div>
+  <div id="notif-permission-modal" class="sheet-back" style="z-index:8000;" onclick="_notifModalBgClick(event)">
+    <div class="sheet" onclick="event.stopPropagation()">
+      <h1>Get a nudge when it matters?</h1>
+      <div class="list sheet-list">
+        <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>A reminder before you lose your daily streak</span></div>
+        <div><svg class="ico c-trophy"><use href="#i-gift"/></svg><span>A note when your daily reward is waiting</span></div>
       </div>
-
-      <button class="btn btn-primary" onclick="_notifRequestPermission()">
-        🔔 &nbsp;ALLOW NOTIFICATIONS
-      </button>
-
-      <div class="notif-close" onclick="_notifModalDismiss(false)">
-        NOT NOW — I'LL ENABLE IN SETTINGS
-      </div>
+      <button class="btn" onclick="_notifRequestPermission()">Allow notifications</button>
+      <button class="btn-text" onclick="_notifModalDismiss(false)">Not now. I can turn them on in Settings</button>
     </div>
   </div>
 
@@ -645,33 +176,15 @@
        before the real system tracking prompt. Neutral CTA per Apple's
        guidelines — never implies tracking is required or that declining
        breaks the app. -->
-  <div id="att-explainer-modal" style="
-    display:none; position:fixed; inset:0; z-index:8100;
-    background:rgba(9,15,80,0.97); backdrop-filter:blur(10px);
-    align-items:flex-end; justify-content:center;
-  ">
-    <div class="notif-sheet" style="animation: sheet-up 0.35s cubic-bezier(0.22,1,0.36,1) both;">
-
-      <p class="notif-sheet-title">🎯 KEEPING FORGE FREE</p>
-
-      <div class="notif-perks">
-        <div class="notif-perk">
-          <span class="notif-perk-icon">💛</span>
-          <span class="notif-perk-text">Forge is free to play, funded entirely by ads — no subscriptions, no paywalls</span>
-        </div>
-        <div class="notif-perk">
-          <span class="notif-perk-icon">🎯</span>
-          <span class="notif-perk-text">Personalized ads tend to be more relevant and help support future updates</span>
-        </div>
-        <div class="notif-perk">
-          <span class="notif-perk-icon">🔒</span>
-          <span class="notif-perk-text">The next screen is Apple's own permission prompt — your choice is entirely yours</span>
-        </div>
+  <div id="att-explainer-modal" class="sheet-back" style="z-index:8100;">
+    <div class="sheet">
+      <h1>How Forge stays free</h1>
+      <div class="list sheet-list">
+        <div><svg class="ico c-trophy"><use href="#i-heart"/></svg><span>Ads pay for Forge. There are no subscriptions or paywalls.</span></div>
+        <div><svg class="ico c-green"><use href="#i-target"/></svg><span>Personalised ads tend to be more relevant and help pay for updates.</span></div>
+        <div><svg class="ico c-ticket"><use href="#i-shield"/></svg><span>Next you'll see Apple's own question. The choice is yours.</span></div>
       </div>
-
-      <button class="btn btn-primary" onclick="_attContinue()">
-        CONTINUE
-      </button>
+      <button class="btn" onclick="_attContinue()">Continue</button>
     </div>
   </div>
 </div>
@@ -1040,12 +553,20 @@ document.addEventListener('focusout', () => setTimeout(() => {
  * context). Clipping leaves the target visible AND tappable, because
  * clipped-out areas don't receive pointer events.
  */
-function tutorialDimHole(rect, inset = 6) {
-  const l = `${Math.round(rect.left - inset)}px`;
-  const t = `${Math.round(rect.top - inset)}px`;
-  const r = `${Math.round(rect.right + inset)}px`;
-  const b = `${Math.round(rect.bottom + inset)}px`;
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l} ${t}, ${r} ${t}, ${r} ${b}, ${l} ${b}, ${l} ${t})`;
+function tutorialDimHole(rect, inset = 6, radius = 14) {
+  const l = Math.round(rect.left - inset), t = Math.round(rect.top - inset);
+  const r = Math.round(rect.right + inset), b = Math.round(rect.bottom + inset);
+  const c = Math.min(radius, (r - l) / 2, (b - t) / 2);
+  const arc = (x, y) => `A${c} ${c} 0 0 1 ${x} ${y}`;
+  const rounded = `path(evenodd, "M0 0H9999V9999H0ZM${l + c} ${t}H${r - c}${arc(r, t + c)}V${b - c}${arc(r - c, b)}H${l + c}${arc(l, b - c)}V${t + c}${arc(l + c, t)}Z")`;
+  if (CSS.supports('clip-path', rounded)) return rounded;
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${t}px, ${r}px ${t}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${t}px)`;
+}
+
+/** Corner radius for a ring drawn `inset` px around `target`, in real pixels like screenRect(). */
+function tutorialRingRadius(target, inset = 6) {
+  const zoom = target.offsetWidth ? screenRect(target).width / target.offsetWidth : 1;
+  return Math.max(14, Math.round((parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0) * zoom + inset));
 }
 
 /**
@@ -1078,6 +599,7 @@ const Screens = {
   'how-to-play': { id: 'screen-how-to-play',  file: 'screens/how-to-play.html'  },
   duel         : { id: 'screen-duel',         file: 'screens/duel.html'         },
   'lucky-draw' : { id: 'screen-lucky-draw',   file: 'screens/lucky-draw.html'   },
+  daily        : { id: 'screen-daily',        file: 'screens/daily.html'        },
   profile      : { id: 'screen-profile',      file: 'screens/profile.html'      },
 };
 
@@ -1090,6 +612,56 @@ const SCREEN_GUARDS = {
   'lucky-draw'  : () => !!(State.user),
   profile       : () => !!(State.user),
 };
+
+document.getElementById('force-update-block').innerHTML = Art.block('orange', 'wow', 84);
+
+/* Screens with a dark top need light status bar text; the rest are white. */
+const DARK_TOP_SCREENS = ['game', 'results', 'tutorial-intro'];
+
+/** Status bar text colour: `onDark` when what's behind it is dark. */
+function setStatusBar(onDark) {
+  window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: onDark ? 'DARK' : 'LIGHT' })?.catch?.(() => {});
+}
+
+const TABS = [
+  ['leaderboard', 'ranks', 'Ranks'], ['shop', 'shop', 'Shop'], ['home', 'home', 'Home'],
+  ['profile', 'user', 'Profile'], ['settings', 'gear', 'Settings'],
+];
+
+/** Draws the bottom tabs into a screen's <nav class="tabbar">, marking `active`. */
+function renderTabs(active) {
+  const bar = document.querySelector(`#${Screens[active].id} .tabbar`);
+  if (!bar) return;
+  bar.innerHTML = TABS.map(([screen, icon, label]) => {
+    const on = screen === active;
+    const text = screen === 'profile' && !State.user ? 'Sign in' : label;
+    return `<button class="${on ? 'active' : ''}" data-tab="${screen}" onclick="openTab('${screen}')">
+      <svg class="ico"><use href="#i-${icon}${on ? '-on' : ''}"/></svg>${text}</button>`;
+  }).join('');
+}
+
+function openTab(screen) {
+  if (screen === State.currentScreen) return;
+  Sound.click();
+  if (screen !== 'profile' || State.user) goTo(screen);
+  else openSignIn();
+}
+
+/** The sign-in sheet lives on Home. */
+async function openSignIn() {
+  if (State.currentScreen !== 'home') await goTo('home');
+  hOpenSigninModal();
+}
+
+const TROPHY_RANKS = [[0, 'Rookie'], [20, 'Apprentice'], [50, 'Skilled'], [100, 'Expert'], [200, 'Champion'], [500, 'Grandmaster']];
+
+/** A trophy count's rank as { label, from, next: { at, label } | null }. */
+function trophyRank(trophies) {
+  const i = Math.max(0, TROPHY_RANKS.filter(([at]) => Number(trophies || 0) >= at).length - 1);
+  const [from, label] = TROPHY_RANKS[i];
+  const next = TROPHY_RANKS[i + 1];
+  return { label, from, next: next ? { at: next[0], label: next[1] } : null };
+}
 
 async function goTo(name, skipHash = false) {
   // Any screen navigation, no matter what triggered it, must tear down
@@ -1117,13 +689,16 @@ async function goTo(name, skipHash = false) {
       const res  = await fetch(cfg.file);
       if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${cfg.file}`);
       const html = await res.text();
-      el.innerHTML = html;
-      el.dataset.loaded = 'true';
-      el.querySelectorAll('script').forEach(old => {
-        const s = document.createElement('script');
-        s.textContent = old.textContent;
-        document.body.appendChild(s);
-      });
+      // Two quick calls can both get here; a screen's scripts may run only once
+      if (!el.dataset.loaded) {
+        el.innerHTML = html;
+        el.dataset.loaded = 'true';
+        el.querySelectorAll('script').forEach(old => {
+          const s = document.createElement('script');
+          s.textContent = old.textContent;
+          document.body.appendChild(s);
+        });
+      }
     } catch (e) {
       console.error('[Router] Failed to load screen:', name, e);
       Toast.error('Failed to load screen. Please refresh.');
@@ -1136,8 +711,8 @@ async function goTo(name, skipHash = false) {
   if (!skipHash) window.location.hash = name;
   State.currentScreen = name;
 
-  const footer = document.getElementById('app-footer');
-  if (footer) footer.classList.toggle('game-active', name === 'game');
+  setStatusBar(DARK_TOP_SCREENS.includes(name));
+  renderTabs(name);
 
   const hook = `on${name.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('')}Show`;
   if (typeof window[hook] === 'function') window[hook]();
@@ -1181,7 +756,7 @@ function _escHtml(s) {
    API
    ══════════════════════════════════════════════════════════ */
 const API = {
-  async createRoom(hostName, playMode = 'classic') {
+  async createRoom(hostName, playMode = 'classic', daily = false) {
     const r = await fetch(`${API_BASE}/rooms/create`, {
       method  : 'POST',
       headers : { 'Content-Type': 'application/json' },
@@ -1189,6 +764,7 @@ const API = {
         host_name : hostName,
         play_mode : playMode,
         user_id   : State.user?.id || null,
+        daily,
       }),
     });
     if (!r.ok) throw new Error(await r.text());
@@ -1575,30 +1151,14 @@ const WS = {
 /* ══════════════════════════════════════════════════════════
    DECORATION HELPERS
    ══════════════════════════════════════════════════════════ */
+/** One burst of falling confetti. */
 function spawnConfetti(container) {
-  const cols = ['#FFD93D','#06D6A0','#4FC3F7','#EF233C','#9B5DE5','#FF9F1C'];
-  for (let i = 0; i < 28; i++) {
-    const el    = document.createElement('div');
-    el.className = 'confetti-piece';
-    const size  = 6 + Math.random() * 10;
-    const col   = cols[Math.floor(Math.random() * cols.length)];
-    const dur   = 7 + Math.random() * 8;
-    const delay = Math.random() * -12;
-    el.style.cssText = `width:${size}px;height:${size}px;left:${Math.random()*100}%;background:${col};border-radius:${[2,4,6][Math.floor(Math.random()*3)]}px;--dur:${dur}s;--delay:${delay}s;`;
-    container.appendChild(el);
-  }
-}
-
-function spawnStars(container) {
-  for (let i = 0; i < 35; i++) {
-    const el    = document.createElement('div');
-    el.className = 'star';
-    const size  = 1.5 + Math.random() * 2.5;
-    const dur   = 2 + Math.random() * 4;
-    const delay = Math.random() * -5;
-    el.style.cssText = `width:${size}px;height:${size}px;top:${Math.random()*100}%;left:${Math.random()*100}%;--dur:${dur}s;--delay:${delay}s;`;
-    container.appendChild(el);
-  }
+  const cols = ['#FFC22E', '#3ECF8E', '#8FD3F0', '#E4432B', '#F2688F', '#A98BE8'];
+  container.innerHTML = Array.from({ length: 36 }, () => {
+    const size = 7 + Math.random() * 8;
+    const col  = cols[Math.floor(Math.random() * cols.length)];
+    return `<div class="confetti-piece" style="width:${size}px;height:${size}px;left:${Math.random() * 100}%;background:${col};border-radius:${size * 0.27}px;--dur:${2.5 + Math.random() * 2}s;--delay:${Math.random() * 0.8}s"></div>`;
+  }).join('');
 }
 
 /* ══════════════════════════════════════════════════════════
@@ -1741,7 +1301,7 @@ const StreakNotif = {
         if (fire > now) {
           notifications.push({
             id,
-            title: '🔥 Streak reminder!',
+            title: 'Keep your streak',
             body : `You haven't played today. Keep your ${streakCount}-day streak alive!`,
             schedule: { at: fire, allowWhileIdle: true },
             sound: null,
@@ -1762,7 +1322,7 @@ const StreakNotif = {
         const tomorrowId = id + 1000;
         notifications.push({
           id: tomorrowId,
-          title: '🔥 Don\'t break your streak!',
+          title: 'Don\'t lose your streak',
           body : `Play today to keep your ${streakCount}-day streak going!`,
           schedule: { at: fire, allowWhileIdle: true },
           sound: null,
@@ -2333,7 +1893,7 @@ function waitForSupabase(timeoutMs = 3000) {
       const el = document.getElementById('screen-home');
       if (el) {
         el.classList.add('active');
-        el.innerHTML = '<div style="padding:40px;text-align:center;font-family:sans-serif;color:#fff"><h1 style="color:#FFD93D;margin-bottom:16px">FORGE</h1><p>Loading failed. Please refresh the app.</p></div>';
+        el.innerHTML = '<div style="padding:40px;text-align:center;"><h1 style="margin-bottom:16px">Forge</h1><p>Loading failed. Please refresh the app.</p></div>';
       }
     }
     _dismissSplash();
@@ -2343,14 +1903,14 @@ function waitForSupabase(timeoutMs = 3000) {
 
 <noscript>
   <style>
-    body { font-family: 'Nunito', sans-serif; background: #0D1B8E; color: #fff; padding: 24px; }
+    body { font-family: sans-serif; background: #fff; color: #1B1A1D; padding: 24px; }
     .ns-wrap { max-width: 600px; margin: 40px auto; text-align: center; }
-    .ns-title { font-size: 28px; font-weight: 900; color: #FFD93D; margin-bottom: 16px; }
+    .ns-title { font-size: 28px; font-weight: 900; margin-bottom: 16px; }
     .ns-body { font-size: 16px; line-height: 1.8; opacity: 0.85; margin-bottom: 24px; }
-    .ns-links a { color: #FFD93D; margin: 0 10px; font-weight: 800; }
+    .ns-links a { color: #2643A6; margin: 0 10px; font-weight: 800; }
   </style>
   <div class="ns-wrap">
-    <div class="ns-title">🏆 FORGE — AI Trivia Showdown</div>
+    <div class="ns-title">Forge: AI Trivia Showdown</div>
     <p class="ns-body">Forge is a free, real-time multiplayer trivia game powered by AI. JavaScript is required to play. Please enable JavaScript in your browser to continue.</p>
     <div class="ns-links">
       <a href="/about.html">About</a>

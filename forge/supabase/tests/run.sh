@@ -28,3 +28,5 @@ echo "ok: question reports"
 sql -f "$here/../04_wallets.sql" -f "$here/../05_finish_wallets.sql" >/dev/null
 sql -f "$here/../07_question_bank.sql" -f "$here/after_07.sql"
 echo "ok: question bank"
+sql -f "$here/../08_daily_challenge.sql" -f "$here/after_08.sql"
+echo "ok: daily challenge"

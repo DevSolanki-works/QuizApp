@@ -10,11 +10,12 @@ from pydantic import BaseModel
 from typing import Any, Callable, Optional, TypeVar
 
 from app.core import state
+from app.core.config import settings
 from app.core.limiter import is_rate_limited, extract_real_ip
 from app.core.sanitize import MAX_NAME_LEN, sanitize_string
 from app.models.quiz import DEFAULT_PLAY_MODE, GameStatus, PlayMode, Room
 from app.routers.websocket import expire_if_unused
-from app.services import lucky_draw, powerups, profiles, tickets
+from app.services import daily, lucky_draw, powerups, profiles, tickets
 from app.services.identity import create_play_ticket, delete_sign_in, require_owner
 from app.services.push import delete_token
 
@@ -29,6 +30,7 @@ class CreateRoomRequest(BaseModel):
     host_name: str = "Host"
     play_mode: PlayMode = DEFAULT_PLAY_MODE
     user_id: str | None = None
+    daily: bool = False  # today's challenge; always solo
 
 
 class CreateRoomResponse(BaseModel):
@@ -125,6 +127,10 @@ async def create_room(body: CreateRoomRequest, request: Request):
             detail="Too many rooms created. Please wait a minute before starting another!",
         )
 
+    if body.daily and not settings.DAILY_CHALLENGE:
+        raise HTTPException(status_code=404, detail="There is no daily challenge.")
+    play_mode = PlayMode.SOLO if body.daily else body.play_mode
+
     # Cleaned exactly like the name in the room URL, so the host's connection
     # is recognised as the host.
     host_name = sanitize_string(body.host_name, MAX_NAME_LEN) or "Host"
@@ -133,7 +139,8 @@ async def create_room(body: CreateRoomRequest, request: Request):
         code=code,
         host=host_name,
         status=GameStatus.WAITING,
-        play_mode=body.play_mode,
+        play_mode=play_mode,
+        daily=body.daily,
     )
     state.rooms[code] = room
     expire_if_unused(code)
@@ -142,7 +149,7 @@ async def create_room(body: CreateRoomRequest, request: Request):
         room_code=code,
         host_name=host_name,
         ws_url=f"/ws/{code}/{host_name}",
-        play_mode=body.play_mode,
+        play_mode=play_mode,
     )
 
 
@@ -167,6 +174,17 @@ async def get_room(code: str):
         "team_topics":      dict(room.team_topics),
         "current_question": room.current_q_index,
     }
+
+
+@router.get("/daily")
+async def daily_challenge(user_id: str | None = None):
+    """Today's challenge: how long it lasts, who is leading, and this player's result."""
+    if not settings.DAILY_CHALLENGE:
+        raise HTTPException(status_code=404, detail="There is no daily challenge.")
+    try:
+        return await asyncio.to_thread(daily.standing, daily.today(), user_id)
+    except daily.DailyError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @router.get("/tickets/{user_id}")

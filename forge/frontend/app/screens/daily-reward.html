@@ -1,5 +1,5 @@
 <!--
-  DAILY REWARD SCREEN — Forge App Track
+  DAILY REWARD
   Shows a 7-day reward cycle on home screen load when reward is unclaimed.
   Days 1-6: +10/+20/+30/+40/+50/+60 coins (progressive), plus 1-3 generation
   tickets. Day 7: +100 coins + 5 tickets jackpot, then cycle resets to day 1.
@@ -17,215 +17,41 @@
   replays. Auto-dismisses 2s after claim. Manual dismiss also available.
 -->
 <style>
-  .dr-overlay {
-    position: fixed; inset: 0; z-index: 800;
-    background: rgba(9, 15, 80, 0.96);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    display: flex; align-items: flex-end; justify-content: center;
-    animation: dr-bg-in 0.3s ease both;
-  }
-  @keyframes dr-bg-in {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-  }
-
-  .dr-sheet {
-    width: 100%; max-width: var(--sheet-w);
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(255,255,255,0.12);
-    border-bottom: none;
-    border-radius: 24px 24px 0 0;
-    max-height: 100%; overflow-y: auto; /* short screens scroll instead of cutting the top off */
-    padding: 28px 22px 44px;
-    display: flex; flex-direction: column;
-    align-items: center; gap: 24px;
-    animation: dr-sheet-up 0.35s cubic-bezier(0.22,1,0.36,1) both;
-  }
-  @keyframes dr-sheet-up {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-
-  /* ── HEADER ─────────────────────────────────────────────── */
-  .dr-header { text-align: center; display: flex; flex-direction: column; gap: 8px; }
-  .dr-emoji  { font-size: 52px; line-height: 1; animation: dr-bounce 0.6s cubic-bezier(0.34,1.56,0.64,1) 0.2s both; }
-  @keyframes dr-bounce {
-    from { transform: scale(0) rotate(-15deg); opacity: 0; }
-    to   { transform: scale(1) rotate(0deg);   opacity: 1; }
-  }
-  .dr-title {
-    font-family: var(--font-pixel); font-size: 12px;
-    color: var(--yellow); letter-spacing: 1px; line-height: 1.5;
-  }
-  .dr-subtitle {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.5px; line-height: 1.5;
-  }
-
-  /* ── 7-DAY GRID ─────────────────────────────────────────── */
-  .dr-days {
-    display: grid; grid-template-columns: repeat(7, 1fr);
-    gap: 6px; width: 100%;
-  }
-  .dr-day {
-    position: relative;
-    display: flex; flex-direction: column;
-    align-items: center; gap: 5px;
-    padding: 10px 2px; border-radius: 10px;
-    border: 1.5px solid rgba(255,255,255,0.08);
-    background: rgba(255,255,255,0.04);
-    transition: border-color 0.2s, background 0.2s;
-  }
-
-  /* Claimed day */
-  .dr-day.claimed {
-    background: rgba(6,214,160,0.1);
-    border-color: rgba(6,214,160,0.3);
-  }
-  /* Today's unclaimed reward */
-  .dr-day.today {
-    background: rgba(255,217,61,0.12);
-    border-color: rgba(255,217,61,0.45);
-    box-shadow: 0 0 16px rgba(255,217,61,0.15);
-  }
-  /* Day 7 (big reward) */
-  .dr-day.jackpot {
-    background: rgba(155,93,229,0.12);
-    border-color: rgba(155,93,229,0.4);
-  }
-  .dr-day.jackpot.today {
-    background: rgba(155,93,229,0.2);
-    border-color: rgba(155,93,229,0.7);
-    box-shadow: 0 0 20px rgba(155,93,229,0.25);
-  }
-  /* Future locked day */
-  .dr-day.future { opacity: 0.6; }
-
-  .dr-day-num {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
-  }
-  .dr-day.today .dr-day-num  { color: var(--yellow); }
-  .dr-day.claimed .dr-day-num { color: var(--green); }
-
-  .dr-day-icon { font-size: 16px; line-height: 1; }
-  .dr-day.claimed .dr-day-icon::after { content: ''; }
-
-  .dr-day-reward {
-    font-family: var(--font-body); font-weight: 800; font-size: 11px;
-    color: rgba(255,255,255,0.7); line-height: 1.5; text-align: center;
-  }
-  .dr-day.today   .dr-day-reward { color: var(--yellow); }
-  .dr-day.claimed .dr-day-reward { color: var(--green); }
-  .dr-day.jackpot .dr-day-reward { color: #c4a0ff; }
-  .dr-day.jackpot.today .dr-day-reward { color: #d9bfff; }
-
-  /* Ticket count badge — sits below the coin reward */
-  .dr-day-ticket-badge {
-    font-family: var(--font-body); font-weight: 800; font-size: 11px;
-    color: #c4a0ff; background: rgba(155,93,229,0.18);
-    border: 1px solid rgba(155,93,229,0.35);
-    padding: 1px 3px; border-radius: 4px; line-height: 1.4;
-    order: 1; white-space: nowrap; letter-spacing: -0.3px;
-  }
-
-  /* ── CLAIM SECTION ──────────────────────────────────────── */
-  .dr-claim-box {
-    width: 100%; padding: 20px;
-    border-radius: var(--radius-lg);
-    background: rgba(255,217,61,0.08);
-    border: 1.5px solid rgba(255,217,61,0.25);
-    display: flex; flex-direction: column;
-    align-items: center; gap: 10px; text-align: center;
-  }
-  .dr-claim-label {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 0.5px;
-  }
-  .dr-claim-amount {
-    font-family: var(--font-pixel); font-size: 28px;
-    color: var(--yellow); line-height: 1;
-    text-shadow: 0 0 20px rgba(255,217,61,0.4);
-    animation: dr-amount-pop 0.5s cubic-bezier(0.34,1.56,0.64,1) 0.3s both;
-  }
-  @keyframes dr-amount-pop {
-    from { transform: scale(0.5); opacity: 0; }
-    to   { transform: scale(1);   opacity: 1; }
-  }
-  .dr-claim-tickets {
-    font-family: var(--font-pixel); font-size: 12px;
-    color: #c4a0ff; line-height: 1;
-    text-shadow: 0 0 16px rgba(155,93,229,0.4);
-    animation: dr-amount-pop 0.5s cubic-bezier(0.34,1.56,0.64,1) 0.4s both;
-  }
-  .dr-claim-desc {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.7); line-height: 1.5;
-  }
-
-  /* Claimed state */
-  .dr-claimed-msg {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--green); letter-spacing: 0.5px; text-align: center;
-    animation: dr-claimed-in 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  @keyframes dr-claimed-in {
-    from { transform: scale(0.5); opacity: 0; }
-    to   { transform: scale(1);   opacity: 1; }
-  }
-
-  .dr-streak-note {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
-    line-height: 1.5; text-align: center;
-  }
-
-  .dr-close {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); cursor: pointer;
-    padding: 4px; -webkit-tap-highlight-color: transparent;
-    letter-spacing: 0.3px;
-  }
-  .dr-close:active { color: rgba(255,255,255,0.7); }
+  .dr-body { align-items: center; justify-content: center; text-align: center; }
+  .dr-body h1 { font-size: 32px; margin-top: 28px; }
+  .dr-body p { font-size: 16px; margin: 8px 0 24px; }
+  .dr-days { width: 100%; max-width: 480px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .dr-day { min-height: 112px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; }
+  .dr-day > .ico { font-size: 28px; }
+  .dr-day:last-child { grid-column: span 2; }
+  .dr-day .gives { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+  .dr-day.done > * { opacity: 0.5; }
+  .dr-day.today { background: var(--yellow); }
+  .dr-day.today .ico { color: var(--ink); }
+  @media (max-height: 700px) { .dr-day { min-height: 88px; gap: 4px; } .dr-body h1 { font-size: 27px; margin-top: 20px; } .dr-body p { margin-bottom: 14px; } .dr-body .block { --size: 76px !important; } }
 </style>
 
-<div class="dr-overlay" id="dr-overlay" onclick="drHandleOverlayClick(event)">
-  <div class="dr-sheet" onclick="event.stopPropagation()">
-
-    <!-- HEADER -->
-    <div class="dr-header">
-      <span class="dr-emoji" id="dr-emoji">🎁</span>
-      <p class="dr-title">DAILY REWARD</p>
-      <p class="dr-subtitle" id="dr-subtitle">COME BACK EVERY DAY FOR BIGGER REWARDS!</p>
-    </div>
-
-    <!-- 7-DAY GRID -->
-    <div class="dr-days" id="dr-days-grid">
-      <!-- Populated by drRender() -->
-    </div>
-
-    <!-- CLAIM SECTION -->
-    <div class="dr-claim-box" id="dr-claim-box">
-      <!-- Populated by drRender() -->
-    </div>
-
-    <p class="dr-streak-note" id="dr-streak-note">
-      DAY 7 JACKPOT: +100 COINS · +5 TICKETS · RESETS AFTER DAY 7
-    </p>
-
-    <div class="dr-close" id="dr-close-btn" onclick="drDismiss()">MAYBE LATER</div>
+<div class="page">
+  <div class="page-body dr-body">
+    <span id="dr-block"></span>
+    <h1 id="dr-title"></h1>
+    <p class="muted" id="dr-text"></p>
+    <div class="dr-days" id="dr-days-grid"></div>
+  </div>
+  <div class="page-foot narrow">
+    <button class="btn" id="dr-claim-btn"></button>
+    <button class="btn-text" id="dr-close-btn" onclick="drDismiss()">Maybe later</button>
   </div>
 </div>
 
 <script>
 /* ══════════════════════════════════════════════════════════
-   DAILY REWARD SCREEN — Forge App Track
+   DAILY REWARD
    ══════════════════════════════════════════════════════════ */
 
 // Reward amounts per day in the 7-day cycle (1-indexed, day 7 = jackpot)
 const DR_REWARDS = [10, 20, 30, 40, 50, 60, 100];
 const DR_TICKETS = [1, 1, 1, 1, 2, 3, 5];
-const DR_ICONS   = ['🪙','🪙','🪙','🪙','🪙','🪙','💎'];
 
 let _drClaiming = false;
 
@@ -254,78 +80,43 @@ function drRender() {
 
   const coins   = DR_REWARDS[todayDay - 1];
   const tickets = DR_TICKETS[todayDay - 1];
-
-  // Header emoji based on today's day
-  const emojiEl = document.getElementById('dr-emoji');
-  if (emojiEl) emojiEl.textContent = todayDay === 7 ? '💎' : '🎁';
-
-  // Build 7-day grid
-  const grid = document.getElementById('dr-days-grid');
-  if (grid) {
-    let html = '';
-    for (let d = 1; d <= 7; d++) {
-      let cls = 'dr-day';
-      if (alreadyClaimed) {
-        if (d < todayDay)       cls += ' claimed';
-        else if (d === todayDay) cls += ' claimed';  // today already claimed
-        else                    cls += ' future';
-      } else {
-        if (d < todayDay)       cls += ' claimed';
-        else if (d === todayDay) cls += ' today';
-        else                    cls += ' future';
-      }
-      if (d === 7) cls += ' jackpot';
-
-      const dayIcon    = DR_ICONS[d - 1];
-      const rewardTxt  = '+' + DR_REWARDS[d - 1];
-      const ticketTxt  = '+' + DR_TICKETS[d - 1] + '🎟️';
-
-      html += `
-        <div class="${cls}">
-          <span class="dr-day-ticket-badge">${ticketTxt}</span>
-          <span class="dr-day-num">D${d}</span>
-          <span class="dr-day-icon">${d < todayDay || (alreadyClaimed && d === todayDay) ? '✓' : dayIcon}</span>
-          <span class="dr-day-reward">${rewardTxt}<br>🪙</span>
-        </div>`;
-    }
-    grid.innerHTML = html;
-  }
-
-  // Claim box
-  const claimBox = document.getElementById('dr-claim-box');
-  if (!claimBox) return;
+  document.getElementById('dr-block').innerHTML = Art.block('yellow', 'grin', 104, -4);
+  _drDays(todayDay, alreadyClaimed);
 
   if (alreadyClaimed) {
-    claimBox.style.background = 'rgba(6,214,160,0.08)';
-    claimBox.style.borderColor = 'rgba(6,214,160,0.25)';
-    claimBox.innerHTML = `
-      <p class="dr-claimed-msg">✓ REWARD CLAIMED!</p>
-      <p class="dr-claim-desc">Come back tomorrow for Day ${(todayDay % 7) + 1}'s reward.</p>`;
-
-    const closeBtn = document.getElementById('dr-close-btn');
-    if (closeBtn) closeBtn.textContent = 'CLOSE';
-
-    // Auto-dismiss after 2s if already claimed
-    setTimeout(drDismiss, 2000);
-  } else {
-    claimBox.style.background = '';
-    claimBox.style.borderColor = '';
-    const dayLabel = todayDay === 7
-      ? 'DAY 7 JACKPOT REWARD'
-      : `DAY ${todayDay} REWARD`;
-    claimBox.innerHTML = `
-      <p class="dr-claim-label">${dayLabel}</p>
-      <p class="dr-claim-amount">+${coins} 🪙</p>
-      <p class="dr-claim-tickets">+${tickets} 🎟️</p>
-      <p class="dr-claim-desc">Claim your daily login bonus!</p>
-      <button class="btn btn-primary" style="margin-top:4px;"
-              onclick="drClaim(${todayDay}, ${coins}, ${tickets})">
-        🎁 &nbsp;CLAIM REWARD
-      </button>`;
-
-    const closeBtn = document.getElementById('dr-close-btn');
-    if (closeBtn) closeBtn.textContent = 'MAYBE LATER';
+    _drShowClaimed('Reward collected', todayDay);
+    return;
   }
+  document.getElementById('dr-title').textContent = `Day ${todayDay} reward`;
+  document.getElementById('dr-text').textContent = todayDay === 7 ? 'The big one. Thanks for coming back.' : 'Come back every day for more.';
+  const button = document.getElementById('dr-claim-btn');
+  button.disabled = false;
+  button.textContent = `Collect ${coins} coins`;
+  button.onclick = () => drClaim(todayDay, coins, tickets);
+  document.getElementById('dr-close-btn').textContent = 'Maybe later';
+}
+
+/** The seven days: collected ones ticked, `day` lit up unless it's collected too. */
+function _drDays(day, collected) {
+  document.getElementById('dr-days-grid').innerHTML = DR_REWARDS.map((coins, i) => {
+    const d = i + 1, done = d < day || (collected && d === day);
+    const icon = done ? ['done', 'c-green'] : [d === 7 ? 'gift' : 'coin', 'c-coin'];
+    return `<div class="card dr-day ${done ? 'done' : d === day ? 'today' : ''}">
+      <span>Day ${d}</span><svg class="ico ${icon[1]}"><use href="#i-${icon[0]}"/></svg>
+      <span class="gives">${coins} + ${DR_TICKETS[i]}<svg class="ico"><use href="#i-ticket"/></svg></span></div>`;
+  }).join('');
+}
+
+/** After collecting: say so, then go Home by itself. */
+function _drShowClaimed(title, day) {
+  _drDays(day, true);
+  document.getElementById('dr-title').textContent = title;
+  document.getElementById('dr-text').textContent = `Come back tomorrow for day ${(day % 7) + 1}.`;
+  const button = document.getElementById('dr-claim-btn');
+  button.disabled = true;
+  button.textContent = 'Collected';
+  document.getElementById('dr-close-btn').textContent = 'Close';
+  setTimeout(() => { if (State.currentScreen === 'daily-reward') drDismiss(); }, 2000);
 }
 
 /* ── CLAIM ────────────────────────────────────────────────── */
@@ -360,7 +151,7 @@ async function drClaim(day, coins, tickets) {
     let baseCoins    = Number(State.user.coins);
     let baseTrophies = Number(State.user.trophies);
     if (!Number.isFinite(baseCoins) || !Number.isFinite(baseTrophies)) {
-      Toast.error('Could not fetch your saved Supabase balance.');
+      Toast.error('Couldn\'t load your coins. Check your internet and try again.');
       _drClaiming = false;
       return;
     }
@@ -378,7 +169,7 @@ async function drClaim(day, coins, tickets) {
           State.user.trophies         = current.trophies;
           State.user.last_reward_date = today;
           Session.save();
-          Toast.info('Already claimed today!');
+          Toast.info('You already collected today\'s reward.');
           drRender();
           _drClaiming = false;
           return;
@@ -386,20 +177,20 @@ async function drClaim(day, coins, tickets) {
         const currentCoins    = Number(current.coins);
         const currentTrophies = Number(current.trophies);
         if (!Number.isFinite(currentCoins) || !Number.isFinite(currentTrophies)) {
-          Toast.error('Could not fetch your saved Supabase balance.');
+          Toast.error('Couldn\'t load your coins. Check your internet and try again.');
           _drClaiming = false;
           return;
         }
         baseCoins    = currentCoins;
         baseTrophies = currentTrophies;
       } else {
-        Toast.error('Could not fetch your saved Supabase balance.');
+        Toast.error('Couldn\'t load your coins. Check your internet and try again.');
         _drClaiming = false;
         return;
       }
     } catch (e) {
       console.warn('[DailyReward] Pre-claim fresh read failed:', e);
-      Toast.error('Could not fetch your saved Supabase balance.');
+      Toast.error('Couldn\'t load your coins. Check your internet and try again.');
       _drClaiming = false;
       return;
     }
@@ -438,7 +229,7 @@ async function drClaim(day, coins, tickets) {
 
     if (error) {
       console.error('[DailyReward] Coin upsert failed:', error.message);
-      Toast.error('Could not claim reward. Try again.');
+      Toast.error('Couldn\'t collect the reward. Try again.');
       _drClaiming = false;
       return;
     }
@@ -481,49 +272,17 @@ async function drClaim(day, coins, tickets) {
     if (!ticketGrantOk) {
       ticketsGranted = 0;
       if (ticketAuthExpired) {
-        Toast.error('Your session expired — coins were claimed, but sign in again to collect your bonus tickets.');
+        Toast.error('You got the coins. Sign in again to get the tickets too.');
         _promptReauth();
       } else {
-        Toast.error('Coins claimed, but the ticket bonus failed to apply. Check the Shop or try again tomorrow.');
+        Toast.error('You got the coins, but the tickets didn\'t come through.');
       }
     }
 
     Session.save();
 
-    // Show claimed state
-    const claimBox = document.getElementById('dr-claim-box');
-    if (claimBox) {
-      claimBox.style.background   = 'rgba(6,214,160,0.08)';
-      claimBox.style.borderColor  = 'rgba(6,214,160,0.25)';
-      claimBox.innerHTML = `
-        <p class="dr-claimed-msg">✓ +${coins} COINS · +${ticketsGranted} TICKETS!</p>
-        <p class="dr-claim-desc">Come back tomorrow for Day ${(day % 7) + 1}'s reward.</p>`;
-    }
-
-    // Update the day grid to show claimed state
-    const dayEls = document.querySelectorAll('.dr-day');
-    dayEls.forEach((el, i) => {
-      if (i + 1 === day) {
-        el.classList.remove('today');
-        el.classList.add('claimed');
-        const iconEl = el.querySelector('.dr-day-icon');
-        if (iconEl) iconEl.textContent = '✓';
-      }
-    });
-
-    // Update close button
-    const closeBtn = document.getElementById('dr-close-btn');
-    if (closeBtn) closeBtn.textContent = 'CLOSE';
-
-    if (ticketGrantOk) {
-      Toast.success(`+${coins} coins, +${ticketsGranted} tickets claimed!`);
-    } else if (!ticketAuthExpired) {
-      Toast.success(`+${coins} coins claimed! (Tickets pending — see message above)`);
-    }
+    _drShowClaimed(`${coins} coins${ticketsGranted ? ` and ${ticketsGranted} ticket${ticketsGranted === 1 ? '' : 's'}` : ''}`, day);
     Sound.reward();
-
-    // Auto-dismiss after 2s
-    setTimeout(drDismiss, 2000);
 
   } catch (e) {
     console.error('[DailyReward] Claim error:', e);
@@ -535,19 +294,7 @@ async function drClaim(day, coins, tickets) {
 /* ── DISMISS ──────────────────────────────────────────────── */
 
 function drDismiss() {
-  const overlay = document.getElementById('dr-overlay');
-  if (!overlay) return;
-
-  // Fade out then remove screen
-  overlay.style.transition = 'opacity 0.3s ease';
-  overlay.style.opacity    = '0';
-  setTimeout(() => {
-    goTo('home', true);
-  }, 300);
-}
-
-function drHandleOverlayClick(e) {
-  if (e.target === document.getElementById('dr-overlay')) drDismiss();
+  goTo('home', true);
 }
 
 /* ── UTILS ────────────────────────────────────────────────── */

@@ -1,199 +1,120 @@
 <!--
-  DUEL SCREEN — Sync 1v1 Duel Queue (Duel Phase 2)
-  States driven by _duelSetState():
-    1. INTRO   — mode explainer + FIND OPPONENT button (entry fee warning)
-    2. QUEUE   — live "N in queue" count, cancel, bot-fallback offer
-    3. VS      — matched! opponent name/trophies/head-to-head, auto-advances
-    4. PICK    — 3 bank topics, both players pick; same → confirm, diff → spin
-  Gameplay itself happens in game.html (shared loop), results in results.html
-  (duel branch there owns rematch + reactions). This screen owns the two
-  WebSockets' lifecycle up to GAME_STARTING:
+  DUEL — find a rival, meet them, agree on a topic. States, set by _duelSetState():
+    1. intro   what a duel is, and "Find a rival" (takes the entry fee)
+    2. queue   searching, how many are waiting, cancel, practice-bot offer
+    3. match   both players on top; below, the three topics once the server sends them
+  The game itself is in game.html, the result in results.html (which also owns
+  the rematch). This screen owns two WebSockets up to GAME_STARTING:
     - a matchmaking socket (/ws/duel/queue) that dies once matched
-    - the room socket (State.ws via WS.connect) for pick phase onward
+    - the room socket (State.ws via WS.connect) from the topic pick onward
 -->
 <style>
-  .duel-wrap {
-    width: 100%; min-height: 100%;
-    display: flex; flex-direction: column;
-    align-items: center; padding: 0 20px 40px;
-  }
-  .duel-state { width: 100%; display: none; flex-direction: column; align-items: center; }
+  /* The match's coloured top runs up behind the status bar */
+  #screen-duel { padding-top: 0; }
+  .duel-state { display: none; }
   .duel-state.active { display: flex; }
+  #duel-state-intro, #duel-state-queue { padding-top: var(--top); }
 
-  /* ── INTRO ── */
-  .duel-hero {
-    margin-top: 36px; text-align: center;
-    display: flex; flex-direction: column; align-items: center; gap: 14px;
-  }
-  .duel-hero-icon { font-size: 54px; animation: duel-pulse 2s infinite ease-in-out; }
-  @keyframes duel-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
-  .duel-hero-title { font-family: var(--font-pixel); font-size: 16px; color: var(--white); letter-spacing: 1px; }
-  .duel-hero-sub { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.7); line-height: 1.6; max-width: 300px; }
-  .duel-rules-card {
-    width: 100%; margin-top: 24px; padding: 18px;
-    border-radius: var(--radius-lg);
-    background: rgba(239,35,60,0.07); border: 1.5px solid rgba(239,35,60,0.25);
-    display: flex; flex-direction: column; gap: 12px;
-  }
-  .duel-rule { display: flex; align-items: center; gap: 10px; font-family: var(--font-body); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.75); }
-  .duel-rule-icon { font-size: 18px; flex-shrink: 0; }
-  .duel-fee-note {
-    margin-top: 14px; font-family: var(--font-pixel); font-size: 9px;
-    color: var(--yellow); letter-spacing: 0.5px; text-align: center; line-height: 1.9;
-  }
+  .duel-cover { position: relative; height: 250px; border-radius: 22px; background: linear-gradient(105deg, var(--red) 49.8%, var(--blue) 50%); color: #fff; font: 800 36px/1.1 var(--font); letter-spacing: -1px; }
+  .duel-cover span { position: absolute; }
+  .duel-cover .you { left: 20px; top: 16px; }
+  .duel-cover .rival { right: 20px; bottom: 16px; }
+  .duel-cover .ico { position: absolute; inset: 0; margin: auto; font-size: 136px; color: var(--yellow); }
+  .duel-prize { font-size: 28px; margin: 20px 0 14px; }
 
-  /* ── QUEUE ── */
-  .duel-radar {
-    margin-top: 60px; width: 120px; height: 120px; border-radius: 50%;
-    border: 2px solid rgba(239,35,60,0.3); position: relative;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .duel-radar::before, .duel-radar::after {
-    content: ''; position: absolute; inset: -2px; border-radius: 50%;
-    border: 2px solid rgba(239,35,60,0.5);
-    animation: duel-radar-ring 2s infinite ease-out;
-  }
-  .duel-radar::after { animation-delay: 1s; }
-  @keyframes duel-radar-ring {
-    from { transform: scale(1);   opacity: 0.8; }
-    to   { transform: scale(1.8); opacity: 0;   }
-  }
-  .duel-radar-icon { font-size: 40px; }
-  .duel-queue-status { margin-top: 28px; font-family: var(--font-pixel); font-size: 11px; color: var(--white); letter-spacing: 0.5px; text-align: center; line-height: 2; }
-  .duel-queue-count { color: var(--yellow); }
-  .duel-bot-offer {
-    width: 100%; margin-top: 30px; padding: 18px;
-    border-radius: var(--radius-lg);
-    background: rgba(79,195,247,0.08); border: 1.5px solid rgba(79,195,247,0.25);
-    display: none; flex-direction: column; gap: 12px; align-items: center; text-align: center;
-  }
-  .duel-bot-offer.visible { display: flex; }
-  .duel-bot-offer-text { font-family: var(--font-body); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7); line-height: 1.6; }
+  .duel-search { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; }
+  .duel-search-blocks { display: flex; align-items: center; gap: 22px; margin-bottom: 22px; }
+  .duel-search-blocks h1 { font-size: 30px; }
+  #duel-seeking .block { animation: duel-seek 1.1s ease-in-out infinite; }
+  @keyframes duel-seek { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+  #duel-bot-offer { display: none; flex-direction: column; gap: 12px; }
+  #duel-bot-offer.visible { display: flex; animation: fade-up 0.35s ease both; }
+  #duel-bot-offer .row { gap: 14px; text-align: left; }
 
-  /* ── VS ── */
-  .duel-vs-stage { margin-top: 60px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 26px; }
-  .duel-vs-cards { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
-  .duel-vs-fighter {
-    padding: 20px 10px; border-radius: var(--radius-lg); text-align: center;
-    display: flex; flex-direction: column; gap: 8px; align-items: center;
-    animation: duel-slide-in 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  .duel-vs-fighter.you  { background: rgba(255,217,61,0.10); border: 1.5px solid rgba(255,217,61,0.35); animation-name: duel-slide-in-left; }
-  .duel-vs-fighter.them { background: rgba(239,35,60,0.10);  border: 1.5px solid rgba(239,35,60,0.35);  animation-name: duel-slide-in-right; }
-  @keyframes duel-slide-in-left  { from { transform: translateX(-80px); opacity: 0; } to { transform: none; opacity: 1; } }
-  @keyframes duel-slide-in-right { from { transform: translateX(80px);  opacity: 0; } to { transform: none; opacity: 1; } }
-  .duel-vs-avatar { font-size: 34px; }
-  .duel-vs-fname { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); word-break: break-word; }
-  .duel-vs-ftrophies { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow); }
-  .duel-vs-tier {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
-    color: var(--white); opacity: 0.85; margin-top: 2px;
-    padding: 2px 7px; border-radius: var(--radius-pill);
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
-  }
-  .duel-vs-burst {
-    font-family: var(--font-pixel); font-size: 22px; color: var(--red);
-    animation: duel-vs-pop 0.6s 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  @keyframes duel-vs-pop { from { transform: scale(0) rotate(-20deg); } to { transform: scale(1) rotate(0); } }
-  .duel-h2h { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: rgba(255,255,255,0.7); letter-spacing: 0.5px; }
+  .duel-top { flex-shrink: 0; min-height: calc(316px + var(--top)); padding: calc(var(--top) + 24px) 24px 24px; background: linear-gradient(105deg, var(--red) 49.8%, var(--blue) 50%); color: #fff; display: flex; gap: 30px; }
+  .duel-top > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  .duel-top > div:last-child { align-items: flex-end; align-self: flex-end; text-align: right; }
+  .duel-top h1 { max-width: 100%; margin: 20px 0 5px; line-height: 1.2; }
+  .duel-top p { font-weight: 600; }
+  .duel-top .block { animation: fade-up 0.4s ease both; }
+  .duel-pick { flex: 1; min-height: 0; overflow-y: auto; padding: 22px var(--pad); }
+  .duel-pick > p { margin: 6px 0 16px; }
+  .duel-topics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 480px; }
+  .duel-topics button { border-radius: 9px; transition: opacity 0.2s; }
+  .duel-topics button.on { outline: 4px solid var(--ink); outline-offset: 3px; }
+  .duel-topics.settled button:not(.on) { opacity: 0.35; }
+  .duel-status { gap: 12px; margin-top: 22px; font-weight: 700; font-size: 16px; }
 
-  /* ── PICK ── */
-  .duel-pick-title { margin-top: 40px; font-family: var(--font-pixel); font-size: 11px; color: var(--white); text-align: center; line-height: 2; }
-  .duel-topic-list { width: 100%; margin-top: 22px; display: flex; flex-direction: column; gap: 12px; }
-  .duel-topic-btn {
-    width: 100%; min-height: 60px; padding: 14px 18px;
-    border-radius: var(--radius-md); border: 1.5px solid rgba(255,255,255,0.18);
-    background: rgba(255,255,255,0.07); cursor: pointer;
-    display: flex; align-items: center; gap: 12px;
-    font-family: var(--font-body); font-size: 15px; font-weight: 800; color: var(--white);
-    transition: transform 0.1s, border-color 0.2s, background 0.2s;
-    -webkit-tap-highlight-color: transparent;
+  @media (max-height: 740px) and (max-width: 699px) {
+    .duel-cover { height: 170px; font-size: 29px; }
+    .duel-cover .ico { font-size: 100px; }
+    .duel-prize { font-size: 24px; margin: 14px 0 10px; }
+    #duel-state-intro .list > * { min-height: 48px; }
+    .duel-top { min-height: calc(210px + var(--top)); padding-top: calc(var(--top) + 14px); padding-bottom: 14px; }
+    .duel-top .block { --size: 68px !important; }
+    .duel-top h1 { font-size: 22px; margin-top: 13px; }
+    .duel-pick { padding-top: 16px; }
+    .duel-pick > p { margin-bottom: 12px; }
+    .duel-topics { gap: 18px; padding: 0 8px; }
   }
-  .duel-topic-btn:active:not([disabled]) { transform: scale(0.97); }
-  .duel-topic-btn.picked { border-color: var(--yellow); background: rgba(255,217,61,0.14); }
-  .duel-topic-btn[disabled] { opacity: 0.55; cursor: default; }
-  .duel-pick-status { margin-top: 20px; font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.7); text-align: center; line-height: 2; }
-  .duel-spin-stage { margin-top: 30px; width: 100%; display: none; flex-direction: column; align-items: center; gap: 16px; }
-  .duel-spin-stage.visible { display: flex; }
-  .duel-spin-box {
-    width: 100%; padding: 26px 18px; border-radius: var(--radius-lg);
-    background: rgba(155,93,229,0.10); border: 1.5px solid rgba(155,93,229,0.35);
-    text-align: center; font-family: var(--font-pixel); font-size: 13px; line-height: 1.4; color: var(--white);
-    overflow: hidden;
+  /* Tablet landscape: the two players on the left, the topics on the right */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    #duel-state-match { flex-direction: row; }
+    .duel-top { flex: 1; align-items: center; }
+    .duel-pick { display: flex; flex-direction: column; justify-content: center; }
+    #duel-state-intro .page-body { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-content: center; }
+    #duel-state-intro .duel-cover { grid-row: 1 / 3; height: 330px; }
+    .duel-prize { align-self: end; }
   }
-  .duel-spin-label { font-size: 9px; color: rgba(255,255,255,0.7); margin-bottom: 12px; letter-spacing: 0.5px; }
-  #duel-spin-topic { transition: opacity 0.08s; }
-  .duel-final-topic { color: var(--yellow); animation: duel-vs-pop 0.5s cubic-bezier(0.34,1.56,0.64,1) both; }
 </style>
 
-<div class="duel-wrap" id="duel-wrap">
-
-  <!-- 1 · INTRO -->
-  <div class="duel-state" id="duel-state-intro">
-    <div class="duel-hero">
-      <span class="duel-hero-icon">⚔️</span>
-      <span class="duel-hero-title">DUEL ARENA</span>
-      <span class="duel-hero-sub">Real-time 1v1. Same questions, same clock — highest score takes the pot.</span>
+<!-- 1 · INTRO -->
+<div class="page duel-state" id="duel-state-intro">
+  <header class="page-head">
+    <button class="back-btn" onclick="duelExit()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1>Duel</h1>
+    <span class="amount" id="duel-coins"></span>
+  </header>
+  <div class="page-body">
+    <div class="duel-cover">
+      <span class="you">You</span><span class="rival">Rival</span>
+      <svg class="ico"><use href="#i-duel"/></svg>
     </div>
-    <div class="duel-rules-card">
-      <div class="duel-rule"><span class="duel-rule-icon">💰</span> 25 coin entry · winner takes all 50</div>
-      <div class="duel-rule"><span class="duel-rule-icon">🏆</span> Win +8 trophies · lose −5</div>
-      <div class="duel-rule"><span class="duel-rule-icon">⏱️</span> 10 questions · 15 seconds each</div>
-      <div class="duel-rule"><span class="duel-rule-icon">☠️</span> Tie? Sudden death decides it</div>
-    </div>
-    <button class="btn btn-primary" style="margin-top:26px;" onclick="duelFindOpponent()">⚔️ &nbsp;FIND OPPONENT</button>
-    <button class="btn btn-secondary" style="margin-top:12px;" onclick="duelExit()">◀ &nbsp;BACK</button>
-    <p class="duel-fee-note">TROPHIES ARE EARNED IN DUELS ONLY — THIS IS THE RANKED ARENA</p>
-  </div>
-
-  <!-- 2 · QUEUE -->
-  <div class="duel-state" id="duel-state-queue">
-    <div class="duel-radar"><span class="duel-radar-icon">📡</span></div>
-    <p class="duel-queue-status">SEARCHING FOR OPPONENT<br>
-      <span class="duel-queue-count" id="duel-queue-count">— IN QUEUE</span>
-    </p>
-    <div class="duel-bot-offer" id="duel-bot-offer">
-      <span style="font-size:30px;">🤖</span>
-      <p class="duel-bot-offer-text" id="duel-bot-offer-text">Nobody's in the arena right now. Warm up against the Duel Bot — free entry, +5 coins if you win. No trophies at stake.</p>
-      <button class="btn btn-primary" style="height:48px;" onclick="duelRequestBot()">🤖 &nbsp;PRACTICE VS BOT</button>
-    </div>
-    <button class="btn btn-secondary" style="margin-top:26px;" onclick="duelCancelQueue()">✕ &nbsp;CANCEL</button>
-  </div>
-
-  <!-- 3 · VS -->
-  <div class="duel-state" id="duel-state-vs">
-    <div class="duel-vs-stage">
-      <div class="duel-vs-cards">
-        <div class="duel-vs-fighter you">
-          <span class="duel-vs-avatar">🫵</span>
-          <span class="duel-vs-fname" id="duel-vs-you-name">YOU</span>
-          <span class="duel-vs-ftrophies" id="duel-vs-you-trophies">🏆 —</span>
-          <span class="duel-vs-tier" id="duel-vs-you-tier">—</span>
-        </div>
-        <span class="duel-vs-burst">VS</span>
-        <div class="duel-vs-fighter them">
-          <span class="duel-vs-avatar" id="duel-vs-them-avatar">😈</span>
-          <span class="duel-vs-fname" id="duel-vs-them-name">???</span>
-          <span class="duel-vs-ftrophies" id="duel-vs-them-trophies">🏆 —</span>
-          <span class="duel-vs-tier" id="duel-vs-them-tier">—</span>
-        </div>
-      </div>
-      <span class="duel-h2h" id="duel-h2h"></span>
+    <h1 class="duel-prize">Winner takes 50 coins</h1>
+    <div class="list">
+      <div><svg class="ico c-coin"><use href="#i-coin"/></svg><b class="grow">Entry</b><span class="muted">25 coins</span></div>
+      <div><svg class="ico c-trophy"><use href="#i-trophy"/></svg><b class="grow">Win or lose</b><span class="muted">+8 or −5 trophies</span></div>
+      <div><svg class="ico c-ticket"><use href="#i-clock"/></svg><b class="grow">10 questions</b><span class="muted">15 seconds each</span></div>
+      <div><svg class="ico c-purple"><use href="#i-duel"/></svg><b class="grow">If it's a tie</b><span class="muted">Sudden death</span></div>
     </div>
   </div>
+  <div class="page-foot"><button class="btn" onclick="duelFindOpponent()">Find a rival</button></div>
+</div>
 
-  <!-- 4 · PICK -->
-  <div class="duel-state" id="duel-state-pick">
-    <p class="duel-pick-title">PICK YOUR BATTLEGROUND</p>
-    <div class="duel-topic-list" id="duel-topic-list"></div>
-    <p class="duel-pick-status" id="duel-pick-status">BOTH PLAYERS PICK · SAME PICK = INSTANT START · DIFFERENT = SPIN DECIDES</p>
-    <div class="duel-spin-stage" id="duel-spin-stage">
-      <div class="duel-spin-box">
-        <div class="duel-spin-label" id="duel-spin-label">DECIDING TOPIC…</div>
-        <span id="duel-spin-topic">—</span>
-      </div>
+<!-- 2 · QUEUE -->
+<div class="page duel-state" id="duel-state-queue">
+  <div class="page-body">
+    <div class="duel-search">
+      <div class="duel-search-blocks"><span id="duel-seeker"></span><h1>vs</h1><span id="duel-seeking"></span></div>
+      <h1>Looking for a rival</h1>
+      <p class="muted" id="duel-queue-count"></p>
     </div>
+    <div class="card" id="duel-bot-offer">
+      <div class="row"><span id="duel-bot-face"></span><p id="duel-bot-offer-text"></p></div>
+      <button class="btn" onclick="duelRequestBot()">Practice with the bot</button>
+    </div>
+  </div>
+  <div class="page-foot"><button class="btn btn-secondary" onclick="duelCancelQueue()">Cancel</button></div>
+</div>
+
+<!-- 3 · MATCH -->
+<div class="page duel-state" id="duel-state-match">
+  <div class="duel-top" id="duel-top"></div>
+  <div class="duel-pick">
+    <h1 id="duel-pick-title"></h1>
+    <p class="muted" id="duel-pick-note"></p>
+    <div class="duel-topics" id="duel-topic-list"></div>
+    <div class="row duel-status" id="duel-pick-status"></div>
   </div>
 </div>
 
@@ -206,6 +127,7 @@ let _duelQueueWs   = null;   // matchmaking socket — NOT State.ws
 let _duelBotTimer  = null;   // shows the bot offer after a short empty wait
 let _duelRetryTimer= null;   // periodic retry_match poke while queued
 let _duelSpinTimer = null;
+let _duelSeekTimer = null;   // changes the character on the queue screen
 let _duelMatch     = null;   // MATCH_FOUND payload
 let _duelPicked    = false;
 
@@ -216,6 +138,7 @@ function onDuelShow() {
   if (State._duelRematchPick) {
     State._duelRematchPick = false;
     _duelRegisterRoomHandlers();   // re-install pick/QUESTION handlers (game.html owned QUESTION)
+    _duelRenderTop(true);
     _duelRenderPick(State._duelPickOptions || []);
     return;
   }
@@ -223,22 +146,20 @@ function onDuelShow() {
 }
 
 function _duelSetState(name) {
-  document.querySelectorAll('.duel-state').forEach(el => el.classList.remove('active'));
-  const el = document.getElementById(`duel-state-${name}`);
-  if (el) el.classList.add('active');
+  document.querySelectorAll('.duel-state').forEach(el => el.classList.toggle('active', el.id === `duel-state-${name}`));
+  setStatusBar(name === 'match');
+  document.getElementById('duel-coins').innerHTML = State.user
+    ? `<svg class="ico c-coin"><use href="#i-coin"/></svg>${Number(State.user.coins || 0).toLocaleString()}` : '';
 }
 
 /* ── 1 · INTRO → QUEUE ───────────────────────────────────── */
 
 function duelFindOpponent() {
   Sound.click();
-  if (!State.user?.id) {
-    Toast.error('Sign in with Google to enter the Duel Arena.');
-    return;
-  }
+  if (!State.user?.id) { openSignIn(); return; }
   const coins = Number(State.user.coins || 0);
   if (Number.isFinite(coins) && coins < 25) {
-    Toast.error('You need 25 coins to duel. Win some in Solo first!');
+    Toast.error('You need 25 coins to duel. Win some in a solo game first.');
     return;
   }
   _duelConnectQueue();
@@ -248,6 +169,11 @@ async function _duelConnectQueue() {
   _duelCleanupQueue();
   _duelMatch = null;  // a leftover match would hide a dropped queue connection
   _duelSetState('queue');
+  _duelHideBotOffer();
+  document.getElementById('duel-queue-count').textContent = 'Connecting…';
+  document.getElementById('duel-seeker').innerHTML = Art.avatar(State.user?.name, 96, 'think');
+  document.getElementById('duel-bot-face').innerHTML = Art.block('blue', 'look', 48);
+  _duelSeek();
   const name = State.user?.name || State.playerName || 'Player';
   State.playerName = name;
   // Holds the socket slot while the ticket loads; cancelling clears it.
@@ -269,15 +195,15 @@ async function _duelConnectQueue() {
       const el = document.getElementById('duel-queue-count');
       const others = Math.max(0, (d.waiting || 1) - 1);
       if (el) el.textContent = others > 0
-        ? `${others} OTHER PLAYER${others === 1 ? '' : 'S'} WAITING`
-        : 'ARENA EMPTY RIGHT NOW';
+        ? `${others} other player${others === 1 ? '' : 's'} waiting`
+        : 'Nobody else is waiting yet';
       // Empty queue → surface the bot offer fast instead of a fake wait.
       if (others === 0) _duelShowBotOfferSoon(2500);
       else _duelHideBotOffer();
     } else if (msg.type === 'MATCH_FOUND') {
       _duelOnMatchFound(d);
     } else if (msg.type === 'ERROR') {
-      Toast.error(d.message || 'Duel queue error.');
+      Toast.error(d.message || 'The duel couldn\'t start. Try again.');
       _duelCleanupQueue();
       _duelSetState('intro');
     } else if (msg.type === 'QUEUE_CANCELLED') {
@@ -285,7 +211,7 @@ async function _duelConnectQueue() {
       _duelSetState('intro');
     }
   };
-  _duelQueueWs.onerror = () => { Toast.error('Connection error.'); };
+  _duelQueueWs.onerror = () => { Toast.error('Couldn\'t connect. Check your internet.'); };
   _duelQueueWs.onclose = () => {
     // Unexpected close while still on the queue screen → back to intro.
     if (State.currentScreen === 'duel' && !_duelMatch) {
@@ -306,14 +232,25 @@ async function _duelConnectQueue() {
   }, 4000);
 }
 
+/** The rival's place in the queue screen: a new character every beat. */
+function _duelSeek() {
+  const colors = ['red', 'green', 'purple', 'orange', 'blue', 'yellow'], moods = ['think', 'wink', 'look', 'happy', 'wow', 'grin'];
+  let i = 0;
+  const show = () => {
+    document.getElementById('duel-seeking').innerHTML = Art.block(colors[i % 6], moods[i % 6], 96);
+    i++;
+  };
+  show();
+  _duelSeekTimer = setInterval(show, 1100);
+}
+
 function _duelShowBotOfferSoon(ms, longWait = false) {
   if (_duelBotTimer) clearTimeout(_duelBotTimer);
   _duelBotTimer = setTimeout(() => {
-    const offer = document.getElementById('duel-bot-offer');
-    const text  = document.getElementById('duel-bot-offer-text');
-    if (offer) offer.classList.add('visible');
-    if (text && longWait) text.textContent =
-      'Still searching… fancy a warm-up against the Duel Bot while you wait? Free entry, +5 coins if you win.';
+    document.getElementById('duel-bot-offer-text').textContent = longWait
+      ? 'Still searching. Want to warm up against the bot? It\'s free, and you get 5 coins if you win.'
+      : 'Nobody is here right now. Warm up against the bot: it\'s free, and you get 5 coins if you win.';
+    document.getElementById('duel-bot-offer').classList.add('visible');
   }, ms);
 }
 
@@ -340,6 +277,7 @@ function duelCancelQueue() {
 
 function _duelCleanupQueue() {
   if (_duelBotTimer)   { clearTimeout(_duelBotTimer);    _duelBotTimer = null; }
+  clearInterval(_duelSeekTimer);
   if (_duelRetryTimer) { clearInterval(_duelRetryTimer); _duelRetryTimer = null; }
   if (_duelQueueWs) {
     try { _duelQueueWs.onclose = null; _duelQueueWs.close(); } catch {}
@@ -347,20 +285,19 @@ function _duelCleanupQueue() {
   }
 }
 
-/* ── 2 · MATCH FOUND → VS → room socket ──────────────────── */
+/* ── 2 · MATCH FOUND → room socket ──────────────────── */
 
-// Trophy tier label — mirrors PF_TIERS in profile.html / _hRankLabel in home.html.
-const _DUEL_TIERS = [
-  { at: 0, label: 'ROOKIE' }, { at: 20, label: 'APPRENTICE' },
-  { at: 50, label: 'SKILLED' }, { at: 100, label: 'EXPERT' },
-  { at: 200, label: 'CHAMPION' }, { at: 500, label: 'GRANDMASTER' },
-];
-function _duelTierLabel(trophies) {
-  const t = Number(trophies);
-  if (!Number.isFinite(t)) return '—';
-  let label = _DUEL_TIERS[0].label;
-  for (const tier of _DUEL_TIERS) { if (t >= tier.at) label = tier.label; else break; }
-  return label;
+/** Both players on top. In a rematch the rival's trophies have changed, so they're left out. */
+function _duelRenderTop(rematch = false) {
+  const d = _duelMatch || {};
+  const side = (name, trophies, mood) => {
+    const known = trophies != null && trophies !== '';
+    return `<div>${Art.avatar(name, 96, mood)}<h1 class="cut">${_escHtml(name)}</h1>
+      <p>${known ? `${Number(trophies).toLocaleString()} trophies<br>${trophyRank(trophies).label}` : d.is_bot ? 'Practice bot' : 'Rematch'}</p></div>`;
+  };
+  document.getElementById('duel-top').innerHTML =
+    side(State.playerName || 'You', rematch ? State.user?.trophies : d.your_trophies, 'happy')
+    + side(State.duelOpponent || 'Rival', d.is_bot || rematch ? null : d.opponent_trophies, 'think');
 }
 
 function _duelOnMatchFound(d) {
@@ -368,33 +305,22 @@ function _duelOnMatchFound(d) {
   _duelCleanupQueue();
   Sound.gameStart();
 
-  document.getElementById('duel-vs-you-name').textContent     = (State.playerName || 'YOU').toUpperCase();
-  document.getElementById('duel-vs-you-trophies').textContent = `🏆 ${d.your_trophies ?? '—'}`;
-  document.getElementById('duel-vs-them-name').textContent    = (d.opponent_name || '???').toUpperCase();
-  document.getElementById('duel-vs-them-trophies').textContent= `🏆 ${d.opponent_trophies ?? '—'}`;
-  document.getElementById('duel-vs-them-avatar').textContent  = d.is_bot ? '🤖' : '😈';
-
-  // Rank tier badges — stakes-building. Bot has no trophy rank.
-  const youTierEl  = document.getElementById('duel-vs-you-tier');
-  const themTierEl = document.getElementById('duel-vs-them-tier');
-  if (youTierEl)  youTierEl.textContent  = _duelTierLabel(d.your_trophies);
-  if (themTierEl) themTierEl.textContent = d.is_bot ? 'PRACTICE BOT' : _duelTierLabel(d.opponent_trophies);
-
-  const h2hEl = document.getElementById('duel-h2h');
-  if (h2hEl) {
-    const you = d.h2h_you || 0, them = d.h2h_them || 0;
-    h2hEl.textContent = (you + them) > 0
-      ? `HEAD-TO-HEAD: YOU ${you} — ${them} THEM`
-      : (d.is_bot ? 'PRACTICE MATCH — NO ENTRY FEE, NO TROPHIES' : 'FIRST MEETING — MAKE IT COUNT');
-  }
-  _duelSetState('vs');
+  State.duelOpponent = d.opponent_name || '';
+  _duelRenderTop();
+  const you = d.h2h_you || 0, them = d.h2h_them || 0;
+  document.getElementById('duel-pick-title').textContent = 'Rival found';
+  document.getElementById('duel-pick-note').textContent =
+    you + them > 0 ? `You've won ${you}, they've won ${them}.`
+    : d.is_bot ? 'A practice match. No entry fee, no trophies.' : 'Your first duel against each other.';
+  document.getElementById('duel-topic-list').innerHTML = '';
+  document.getElementById('duel-pick-status').innerHTML = '';
+  _duelSetState('match');
 
   // Join the duel room over the normal room socket; the server opens the
   // topic-pick phase once everyone expected is connected.
   State.roomCode  = d.room_code;
   State.playMode  = 'duel';
   State.isHost    = false;
-  State.duelOpponent = d.opponent_name || '';
   _duelRegisterRoomHandlers();
   WS.connect(d.room_code, State.playerName);
 }
@@ -408,11 +334,7 @@ function _duelRegisterRoomHandlers() {
     const picks = d.picks || {};
     const mine  = picks[State.playerName];
     const theirsDone = Object.keys(picks).some(n => n !== State.playerName);
-    const status = document.getElementById('duel-pick-status');
-    if (status) {
-      if (mine && !theirsDone)      status.textContent = 'WAITING FOR OPPONENT TO PICK…';
-      else if (!mine && theirsDone) status.textContent = 'OPPONENT HAS PICKED — YOUR TURN!';
-    }
+    if (!mine || !theirsDone) _duelStatus(theirsDone);
   });
   WS.on('DUEL_TOPIC_RESOLVED', (d) => _duelResolveTopic(d));
   WS.on('GAME_STARTING', (d) => {
@@ -433,7 +355,7 @@ function _duelRegisterRoomHandlers() {
     }
   });
   WS.on('ERROR', (d) => {
-    Toast.error(d?.message || 'Duel error.');
+    Toast.error(d?.message || 'Something went wrong with this duel.');
     if (State.currentScreen === 'duel') duelExit();
   });
 }
@@ -442,67 +364,63 @@ function _duelRegisterRoomHandlers() {
 
 function _duelRenderPick(options) {
   _duelPicked = false;
-  _duelSetState('pick');
-  document.getElementById('duel-spin-stage')?.classList.remove('visible');
-  const status = document.getElementById('duel-pick-status');
-  if (status) status.textContent = 'BOTH PLAYERS PICK · SAME PICK = INSTANT START · DIFFERENT = SPIN DECIDES';
-  const icons = { 'Movies':'🎬','Space & Astronomy':'🚀','Video Games':'🎮','World Geography':'🌍','Science':'🔬','Biology':'🧬','AI & Tech':'🤖','Football':'⚽','Cricket':'🏏','General Knowledge':'🧠' };
+  _duelSetState('match');
+  document.getElementById('duel-pick-title').textContent = 'Pick your topic';
+  document.getElementById('duel-pick-note').textContent = 'Same pick starts at once. Different picks go to a spin.';
   const list = document.getElementById('duel-topic-list');
-  if (!list) return;
-  list.innerHTML = options.map(t => `
-    <button class="duel-topic-btn" data-topic="${_duelEsc(t)}" onclick="duelPickTopic(this)">
-      <span style="font-size:22px;">${icons[t] || '📚'}</span> ${_duelEsc(t)}
-    </button>`).join('');
+  list.className = 'duel-topics fade-up';
+  list.innerHTML = options.map(t =>
+    `<button data-topic="${_escHtml(t)}" onclick="duelPickTopic(this)" aria-label="${_escHtml(t)}">${Art.cover(t)}</button>`).join('');
+  _duelStatus(false);
+}
+
+/** What the rival is doing, under the topics. */
+function _duelStatus(picked) {
+  const name = State.duelOpponent || 'Your rival';
+  document.getElementById('duel-pick-status').innerHTML =
+    `${Art.avatar(name, 38, picked ? 'grin' : 'think')}<span class="grow cut">${_escHtml(name)} ${picked ? 'has picked' : 'is choosing'}</span>`;
+}
+
+function _duelMark(topic) {
+  document.querySelectorAll('#duel-topic-list button').forEach(b => b.classList.toggle('on', b.dataset.topic === topic));
 }
 
 function duelPickTopic(btn) {
   if (_duelPicked) return;
   _duelPicked = true;
   Sound.click();
-  const topic = btn.getAttribute('data-topic');
-  document.querySelectorAll('.duel-topic-btn').forEach(b => {
-    b.setAttribute('disabled', 'true');
-    if (b === btn) b.classList.add('picked');
-  });
+  const topic = btn.dataset.topic;
+  _duelMark(topic);
   WS.send({ action: 'pick_topic', topic });
 }
 
 function _duelResolveTopic(d) {
-  const stage   = document.getElementById('duel-spin-stage');
-  const topicEl = document.getElementById('duel-spin-topic');
-  const labelEl = document.getElementById('duel-spin-label');
-  if (!stage || !topicEl) return;
-  stage.classList.add('visible');
-
+  _duelPicked = true;
+  const title = document.getElementById('duel-pick-title');
   const land = () => {
-    topicEl.textContent = d.topic;
-    topicEl.classList.add('duel-final-topic');
-    if (labelEl) labelEl.textContent = 'BATTLEGROUND LOCKED';
+    _duelMark(d.topic);
+    document.getElementById('duel-topic-list').classList.add('settled');
+    title.textContent = `It's ${d.topic}`;
+    document.getElementById('duel-pick-note').textContent = 'Get ready.';
+    document.getElementById('duel-pick-status').innerHTML = '';
     Sound.reward();
   };
 
   if (!d.spin) { land(); return; }
 
-  // Both picks differ — quick randomizer spin between the two choices
-  // (same feel as the Team Mode topic spinner, minimal footprint here).
-  const pool = Object.values(d.picks || {});
+  document.getElementById('duel-pick-status').innerHTML = '';
+  // The picks differ: the outline jumps between the two, then stops on the winner
+  const pool = [...new Set(Object.values(d.picks || {}))];
+  title.textContent = 'Spinning…';
   let ticks = 0;
-  const total = 14;
   _duelSpinTimer = setInterval(() => {
-    ticks++;
-    if (ticks >= total) {
+    if (++ticks >= 14) {
       clearInterval(_duelSpinTimer); _duelSpinTimer = null;
-      topicEl.style.opacity = '1';
       land();
       return;
     }
-    topicEl.style.opacity = '0.35';
     Sound.peg();
-    setTimeout(() => {
-      if (!_duelSpinTimer) return; // spin already landed — never overwrite the final topic
-      topicEl.textContent = pool[ticks % pool.length] || d.topic;
-      topicEl.style.opacity = '1';
-    }, 40);
+    _duelMark(pool[ticks % pool.length]);
   }, 130);
 }
 
@@ -520,7 +438,4 @@ function duelExit() {
   goTo('home');
 }
 
-function _duelEsc(s) {
-  return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
-}
 </script>

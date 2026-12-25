@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     # supabase/07_question_bank.sql). Off means AI writes every custom quiz.
     QUESTION_BANK: bool = False
 
+    # The daily challenge (needs supabase/08_daily_challenge.sql when
+    # WALLETS_IN_DATABASE is on). Off means apps hide it.
+    DAILY_CHALLENGE: bool = False
+
     @property
     def supabase_server_key(self) -> str:
         """Key for server-only tables; the public key until the secret one is set."""

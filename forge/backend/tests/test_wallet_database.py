@@ -21,7 +21,7 @@ import pytest
 
 from app.core.config import settings
 from app.models.quiz import Question
-from app.services import bank, powerups, profiles, reports, tickets
+from app.services import bank, daily, powerups, profiles, reports, tickets
 from tests.test_economy import play_classic
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
@@ -58,7 +58,7 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -230,3 +230,18 @@ def test_the_question_bank_remembers_who_had_what(db, monkeypatch):
     asyncio.run(play())
     profiles.delete_profile("ben")
     assert sql("select string_agg(distinct google_id, ',') from bank_seen") == "ana"
+
+
+def test_the_daily_challenge_is_kept_and_counts_once(db, monkeypatch):
+    url, sql = db
+    first = daily.questions("2027-01-01")
+    monkeypatch.setattr(daily, "_loaded", None)  # as after a restart
+    assert daily.questions("2027-01-01") == first
+    assert not {q.question for q in first} & {q.question for q in daily.questions("2027-01-02")}
+
+    assert daily.save_result("2027-01-01", "ana", 5000, 8)
+    assert not daily.save_result("2027-01-01", "ana", 9000, 10)
+    found = daily.standing("2027-01-01", "ana")
+    assert found["mine"] == {"rank": 1, "score": 5000, "correct": 8}
+    assert found["top"] == [{"rank": 1, "name": "Ana", "score": 5000, "correct": 8, "you": True}]
+    assert as_app(url, "GET", "daily_challenges").status_code in (401, 403)
