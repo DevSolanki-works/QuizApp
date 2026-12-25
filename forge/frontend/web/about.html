@@ -318,7 +318,7 @@
           <span class="author-tag">Python</span>
           <span class="author-tag">AI / ML</span>
           <span class="author-tag">FastAPI</span>
-          <span class="author-tag">Google Gemini</span>
+          <span class="author-tag">Claude AI</span>
           <span class="author-tag">WebSockets</span>
         </div>
         <p class="author-bio">I'm a second-year Computer Science student with a focus on AI and machine learning. I built Forge: AI Trivia Showdown during my semester break as a passion project — and I've been obsessively improving it ever since. This is my story.</p>
@@ -336,7 +336,7 @@
     <!-- WHAT MAKES IT DIFFERENT -->
     <section class="section-card" aria-labelledby="different-heading">
       <h2 id="different-heading">What Makes Forge Different</h2>
-      <p>The biggest difference is right in the name — <strong>AI Trivia Showdown</strong>. Every single question you see in Forge is generated on the fly by Google Gemini AI, not pulled from a static list. That means no repeats, no stale facts, and no limits on topics. You want a round about obscure 90s anime? Done. A deep dive into cricket World Cup finals? Absolutely. Questions about a scientific breakthrough from last month? Gemini already knows about it.</p>
+      <p>The biggest difference is right in the name — <strong>AI Trivia Showdown</strong>. Type any topic and Claude, an AI model made by Anthropic, writes a new quiz about it on the fly. The ready-made Quick Pick topics are free and come from our own question bank. You want a round about obscure 90s anime? Done. A deep dive into cricket World Cup finals? Absolutely.</p>
       <p>The second difference is <strong>real-time multiplayer</strong>. When you're playing against friends, everyone answers the exact same questions at the exact same time, with live scoring that updates as soon as you submit. No turn-based waiting, no refresh buttons — just pure, head-to-head speed and knowledge. It feels like being in a quiz hall, even if you're alone in your room.</p>
       <p>And because the questions are AI-generated, you can choose literally any topic. Movies, science, history, video games, food, coding, Bollywood, cricket, quantum physics — the AI tailors the difficulty and angle based on whatever you ask for. No one else is doing this at zero cost with this level of real-time multiplayer integration.</p>
     </section>
@@ -346,11 +346,11 @@
       <h2 id="tech-heading">The Technical Challenge</h2>
       <p>Building a real-time multiplayer game that talks to an AI, keeps everyone's scores in sync, and runs smoothly on the cloud is not a weekend project. As a student working alone with zero budget, I had to make every architectural decision count.</p>
       <p>The frontend is plain Vanilla JavaScript — no React, no Vue, no frameworks. I wanted to keep it fast, lightweight, and fully portable for the Android wrapper I'm building with CapacitorJS. The backend is FastAPI, a Python framework that handles asynchronous tasks beautifully — crucial for managing dozens of simultaneous WebSocket connections without blocking. Every score update, every timer tick, every answer flows through a persistent WebSocket connection, making the game feel instantaneous.</p>
-      <p>For the AI layer, I integrated Google Gemini and built a carefully engineered prompt system that gets consistent, structured question output. Every AI response is validated with Pydantic before it reaches any player. The infrastructure runs on Google Cloud Run and Vercel — both free tier, both zero cost. The hardest part was glueing it all together while keeping latency low. There were moments I wanted to throw my laptop out the window, especially during WebSocket reconnection bugs. But every problem fixed taught me more than any lecture ever could.</p>
+      <p>For the AI layer, I integrated Claude and built a carefully engineered prompt system that gets consistent, structured question output. Every AI response is validated with Pydantic before it reaches any player. The infrastructure runs on Google Cloud Run and Vercel — both free tier, both zero cost. The hardest part was glueing it all together while keeping latency low. There were moments I wanted to throw my laptop out the window, especially during WebSocket reconnection bugs. But every problem fixed taught me more than any lecture ever could.</p>
 
       <div class="stack-grid" role="list" aria-label="Technology stack">
         <div class="stack-item" role="listitem">
-          <p class="stack-name">GOOGLE GEMINI</p>
+          <p class="stack-name">CLAUDE</p>
           <p class="stack-role">AI question generation</p>
         </div>
         <div class="stack-item" role="listitem">

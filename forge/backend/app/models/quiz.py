@@ -106,6 +106,8 @@ class Room(BaseModel):
     phase: RoundPhase = RoundPhase.LOBBY
     players: dict[str, Player] = Field(default_factory=dict)
     questions: list[Question] = Field(default_factory=list)
+    # The ai.LiveQuiz still filling `questions`, when AI writes them.
+    quiz: Optional[object] = Field(default=None, exclude=True)
     current_q_index: int = 0
     answers_this_round: dict[str, int] = Field(default_factory=dict)
     points_gained: dict[str, int] = Field(default_factory=dict)

@@ -162,7 +162,7 @@ def _duel_topic_options() -> list[str]:
     Pick the topic choices from topics the bank can actually serve.
 
     Duels draw 13 questions (10 + 3 sudden-death reserves) purely from the
-    static bank with NO Gemini fallback, so a topic that exists in name but
+    static bank with NO AI fallback, so a topic that exists in name but
     has too few questions (e.g. an empty 'General Knowledge' entry) would
     hard-fail the game start. Filter by real question counts, not the name
     list.

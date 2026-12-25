@@ -15,7 +15,8 @@ from app.core.sanitize import MAX_NAME_LEN, sanitize_string
 from app.models.quiz import DEFAULT_PLAY_MODE, GameStatus, PlayMode, Room
 from app.routers.websocket import expire_if_unused
 from app.services import lucky_draw, powerups, profiles, tickets
-from app.services.identity import create_play_ticket, require_owner
+from app.services.identity import create_play_ticket, delete_sign_in, require_owner
+from app.services.push import delete_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -343,9 +344,13 @@ async def delete_account(
     authorization: Optional[str] = Header(default=None),
 ):
     """
-    Permanently delete a player's balances and leaderboard row, after
-    checking that the caller owns the account.
+    Permanently delete a player's notification token, balances, leaderboard
+    row and sign-in record, after checking that the caller owns the account.
+
+    The sign-in record goes last: until then the player can simply try again.
     """
     await require_owner(authorization, body.user_id)
+    await delete_token(body.user_id)
     await _wallet(profiles.delete_profile, body.user_id)
+    await delete_sign_in(authorization, body.user_id)
     return {"deleted": True}

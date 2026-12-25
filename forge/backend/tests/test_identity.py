@@ -159,3 +159,53 @@ def test_server_only_tables_use_the_secret_key_when_set(monkeypatch):
     assert push._headers()["apikey"] == settings.SUPABASE_ANON_KEY
     monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_x")
     assert push._headers()["apikey"] == "sb_secret_x"
+
+
+@pytest.fixture
+def deletions(monkeypatch):
+    """Turn on the secret key and return the account deletions that Supabase was sent."""
+    sent = []
+
+    def respond(url, status):
+        sent.append(url.split(settings.SUPABASE_URL)[1])
+        return httpx.Response(status, request=httpx.Request("DELETE", url))
+
+    async def delete_token(self, url, headers, params):
+        return respond(f"{url}?user_id={params['user_id']}", 204)
+
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_x")
+    monkeypatch.setattr(httpx.AsyncClient, "delete", delete_token)
+    monkeypatch.setattr(httpx, "delete", lambda url, headers, timeout: respond(url, sent_status[0]))
+    sent_status = [200]
+    return sent, sent_status
+
+
+def delete_account(client, user_id, headers):
+    return client.post("/account/delete", json={"user_id": user_id}, headers=headers).status_code
+
+
+def test_deleting_an_account_removes_the_device_token_and_sign_in(client, deletions):
+    sent, _ = deletions
+    assert delete_account(client, "ana", bearer("uuid-ana")) == 200
+    assert sent == ["/rest/v1/push_tokens?user_id=eq.ana", "/auth/v1/admin/users/uuid-ana"]
+    assert "uuid-ana" not in identity._identity_cache
+
+
+def test_deleting_one_of_two_linked_accounts_keeps_the_shared_sign_in(client, deletions):
+    sent, _ = deletions
+    assert delete_account(client, "ben", bearer("uuid-ben")) == 200
+    assert sent == ["/rest/v1/push_tokens?user_id=eq.ben"]
+
+
+def test_nobody_can_delete_someone_elses_account(client, deletions):
+    sent, _ = deletions
+    assert delete_account(client, "ana", bearer("uuid-ben")) == 403
+    assert sent == []
+
+
+def test_a_failed_sign_in_deletion_is_reported_so_the_player_can_retry(client, deletions):
+    sent, status = deletions
+    status[0] = 500
+    assert delete_account(client, "ana", bearer("uuid-ana")) == 503
+    status[0] = 200
+    assert delete_account(client, "ana", bearer("uuid-ana")) == 200
