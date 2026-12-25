@@ -47,6 +47,7 @@ Reconnect resilience (Milestone 39):
 import asyncio
 import json
 import logging
+import math
 import random
 import time
 from typing import Any
@@ -391,6 +392,30 @@ async def _refund_generation_ticket(room) -> None:
             logger.error("Ticket refund failed in room '%s': %s", room.code, exc)
 
 
+def _pot_winners(room, final_scores: dict[str, int]) -> list[str]:
+    """Who shares the entry fees of a finished Classic or Team game, evenly.
+
+    Only players who paid can win. Classic pays the top score. Team pays
+    everyone on the winning team who didn't leave, or both teams if they drew.
+    If that is nobody (say, a winning team of guests), everyone who paid
+    shares the pot, which gives them their fee back.
+    """
+    payers = [n for n in room.entry_fees if n in final_scores]
+    if not payers:
+        return []
+    if room.play_mode != PlayMode.TEAM:
+        top_score = max(final_scores[n] for n in payers)
+        return [n for n in payers if final_scores[n] == top_score]
+    team_scores = _team_scores(room)
+    best = max(team_scores.values())
+    winning_teams = {tid for tid, score in team_scores.items() if score == best}
+    stayed = [
+        n for n in payers
+        if room.teams.get(n) in winning_teams and not room.players[n].left
+    ]
+    return stayed or payers
+
+
 async def _finalize_economy(
     room, final_scores: dict[str, int], correct_answers: dict[str, int]
 ) -> dict[str, Any]:
@@ -416,15 +441,9 @@ async def _finalize_economy(
             }
     elif room.play_mode in (PlayMode.CLASSIC, PlayMode.TEAM):
         pool = float(sum(room.entry_fees.values()))
-        paid_scores = {
-            name: final_scores.get(name, 0)
-            for name in room.entry_fees
-            if name in final_scores
-        }
-        if paid_scores and pool > 0:
-            top_score = max(paid_scores.values())
-            winners   = [n for n, s in paid_scores.items() if s == top_score]
-            payout    = pool / len(winners) if winners else 0
+        winners = _pot_winners(room, final_scores)
+        if winners and pool > 0:
+            payout = float(math.ceil(pool / len(winners)))  # whole coins
             for name in winners:
                 player = room.players.get(name)
                 if not player or not player.user_id:
@@ -433,8 +452,11 @@ async def _finalize_economy(
                 deltas_to_apply[player.user_id] = {
                     "coins_delta":    payout,
                     "trophies_delta": 0,
+                    # "double your winnings" on the results screen. Getting
+                    # only your own fee back is not a win.
+                    "ad_bonus":       payout if payout > entry_fee else 0,
                     "player_name":    name,
-                    "is_winner":      True,
+                    "is_winner":      payout > entry_fee,
                     "payout":         payout,
                     "entry_fee":      entry_fee,
                 }
@@ -549,7 +571,7 @@ async def _finalize_economy(
                     "is_bot_match":   room.duel_is_bot,
                 }
             else:
-                if info.get("is_winner"):
+                if "payout" in info:
                     economy[name] = {
                         "coins_delta":    info["payout"] - info["entry_fee"],
                         "trophies_delta": 0,
@@ -557,6 +579,7 @@ async def _finalize_economy(
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
                         "payout":         info["payout"],
+                        "is_winner":      info["is_winner"],
                     }
                 else:
                     economy[name] = {
@@ -565,6 +588,7 @@ async def _finalize_economy(
                         "coins":          profile_after["coins"],
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
+                        "is_winner":      False,
                     }
 
     return economy
@@ -1570,7 +1594,8 @@ async def websocket_endpoint(
 
             # ── join_team ─────────────────────────────────────────────────────
             elif action == "join_team":
-                if room.play_mode != PlayMode.TEAM:
+                # Sides are fixed once the game starts: the winning team is paid.
+                if room.play_mode != PlayMode.TEAM or room.status != GameStatus.WAITING:
                     continue
                 team_id = validate_team_id(msg.get("team_id"))
                 if team_id is None:

@@ -72,7 +72,8 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 
 **Classic & Team Mode:**
 - **Entry Fee Recovery** — shown on loss in a paid room.
-- **Double Winnings** — shown on win with a payout.
+- **Double Winnings** — shown when the server says `is_winner`, which means the payout was more than the entry fee. Pays the payout once more, once per game (`ad_bonus` on the wallet).
+- **Who gets the pot** (`_pot_winners()` in `websocket.py`): Classic pays the top score. Team splits it evenly between the winning team's players who paid and stayed. A draw refunds everyone. Shares round up to whole coins.
 - No interstitial/frequency-cap system exists for these modes — not built.
 
 **Home Screen:**
