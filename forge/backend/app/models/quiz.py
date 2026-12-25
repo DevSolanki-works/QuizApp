@@ -73,6 +73,7 @@ class Question(BaseModel):
     question: str = Field(..., description="The question text")
     options: list[str] = Field(..., min_length=4, max_length=4)
     correct_index: int = Field(..., ge=0, le=3)
+    source: str = ""  # who wrote it: "bank" or a model name; never sent to players
 
 
 class Player(BaseModel):
@@ -105,9 +106,13 @@ class Room(BaseModel):
     phase: RoundPhase = RoundPhase.LOBBY
     players: dict[str, Player] = Field(default_factory=dict)
     questions: list[Question] = Field(default_factory=list)
+    # The ai.LiveQuiz still filling `questions`, when AI writes them.
+    quiz: Optional[object] = Field(default=None, exclude=True)
     current_q_index: int = 0
     answers_this_round: dict[str, int] = Field(default_factory=dict)
     points_gained: dict[str, int] = Field(default_factory=dict)
+    # (player, question index) pairs already reported as wrong this game.
+    reported: set[tuple[str, int]] = Field(default_factory=set)
     locked: bool = False  # If True, no more players can join
     entry_fees: dict[str, float] = Field(default_factory=dict)
     generation_ticket_user_id: Optional[str] = None

@@ -10,7 +10,7 @@ every field has a single, auditable validation path.
 
 Key threats addressed:
   - Type confusion: sending {"action": {"$ne": null}} instead of a string
-  - Topic prompt injection: trying to hijack the Gemini prompt via the topic
+  - Topic prompt injection: trying to hijack the AI prompt via the topic
   - Oversized payloads that could bloat in-memory state
   - Control character injection in display strings
 """
@@ -25,7 +25,7 @@ MAX_NAME_LEN    = 40   # Google display names routinely pass 20
 MAX_TEAM_NAME   = 20
 MAX_ACTION_LEN  = 32   # longest valid action string is "intermission_leaderboard" (24)
 
-# Phrases that attempt to hijack the Gemini prompt.
+# Phrases that attempt to hijack the AI prompt.
 # We block the room start rather than silently stripping — the host will see
 # an error and can pick a real topic.
 _INJECTION_PATTERNS: list[re.Pattern] = [
@@ -41,6 +41,18 @@ _INJECTION_PATTERNS: list[re.Pattern] = [
     re.compile(r"prompt\s+injection", re.I),
 ]
 
+UNSUITABLE_TOPIC_MESSAGE = "Forge can't make a quiz on that topic. Please pick another one."
+
+# Topics that are clearly not for teenagers, refused before anything is paid
+# for. Only obvious cases, so that "Suicide Squad" or "World War 2" still work:
+# the AI judges the rest, in any language (see QUIZ_INSTRUCTIONS in ai.py).
+_UNSUITABLE_TOPIC = re.compile(
+    r"\b(porn\w*|hentai|nsfw|xxx+|onlyfans|sex positions?|sexting|erotic\w*|nudes?|incest|bestiality"
+    r"|blow ?jobs?|kill (yourself|myself)|self[- ]?harm(ing)?"
+    r"|(how to|ways to) (make|build|cook) .*(bombs?|explosives?|meth|drugs?|poison))\b",
+    re.I,
+)
+
 # Valid action names — an explicit allowlist is safer than a blocklist
 VALID_ACTIONS: frozenset[str] = frozenset({
     "start_game",
@@ -54,6 +66,7 @@ VALID_ACTIONS: frozenset[str] = frozenset({
     "duel_rematch",
     "duel_reaction",
     "use_powerup",
+    "report_question",
 })
 
 
@@ -100,7 +113,8 @@ def validate_topic(raw: object) -> tuple[str, str | None]:
       1. Must be a string
       2. Must not be empty after cleaning
       3. Must not contain prompt-injection patterns
-      4. Truncated to MAX_TOPIC_LEN
+      4. Must not be an obviously adult or harmful topic
+      5. Truncated to MAX_TOPIC_LEN
     """
     if not isinstance(raw, str):
         return "", "Topic must be a string."
@@ -113,6 +127,9 @@ def validate_topic(raw: object) -> tuple[str, str | None]:
     for pattern in _INJECTION_PATTERNS:
         if pattern.search(topic):
             return "", "Topic contains disallowed content. Please choose a real trivia subject."
+
+    if _UNSUITABLE_TOPIC.search(topic):
+        return "", UNSUITABLE_TOPIC_MESSAGE
 
     return topic, None
 

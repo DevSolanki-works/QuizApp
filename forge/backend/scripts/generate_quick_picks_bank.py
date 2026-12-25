@@ -2,18 +2,18 @@
 generate_quick_picks_bank.py — ONE-OFF, offline script to (re)build the
 static Quick Picks question bank (app/data/quick_picks_questions.json).
 
-SAFETY: refuses to run if GEMINI_API_KEY isn't detected, rather than
+SAFETY: refuses to run if ANTHROPIC_API_KEY isn't detected, rather than
 silently falling back to the generic FALLBACK_QUESTIONS list (which is
 what happened the first time this ran from the wrong working directory).
 
 Normal run (all topics):
     cd forge/backend
     source .venv/bin/activate
-    GEMINI_MODEL=gemini-2.5-pro python scripts/generate_quick_picks_bank.py
+    python scripts/generate_quick_picks_bank.py
 
 Dry-run ONE topic first to sanity-check real output before committing to
 the full run:
-    GEMINI_MODEL=gemini-2.5-pro TEST_TOPIC="Movies" python scripts/generate_quick_picks_bank.py
+    TEST_TOPIC="Movies" python scripts/generate_quick_picks_bank.py
 """
 import asyncio
 import json
@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # allow `app.*` imports
 
 from app.core.config import settings
-from app.services.ai import generate_questions
+from app.services.ai import write_questions
 from app.services.quick_picks import QUICK_PICK_TOPICS
 
 OUTPUT_PATH = Path(__file__).resolve().parents[1] / "app" / "data" / "quick_picks_questions.json"
@@ -40,7 +40,7 @@ async def build_topic_bank(topic: str) -> list[dict]:
     for i in range(BATCHES_PER_TOPIC):
         print(f"  [{topic}] batch {i + 1}/{BATCHES_PER_TOPIC}...")
         try:
-            questions = await generate_questions(topic, max_output_tokens=4096)
+            questions = [q async for q in write_questions(topic)]
         except Exception as exc:
             print(f"  [{topic}] batch {i + 1} failed: {exc} — skipping")
             await asyncio.sleep(SECONDS_BETWEEN_CALLS)
@@ -50,7 +50,7 @@ async def build_topic_bank(topic: str) -> list[dict]:
             key = q.question.strip().lower()
             if key not in seen_questions:
                 seen_questions.add(key)
-                bank.append(q.model_dump())
+                bank.append(q.model_dump(exclude={"source"}))
 
         await asyncio.sleep(SECONDS_BETWEEN_CALLS)
 
@@ -59,17 +59,17 @@ async def build_topic_bank(topic: str) -> list[dict]:
 
 
 async def main():
-    # ── Hard fail if Gemini isn't actually reachable — this is the exact
+    # ── Hard fail if Claude isn't actually reachable — this is the exact
     #    guard that would have caught last time's silent fallback-junk run.
-    if not settings.GEMINI_API_KEY:
-        print("❌ GEMINI_API_KEY is empty in settings. Refusing to run.")
+    if not settings.ANTHROPIC_API_KEY:
+        print("❌ ANTHROPIC_API_KEY is empty in settings. Refusing to run.")
         print(f"   Current working directory: {Path.cwd()}")
         print("   Pydantic loads .env relative to CWD — run this from inside forge/backend/,")
-        print("   or confirm GEMINI_API_KEY is exported in your shell.")
+        print("   or confirm ANTHROPIC_API_KEY is exported in your shell.")
         sys.exit(1)
 
-    print(f"✅ GEMINI_API_KEY detected (starts with: {settings.GEMINI_API_KEY[:6]}...)")
-    print(f"✅ Model: {settings.GEMINI_MODEL}\n")
+    print("✅ ANTHROPIC_API_KEY detected")
+    print(f"✅ Model: {settings.ANTHROPIC_MODEL}\n")
 
     topics_to_run = [TEST_TOPIC] if TEST_TOPIC else list(QUICK_PICK_TOPICS)
     if TEST_TOPIC:

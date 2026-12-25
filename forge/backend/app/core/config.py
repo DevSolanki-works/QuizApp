@@ -16,11 +16,12 @@ class Settings(BaseSettings):
     Add new env vars here — never hardcode secrets in source files.
     """
 
-    # Gemini API key — optional for local fallback mode.
-    GEMINI_API_KEY: str = ""
+    # Claude API key. Without one, custom topics get a few fixed questions.
+    ANTHROPIC_API_KEY: str = ""
 
-    # Optional: override the model name without redeploying
-    GEMINI_MODEL: str = "gemini-2.5-flash-lite"
+    # Chosen for its price, and because Anthropic allows apps used by
+    # teenagers. Ask the owner before moving to another model.
+    ANTHROPIC_MODEL: str = "claude-haiku-5-5"
 
     # Milestone 17: Google Auth
     GOOGLE_CLIENT_ID: str = ""

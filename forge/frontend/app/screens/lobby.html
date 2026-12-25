@@ -8,7 +8,7 @@
 
   Milestone 39 — added:
     Ticket-aware topic input. Quick Pick topics (the TOPIC_SUGGESTIONS list)
-    are always free in every mode. Any other typed topic calls Gemini and
+    are always free in every mode. Any other typed topic calls the AI and
     now requires sign-in + a generation ticket in EVERY mode (previously
     only Classic/Team enforced this). When the typed topic isn't a Quick
     Pick and the player has 0 tickets (or isn't signed in), an inline
@@ -1053,7 +1053,7 @@ function _updateTicketHint() {
   }
 
   if (!State.user) {
-    hint.textContent = '🤖 Custom AI topic — sign in required';
+    hint.textContent = '🤖 AI writes this quiz and can make mistakes. Sign in to play it.';
     hint.className = 'topic-ticket-hint is-custom';
     return;
   }
@@ -1061,11 +1061,11 @@ function _updateTicketHint() {
   const freeLeft = _freeGenerationsLeft();
   const cap = Number(State.user.daily_free_generations ?? 2);
   if (freeLeft > 0) {
-    hint.textContent = `🤖 Custom AI topic — uses 1 free generation (${freeLeft}/${cap} left today)`;
+    hint.textContent = `🤖 AI writes this quiz and can make mistakes. Uses 1 free generation (${freeLeft}/${cap} left today).`;
     hint.className = 'topic-ticket-hint is-free';
   } else {
     const left = _ticketsLeft();
-    hint.textContent = `🎟️ Out of free generations today — uses 1 ticket (${left ?? '?'} in your balance)`;
+    hint.textContent = `🤖 AI writes this quiz and can make mistakes. Uses 1 ticket (${left ?? '?'} in your balance).`;
     hint.className = 'topic-ticket-hint is-custom';
   }
 }
@@ -1344,7 +1344,7 @@ function _renderTeamColumns() {
     const inputId   = `team-topic-input-${tid}`;
     const topicIsQuickPick = topicVal ? isQuickPickTopic(topicVal) : true;
     const ticketNote = (canEditTopic && topicVal && !topicIsQuickPick)
-      ? `<p class="team-topic-ticket-note">🎟️ Custom topic — uses a generation ticket</p>`
+      ? `<p class="team-topic-ticket-note">🤖 AI writes this quiz and can make mistakes. Uses a free generation or a ticket.</p>`
       : '';
 
     const topicHtml = canEditTopic ? `

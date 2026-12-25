@@ -72,7 +72,8 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 
 **Classic & Team Mode:**
 - **Entry Fee Recovery** — shown on loss in a paid room.
-- **Double Winnings** — shown on win with a payout.
+- **Double Winnings** — shown when the server says `is_winner`, which means the payout was more than the entry fee. Pays the payout once more, once per game (`ad_bonus` on the wallet).
+- **Who gets the pot** (`_pot_winners()` in `websocket.py`): Classic pays the top score. Team splits it evenly between the winning team's players who paid and stayed. A draw refunds everyone. Shares round up to whole coins.
 - No interstitial/frequency-cap system exists for these modes — not built.
 
 **Home Screen:**
@@ -136,7 +137,7 @@ Dev removed it because it got almost no use. Don't rebuild it without asking. Re
 
 Real-time matchmaking within ±100 trophies, 30-second wait window with **live online-in-queue count shown** (skip straight to bot-fallback offer if count is 0, rather than a fake 30s wait), 25-coin entry fee per player (pot = 50 coins, winner takes all — reuses the existing `ROOM_ENTRY_FEE`/`_charge_room_entry_fees`/pot-split pattern already proven in Classic/Team, same shape with exactly 2 players).
 
-**Questions:** drawn from the static Quick Picks bank only (not live Gemini) — keeps Duel mode fully isolated from the ticket/generation economy, and guarantees both players get the identical question set for a fair match.
+**Questions:** drawn from the static Quick Picks bank only (not live AI) — keeps Duel mode fully isolated from the ticket/generation economy, and guarantees both players get the identical question set for a fair match.
 
 **Timer:** 15 seconds per question — shorter than standard Medium (20s) to keep real competitive pressure and reduce cheating window, but deliberately not shorter than existing Hard mode (10s) so it doesn't feel like pure reflexes over knowledge.
 
@@ -191,7 +192,7 @@ Frontend dir rule, router caching gotcha, USB debug testing flow, AdMob test-dev
 
 ## 🏗️ Technical Stack (unchanged, now includes analytics + update layers)
 
-HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 2.5 Flash Lite, FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
+HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Claude Haiku 5.5 for custom topics (chosen for its price and because Google's Gemini terms ban apps likely used by under-18s; ask Dev before using a dearer model or any paid test; `ai.py` streams, so a game starts on question 1 while the rest are written), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
 
 ---
 
@@ -304,6 +305,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 | 88 | **Layout repair for phones and tablets** (Dec 2026) — text was 4–8px in most places; small labels now use Nunito at 11–12px and pixel-font text is 9px or more. **Don't add text under 9px, or pixel-font sentences.** Tablets scale the whole layout through `--ui-zoom` in `index.html` instead of showing a phone-width column. The iPhone-only `zoom: 1.15` is gone because it only made up for the tiny text. `backdrop-filter` was removed from `.screen`: it trapped every `position: fixed` popup inside the column and added a blank scroll area to the game. **Never put `backdrop-filter`, `filter` or `transform` on `.screen`.** Measure elements with `screenRect()`, not `getBoundingClientRect()`, when placing something on `<body>` | **Done — NOT device-tested** |
 | 89 | **App-like behaviour and tutorial highlights** (Dec 2026) — the page can no longer be zoomed, bounced or text-selected. Capacitor only turns off pinch on iOS; double-tap zoom still worked, so keep `maximum-scale=1, user-scalable=no` in the viewport tag. Bottom tabs are five equal columns with one icon size. Tour steps call `revealTarget()` and then `followTarget()` (`index.html`), which keeps the ring on the button through scrolling, rotation, the keyboard and late data. **Use those two for any new highlight; don't measure once.** The old misalignment (up to 140px on an iPad when simulated) fits older WebKit reporting positions divided by CSS `zoom`. The guided lobby picks the first Quick Pick if no topic was chosen, because START is disabled without one. Tablet landscape uses the full width; sheets use `--sheet-w`. Checked in Chromium and WebKitGTK | **Done — NOT device-tested** |
 | 90 | **Room invites and rating requests** — INVITE FRIENDS in the lobby opens the share sheet with `https://www.forgetrivia.online/join/CODE` (`invite.js`). Android opens the app straight from that link (App Links: the manifest filter plus `web/.well-known/assetlinks.json`, which must hold the Play **app signing** key's SHA-256, not the upload key's). Everywhere else `web/join.html` shows a Join button that uses `forgetrivia://join/CODE`. Always share the `www` address: the bare domain redirects and App Links don't follow redirects. `review.js` asks for a store rating 2.5s after a win (from the 3rd finished game, at most every 60 days, never after a tap); solo counts as a win at 70% correct. Never put a button or a "do you like it?" question in front of the rating sheet: store rules. iPhone Universal Links are not set up (needs Associated Domains in the Apple account) | Not device-tested |
+| 91 | **Policy pages match the app; account deletion is complete** (Dec 2026) — `/account/delete` now also removes the push token and the Supabase sign-in record (kept only when a second linked account still uses it). The AI provider is named only in `privacy.html#ai-provider`: change it there. `privacy.html#delete-account` is the page Play Console's deletion links should use. When the app starts collecting something new, update both pages, Play's Data safety form and Apple's App Privacy answers. |
 | — | **iOS build submitted to App Store for review** | **Submitted — awaiting Apple review outcome** |
 ---
 
@@ -379,7 +381,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 - **⚠️ OPEN BUG (root cause found on iOS testing, fix not yet applied) — Tutorial demo 50/50 can hide the correct answer:** `puUse()`'s tutorial-only demo path simulates 50/50 using `State.currentQ.correct_index` — but the server deliberately never includes `correct_index` in the live `QUESTION` broadcast for ANY mode (anti-cheat, see `websocket.py`), only in `ANSWER_REVEAL`. So the demo's "exclude the correct answer" filter runs against `undefined`, picking 2 fully random options — sometimes the real correct one. `_onPowerup5050()`'s "defense in depth" filter is also silently broken: `Number(undefined)` is `NaN`, and `idx !== NaN` is always `true`, so it never actually filters anything. **Fix: since the tutorial reward is a flat grant (not score-based), there's no real stake in tutorial correctness — stop the demo path from touching real option buttons at all (a toast explaining the mechanic instead), and separately fix `_onPowerup5050()`'s comparison to only filter when `correct_index` is a real known integer (`Number.isInteger()` check).**
 - **⚠️ OPEN BUG (reported on iOS testing, root cause NOT yet confirmed) — Leaderboard screen sometimes shows fully blank instead of data or an error state**, after finishing a game and navigating to it. `_lbLoad()`'s existing try/catch should surface `'FAILED TO LOAD'` on any thrown error, so a truly blank screen suggests either an exception outside that try block, or a hang inside `waitForSupabase()`/`_initSupabase()`. Not yet reproduced with visible error output — next step: capture via wireless `adb logcat` (already set up from Unity Ads debugging) or a temporary on-screen `Toast.error(e.message)` fallback.
 - (All `lbUpsertPlayer`, `.single()` vs `.maybeSingle()`, Gradle/AGP, and Play Store questionnaire lessons from prior sessions remain valid and unchanged — see earlier CLAUDE.md revisions if needed for full detail, condensed here for length.)
-- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `google-generativeai`, Firebase Admin SDK (FCM)
+- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `anthropic` (Claude API), `httpx` (Supabase), Firebase Admin SDK (FCM)
 
 ---
 

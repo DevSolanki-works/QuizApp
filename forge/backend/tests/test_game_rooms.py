@@ -142,13 +142,14 @@ def test_players_with_the_same_name_are_not_matched():
 def test_a_generation_that_times_out_costs_the_host_nothing(client, monkeypatch):
     import asyncio
 
-    from app.services import tickets
+    from app.services import ai, tickets
 
     async def never(topic):
         await asyncio.sleep(5)
+        yield
 
-    monkeypatch.setattr(ws, "generate_questions", never)
-    monkeypatch.setattr(ws, "GENERATION_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(ai, "write_questions", never)
+    monkeypatch.setattr(ai, "QUIZ_SECONDS", 0.05)
     code = make_room(client, "Ana", "solo")
     with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
         sock.send_json({"action": "start_game", "topic": "Volcanoes", "mode": "medium"})

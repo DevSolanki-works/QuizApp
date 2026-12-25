@@ -94,7 +94,7 @@ Data collected:
 
 Data shared:
 
-- Quiz topic text is sent to Google Gemini API to generate questions.
+- Quiz topic text is sent to the Anthropic Claude API to generate questions.
 - Google Sign-In uses Google authentication services.
 - Leaderboard and progress data is stored in Supabase.
 - Website hosting and logs are handled by Vercel for web pages.

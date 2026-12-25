@@ -656,8 +656,8 @@
   <section class="lnd-seo-intro z1" id="lnd-about-intro">
     <p class="lnd-seo-body">
       The trivia game that never runs out of questions. Enter any topic you can
-      imagine — from Cricket to Quantum Physics — and watch Google Gemini AI
-      generate a fresh, ten-question quiz in under five seconds. Then share
+      imagine — from Cricket to Quantum Physics — and watch AI
+      write a fresh, ten-question quiz while you play. Then share
       a four-digit room code and compete live against friends in real time.
     </p>
 
@@ -694,10 +694,9 @@
     </h2>
     <p class="lnd-section-p">
       Forge is a free, real-time multiplayer trivia app for iPhone and Android, powered
-      by Google Gemini, one of the world's most capable AI language models. Unlike
-      conventional quiz games that draw from a fixed question database, Forge
-      synthesises completely original, never-before-seen questions on demand — every
-      single time a game session begins.
+      by Claude, an AI model made by Anthropic. Unlike quiz games that only draw from
+      a fixed question database, Forge writes new questions about any topic you type.
+      Ready-made Quick Pick topics are there too, always free.
     </p>
     <p class="lnd-section-p">
       Players connect to a shared game room using a four-character alphanumeric code.
@@ -766,10 +765,10 @@
           <h3 class="lnd-step-title">AI Generates Your Quiz in Real Time</h3>
           <p class="lnd-step-desc">
             When the host taps <strong>Start Game</strong>, a request is sent to the
-            Gemini API with the chosen topic. The AI returns ten original
-            multiple-choice questions with four answer options each, validated and
-            shuffled before broadcast. The entire generation pipeline runs in under
-            five seconds on average.
+            AI with the chosen topic. It writes ten multiple-choice questions with
+            four answer options each. Every question is checked and its options are
+            shuffled. The game starts on the first one while the rest are still
+            being written.
           </p>
         </div>
       </article>
@@ -1098,7 +1097,7 @@
     </p>
     <div class="lnd-tech-grid" role="list" aria-label="Technology stack">
       <div class="lnd-tech-item" role="listitem">
-        <span class="lnd-tech-name">GEMINI AI</span>
+        <span class="lnd-tech-name">CLAUDE AI</span>
         <span class="lnd-tech-role">Question generation</span>
       </div>
       <div class="lnd-tech-item" role="listitem">
@@ -1158,22 +1157,20 @@
       <article class="lnd-faq-item" role="listitem">
         <h3 class="lnd-faq-q">How unique are the AI-generated questions?</h3>
         <p class="lnd-faq-a">
-          Every game generates a completely fresh set of ten questions using Google
-          Gemini. The AI is instructed to target medium-to-high difficulty, avoid
-          surface-level trivia, and distribute correct answers randomly across all
-          four answer positions. You are extremely unlikely to see the same question
-          twice in normal gameplay.
+          When you type your own topic, AI writes a new set of ten questions for that
+          game, mixing easy, medium, and hard ones. Quick Pick topics draw from our
+          own question bank and avoid the ones asked recently. AI can make mistakes,
+          so treat the answers as entertainment.
         </p>
       </article>
 
       <article class="lnd-faq-item" role="listitem">
         <h3 class="lnd-faq-q">What happens if the AI is unavailable?</h3>
         <p class="lnd-faq-a">
-          Forge includes a built-in fallback question bank covering twelve topic
-          categories. If Gemini is temporarily unavailable or takes longer than
-          twelve seconds to respond, the server transparently uses these curated
-          fallback questions. The host's interface shows a subtle indicator when
-          fallback mode is active, but gameplay continues without interruption.
+          Quick Pick topics always work, because their questions come from our own
+          bank. If the AI can't start a quiz on your own topic, the game doesn't
+          begin and you get your free generation or ticket back. If it stops partway,
+          the last questions come from the bank and you get it back too.
         </p>
       </article>
 
