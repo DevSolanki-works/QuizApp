@@ -42,6 +42,21 @@ _bank_unavailable: bool = False          # set True after first failed load
 _recent_questions: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=120))
 
 
+def _shuffled(row: dict[str, Any]) -> Question:
+    """Build a Question with its options in a random order.
+
+    The bank rarely has the first option correct (about 1 in 7), which players could learn.
+    """
+    options = list(row["options"])
+    answer = options[row["correct_index"]]
+    if not any("of the above" in option.lower() for option in options):
+        random.shuffle(options)
+    return Question(
+        question=row["question"], options=options,
+        correct_index=options.index(answer), source="bank",
+    )
+
+
 def _normalise_topic(topic: str) -> str:
     """Return a comparison-safe topic key."""
     return " ".join(str(topic or "").strip().lower().replace("&", "and").split())
@@ -199,4 +214,4 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
         selected = random.sample(pool, count)
         for row in selected:
             recent.append(row["question"])
-        return [Question(**row) for row in selected]
+        return [_shuffled(row) for row in selected]

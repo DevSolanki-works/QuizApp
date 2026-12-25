@@ -109,6 +109,8 @@ class Room(BaseModel):
     current_q_index: int = 0
     answers_this_round: dict[str, int] = Field(default_factory=dict)
     points_gained: dict[str, int] = Field(default_factory=dict)
+    # (player, question index) pairs already reported as wrong this game.
+    reported: set[tuple[str, int]] = Field(default_factory=set)
     locked: bool = False  # If True, no more players can join
     entry_fees: dict[str, float] = Field(default_factory=dict)
     generation_ticket_user_id: Optional[str] = None

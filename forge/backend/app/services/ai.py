@@ -29,8 +29,9 @@ logger = logging.getLogger(__name__)
 QUIZ_SIZE = 10
 # A few spares, so one unusable question doesn't cost the whole quiz.
 QUESTIONS_REQUESTED = 12
-# Two attempts have to fit inside websocket.GENERATION_TIMEOUT_SECONDS.
-ATTEMPT_TIMEOUT_SECONDS = 14
+# Main model, then backup. The main one usually takes 3 seconds and the backup 8.
+# Together they have to fit inside websocket.GENERATION_TIMEOUT_SECONDS.
+ATTEMPT_TIMEOUTS = (11, 17)
 MAX_OUTPUT_TOKENS = 8192
 
 # ── Prompt ────────────────────────────────────────────────────────────────────
@@ -49,7 +50,7 @@ ACCURACY COMES FIRST. A wrong answer ruins the game.
 
 MAKE IT FUN
 - Pick things fans enjoy knowing: characters, moments, places, inventions, rivalries, how things work. Avoid dry exam questions.
-- Mix the difficulty: about 3 easy, 6 medium and 3 hard. No two questions about the same fact.
+- Mix the difficulty: 2 easy, 6 medium (a fan knows it, a casual player has to think) and 4 hard (only a keen fan knows it, but still certain). No two questions about the same fact.
 - Wrong options must be believable, and of the same kind and similar length as the answer.
 - The question must not give its own answer away.
 - Keep questions under 140 characters and options under 45. No "all of the above" or "none of the above".
@@ -162,7 +163,8 @@ def parse_quiz(text: str) -> List[Question]:
             questions.append(question)
     if len(questions) < QUIZ_SIZE:
         raise ValueError(f"only {len(questions)} usable questions, need {QUIZ_SIZE}")
-    return questions[:QUIZ_SIZE]
+    # Any ten, not the first ten: models tend to write the easy ones first.
+    return random.sample(questions, QUIZ_SIZE)
 
 
 async def ask_gemini(
@@ -211,12 +213,13 @@ async def generate_questions(topic: str) -> List[Question]:
         logger.warning("Gemini is not configured; using fallback questions for topic '%s'", topic)
         return [Question(**item) for item in FALLBACK_QUESTIONS]
 
-    async with httpx.AsyncClient() as client:
-        for model in (settings.GEMINI_MODEL, settings.GEMINI_BACKUP_MODEL):
+    async with httpx.AsyncClient(timeout=max(ATTEMPT_TIMEOUTS)) as client:
+        models = (settings.GEMINI_MODEL, settings.GEMINI_BACKUP_MODEL)
+        for model, timeout in zip(models, ATTEMPT_TIMEOUTS):
             try:
                 text, _ = await asyncio.wait_for(
                     ask_gemini(client, model, QUIZ_INSTRUCTIONS, f"TOPIC: {topic}"),
-                    ATTEMPT_TIMEOUT_SECONDS,
+                    timeout,
                 )
                 questions = parse_quiz(text)
             except Exception as e:

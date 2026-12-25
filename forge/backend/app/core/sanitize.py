@@ -54,6 +54,7 @@ VALID_ACTIONS: frozenset[str] = frozenset({
     "duel_rematch",
     "duel_reaction",
     "use_powerup",
+    "report_question",
 })
 
 

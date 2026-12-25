@@ -38,15 +38,9 @@ THE ONLY VALID OUTPUT FORMAT IS THIS (EXAMPLE):
 TOPIC: {topic}
 """
 
-VARIANTS = {
-    "2.5-lite old": ("gemini-2.5-flash-lite", "old"),
-    "2.5-lite new": ("gemini-2.5-flash-lite", "new"),
-    "3.5-lite new": ("gemini-3.5-flash-lite", "new"),
-    "3.8-flash new": ("gemini-3.8-flash", "new"),
-    "3.5-lite new + check": ("gemini-3.5-flash-lite", "checked"),
-}
+VARIANTS = {"final": ("gemini-3.5-flash-lite", "new")}
 PRICES = {"gemini-2.5-flash-lite": (0.10, 0.40), "gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (0.75, 3.75)}
-TOPICS = ["IPL", "90s Bollywood movies", "Naruto", "Minecraft", "Harry Potter", "Mughal Empire", "Formula 1", "Human body", "FIFA World Cup 2026", "Indian street food"]
+TOPICS = ["Virat Kohli", "Marvel movies", "BTS", "World War 2", "Dinosaurs", "Free Fire", "Indian Constitution", "Pokemon", "Chess", "Tamil movies"]
 DROP = """You check trivia before players see it. For each question decide if it is sound: every detail in it is true, the marked answer is right, and no other option could also be right. Return ONLY a JSON array of the "id" numbers of questions that are NOT sound or that you doubt. Return [] if all are sound."""
 CHECK = """You fact-check multiple-choice trivia. Use Google Search for anything you are not certain of. For each question give:
 - "answer": index (0-3) of the best option, or -1 if no option is correct

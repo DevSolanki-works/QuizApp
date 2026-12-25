@@ -1,4 +1,4 @@
-name: Compare question models (temporary)
+name: Compare question models (temporary, final prompt)
 
 on:
   push:
