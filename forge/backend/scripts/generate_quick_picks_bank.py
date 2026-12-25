@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # allow `app.*` imports
 
 from app.core.config import settings
+from app.models.quiz import Question
 from app.services.ai import write_questions
 from app.services.quick_picks import QUICK_PICK_TOPICS
 
@@ -40,7 +41,7 @@ async def build_topic_bank(topic: str) -> list[dict]:
     for i in range(BATCHES_PER_TOPIC):
         print(f"  [{topic}] batch {i + 1}/{BATCHES_PER_TOPIC}...")
         try:
-            questions = [q async for q in write_questions(topic)]
+            questions = [q async for q in write_questions(topic) if isinstance(q, Question)]
         except Exception as exc:
             print(f"  [{topic}] batch {i + 1} failed: {exc} — skipping")
             await asyncio.sleep(SECONDS_BETWEEN_CALLS)

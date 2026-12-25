@@ -221,6 +221,7 @@ forge/
 │   ├── models/quiz.py                ← generation_source field
 │   ├── routers/http.py               ← /account/delete, /tickets/bonus-generation-grant
 │   └── services/
+│       ├── bank.py                   ← question bank: save and reuse AI-written questions
 │       ├── profiles.py               ← delete_profile()
 │       └── tickets.py                ← pure balance model
 └── frontend/
@@ -348,6 +349,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 
 ## Decisions Log & Known Issues (appended this session)
 
+- **Question bank (December 2026):** AI-written questions are saved in Supabase and reused, so the AI is paid only for new topics or players who have used up the saved questions. `LiveQuiz` in `ai.py` asks `bank.py` first and streams only what is missing. The AI's first line names the topic, so "ipl" and "IPL cricket" share questions. One report pulls a question. The rules live in `supabase/07_question_bank.sql`. Quick Picks and duels don't use it; tickets work as before.
 - **Balances live in the database, server-only (December 2026):** `player_wallets` holds the real coins, trophies, tickets, power-ups and daily allowances; only the backend's secret key can touch it. Change balances only through `profiles.update()`. The `leaderboard` row is a copy kept by database triggers, which also overrule any numbers an app writes there and pay the daily reward. See `supabase/README.md`. Cloud Run runs exactly one instance because rooms are in memory.
 - **Duel Phase 2 shipped ahead of Phase 1 stabilizing (July 2026, deliberate):** User chose to build Sync 1v1 Duel now (credits expiring). Key architecture: per-instance in-memory matchmaking queue (`duels.py` — same trust model as rooms, needs max-instances 1), matchmaking WS hands off to the normal room WS, all duel state on the Room model, client-driven `retry_match` polling (no server timers). Anti-abuse: same-IP matches blocked (basic guard only — two devices on different networks can still farm; revisit if real abuse appears). Bot fallback is explicitly unranked: no entry fee, no trophies, 5-coin win consolation — so trophies stay a pure human-vs-human signal.
 - **Lucky Draw prize roll is server-side by design:** the client never picks or claims a prize — `/lucky-draw/spin` rolls, applies, and returns `segment_index`; the wheel animation just lands there. Prize is committed before the animation starts, so a mid-spin app kill can't lose it. Daily gate + respin gate are date fields inside the backend profile store (same pattern as ticket daily counters). Ad respin is tap-driven per the standing ad rule.
@@ -396,4 +398,4 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 8. **Growth is the current bottleneck, not features.** New feature work should be evaluated against "does this help distribution/virality" before "is this fun to build".
 9. **Database protection:** Keep RLS active on Supabase tables.
 10. **Context maintenance:** Update `CLAUDE.md` after major milestones.
-11. **Device operations:** Windows PowerShell for native terminal commands; WSL for Node/npm/Python only.
+11. **Device operations:** Windows PowerShell for native terminal commands; WSL for Node/npm/Python only.

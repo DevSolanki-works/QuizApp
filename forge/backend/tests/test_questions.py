@@ -94,7 +94,7 @@ def claude(monkeypatch):
 
 def write(topic="Anything"):
     async def collect():
-        return [q async for q in ai.write_questions(topic)]
+        return [q async for q in ai.write_questions(topic) if not isinstance(q, ai.TopicName)]
 
     return asyncio.run(collect())
 

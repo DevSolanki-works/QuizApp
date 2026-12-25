@@ -4,6 +4,7 @@ Skipped unless both are around: put `postgrest` on the PATH or set POSTGREST_BIN
 and set PGBIN if PostgreSQL's server programs aren't on the PATH.
 """
 
+import asyncio
 import os
 import shutil
 import socket
@@ -19,7 +20,8 @@ import jwt
 import pytest
 
 from app.core.config import settings
-from app.services import powerups, profiles, tickets
+from app.models.quiz import Question
+from app.services import bank, powerups, profiles, reports, tickets
 from tests.test_economy import play_classic
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
@@ -55,7 +57,8 @@ def supabase(tmp_path_factory):
     sql = lambda text: subprocess.run([*psql, "-c", text], check=True, capture_output=True, text=True).stdout.strip()
     api = None
     try:
-        for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets"):
+        for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
+                     "06_question_reports", "07_question_bank"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -190,9 +193,40 @@ runpy.run_path({str(SQL / "backup.py")!r}, run_name="__main__")
 """]
     env = {**os.environ, "SUPABASE_URL": url, "SUPABASE_SECRET_KEY": settings.SUPABASE_SECRET_KEY}
     powerups.buy("ana", "time_freeze")
+    sql("""select bank_save('ipl', 'ipl|english', '[{"question": "Q?", "options": ["a"], "correct_index": 0, "source": "haiku"}]', '{ana}')""")
     subprocess.run([*script, "save"], check=True, env=env)
-    sql("delete from leaderboard; delete from player_wallets; delete from donations")
+    sql("delete from leaderboard; delete from player_wallets; delete from donations; delete from bank_questions; delete from bank_wordings")
     subprocess.run([*script, "restore"], check=True, env=env)
     assert (leaderboard(url)["coins"], leaderboard(url)["trophies"]) == (490, 60)
     assert powerups.get_state("ana")["inventory"]["time_freeze"] == 1
     assert sql("select display_name || amount_inr || status from donations") == "Ana100approved"
+    assert sql("select w.wording || q.question from bank_wordings w join bank_questions q using (topic)") == "iplQ?"
+    sql("delete from bank_questions; delete from bank_wordings")
+
+
+def test_the_question_bank_remembers_who_had_what(db, monkeypatch):
+    url, sql = db
+    call = httpx.AsyncClient
+
+    def without_prefix(**kwargs):
+        async def drop(request):
+            request.url = request.url.copy_with(path=request.url.path.removeprefix("/rest/v1"))
+        return call(event_hooks={"request": [drop]}, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", without_prefix)
+    monkeypatch.setattr(settings, "QUESTION_BANK", True)
+    written = [Question(question=f"Q{i}?", options=["a", "b", "c", str(i)], correct_index=3, source="haiku") for i in range(10)]
+
+    async def play():
+        assert (await bank.draw("IPL", ["ana"], 10)).topic is None
+        await bank.save("IPL", "ipl|english", written, ["ana", "a guest"])
+        assert (await bank.draw("ipl quiz", ["ana"], 10)).questions == []
+        await reports.save_report(written[0], "IPL", 1)
+        ben = await bank.draw("ipl quiz", ["ben"], 10)
+        assert sorted(q.question for q in ben.questions) == [f"Q{i}?" for i in range(1, 10)]
+        assert all(q.options[q.correct_index] == q.question[1:-1] and q.source == "haiku" for q in ben.questions)
+        assert len(ben.known) == 10
+
+    asyncio.run(play())
+    profiles.delete_profile("ben")
+    assert sql("select string_agg(distinct google_id, ',') from bank_seen") == "ana"

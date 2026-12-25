@@ -1242,7 +1242,7 @@ async def _start_custom_quiz(room, topic: str, announce) -> str:
     Released apps can't leave that screen on an error, so it is held back for a
     moment: a topic that is turned down leaves everyone in the lobby.
     """
-    quiz = LiveQuiz(topic)
+    quiz = LiveQuiz(topic, [p.user_id for p in room.players.values() if p.user_id])
     first = asyncio.create_task(quiz.wait_for(1))
     await asyncio.wait({first}, timeout=LOADING_SCREEN_AFTER_SECONDS)
     announced = not first.done()

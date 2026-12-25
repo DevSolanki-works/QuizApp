@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Save the player tables to a file, or put them back from one.
+"""Save the player tables and the question bank to a file, or put them back from one.
 
     python3 backup.py save    players.json.gz
     python3 backup.py restore players.json.gz
@@ -8,7 +8,8 @@ Needs SUPABASE_URL and SUPABASE_SECRET_KEY. Restoring overwrites the rows that
 are in the file and leaves newer ones alone. The file holds player names, IDs
 and payment references, so never put it in the repository, which is public.
 
-Sign-ins and notification addresses aren't included: both come back when a
+Which player had which saved question isn't included: after a restore, players
+may see some questions again. Sign-ins and notification addresses aren't included: both come back when a
 player next opens the app, because balances are stored under their Google or
 Apple ID.
 """
@@ -22,7 +23,8 @@ import urllib.request
 
 # (table, column that identifies a row). Wallets come first because the
 # leaderboard copies them.
-TABLES = [("player_wallets", "google_id"), ("leaderboard", "google_id"), ("donations", "upi_txn_id")]
+TABLES = [("player_wallets", "google_id"), ("leaderboard", "google_id"), ("donations", "upi_txn_id"),
+          ("bank_questions", "topic,question"), ("bank_wordings", "wording")]
 PAGE = 1000
 
 
@@ -61,9 +63,9 @@ def restore(path):
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         data = json.load(fh)
     for table, key in TABLES:
-        rows = data[table]
+        rows = data.get(table, [])  # older backups have no question bank
         for row in rows:
-            row.pop("id", None)  # donation numbers are handed out by the database
+            row.pop("id", None)  # donation and question numbers are handed out by the database
         for start in range(0, len(rows), PAGE):
             call("POST", f"{table}?on_conflict={key}", rows[start:start + PAGE],
                  "resolution=merge-duplicates,return=minimal")
