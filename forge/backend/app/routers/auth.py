@@ -48,7 +48,7 @@ async def google_auth(body: GoogleAuthRequest):
         name = idinfo.get('name', email.split('@')[0])
         picture = idinfo.get('picture', '')
 
-        logger.info("Successfully authenticated user %s (%s)", name, email)
+        logger.info("Google sign-in accepted")
 
         profile = await asyncio.to_thread(get_profile, userid)
 

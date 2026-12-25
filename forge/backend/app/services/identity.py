@@ -116,6 +116,39 @@ async def require_owner(authorization: Optional[str], user_id: str) -> None:
         )
 
 
+
+def _delete_sign_in(token: str, user_id: str) -> None:
+    supabase_uid = _verified_supabase_user(token)
+    if _fetch_account_ids(token) - {user_id}:
+        # Google and Apple share this sign-in, and the other account still needs it.
+        logger.info("Kept a sign-in record that a second account uses")
+        return
+    key = settings.SUPABASE_SECRET_KEY
+    try:
+        response = httpx.delete(
+            f"{settings.SUPABASE_URL}/auth/v1/admin/users/{supabase_uid}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            timeout=IDENTITY_TIMEOUT_SECONDS,
+        )
+        if response.status_code != 404:  # 404: already gone
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.error("Could not delete a sign-in record: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not finish deleting your account. Please try again.")
+    _identity_cache.pop(supabase_uid, None)
+
+
+async def delete_sign_in(authorization: Optional[str], user_id: str) -> None:
+    """Delete the Supabase Auth user behind `user_id`, which holds their email.
+
+    Call only after require_owner() has accepted the same header.
+    """
+    if not settings.SUPABASE_SECRET_KEY:
+        logger.warning("No Supabase secret key, so the sign-in record was not deleted")
+        return
+    await asyncio.to_thread(_delete_sign_in, (authorization or "").partition(" ")[2], user_id)
+
+
 # ── Play tickets (WebSockets) ─────────────────────────────────────────────────
 # Browsers can't set headers on a WebSocket, and a URL ends up in request logs,
 # so the sign-in token itself must not go there. The app swaps it for a ticket

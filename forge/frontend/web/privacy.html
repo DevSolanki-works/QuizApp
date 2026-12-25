@@ -120,49 +120,54 @@
 
   <div class="card">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: June 15, 2026</p>
+    <p class="updated">Last updated: December 25, 2026</p>
 
-    <p>Welcome to Forge: AI Trivia Showdown ("Forge", "we", "us", or "our"). We are committed to protecting your privacy. This Privacy Policy explains how we handle information when you use our website at <a href="https://forgetrivia.online">forgetrivia.online</a>.</p>
+    <p>Welcome to Forge: AI Trivia Showdown ("Forge", "we", "us", or "our"). We are committed to protecting your privacy. This Privacy Policy explains how we handle information when you use our website at <a href="https://forgetrivia.online">forgetrivia.online</a> and our Android and iPhone apps. To delete your account, go straight to <a href="#delete-account">Delete your account</a>.</p>
 
     <div class="divider"></div>
 
     <h2>1. Information We Collect</h2>
-    <p>Forge is designed with privacy in mind. We collect minimal information:</p>
+    <p>This is what we collect, and why:</p>
     <ul>
       <li><strong>Player name:</strong> You choose a display name to join a game room. This name is used during the active session and may appear on public leaderboards if you sign in.</li>
-      <li><strong>Google Sign-In profile:</strong> If you sign in, we receive your Google account ID, display name, email address, and profile picture so we can identify your account and sync your progress.</li>
-      <li><strong>Game progress:</strong> Coins, trophies, leaderboard rank, and donation claims may be stored so your progress can persist across sessions.</li>
-      <li><strong>Game topic:</strong> The trivia topic you enter is sent to our AI service to generate quiz questions.</li>
-      <li><strong>Usage data:</strong> We may collect anonymous analytics data such as page views and session duration through standard web technologies.</li>
+      <li><strong>Sign-in profile:</strong> If you sign in with Google, we receive your Google account ID, name, email address, and profile picture. If you sign in with Apple, we receive your Apple account ID and, if you choose to share them, your name and email address (Apple can give us a private relay address instead). We use this to identify your account and sync your progress.</li>
+      <li><strong>Game progress:</strong> If you sign in, our server stores your coins, trophies, tickets, power-ups, daily reward history, and leaderboard entry.</li>
+      <li><strong>Donation claims:</strong> If you submit a donation claim on our website, we store the name, amount, and payment reference you enter.</li>
+      <li><strong>Game topic:</strong> The trivia topic you enter is sent to our AI provider to generate quiz questions, and is written to our server logs.</li>
+      <li><strong>Usage data:</strong> We record how the apps are used, such as screens opened and games played. If you are signed in, this is linked to your account ID.</li>
+      <li><strong>Device data:</strong> Our apps use a notification token so your device can receive notifications. Our ad and analytics partners collect device identifiers, IP address (which can show your approximate location), ad interactions, and diagnostic data.</li>
     </ul>
 
     <h2>2. Information We Do NOT Collect</h2>
     <ul>
-      <li>We do not require account registration or email addresses for guest browsing.</li>
+      <li>We do not require an account or email address to play as a guest.</li>
       <li>We do not sell your personal information.</li>
-      <li>We do not collect payment information.</li>
-      <li>We do not track your location.</li>
+      <li>We do not collect card or bank details.</li>
+      <li>We do not ask for your precise (GPS) location.</li>
     </ul>
 
     <h2>3. How We Use Information</h2>
-    <p>The limited information we collect is used solely to:</p>
+    <p>We use this information to:</p>
     <ul>
       <li>Enable real-time multiplayer game sessions</li>
-      <li>Generate AI-powered trivia questions via Google Gemini API</li>
+      <li>Generate trivia questions with AI</li>
       <li>Save signed-in player progress, leaderboard entries, and anti-abuse state</li>
-      <li>Improve the performance and user experience of the game</li>
+      <li>Show ads and measure how they perform</li>
+      <li>Fix problems and improve the game</li>
     </ul>
 
     <h2>4. Third-Party Services</h2>
     <p>Forge uses the following third-party services:</p>
     <ul>
-      <li><strong>Google Gemini API:</strong> Used to generate trivia questions. Topic text you enter is sent to Google's servers. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>.</li>
-      <li><strong>Google Sign-In:</strong> Used to authenticate players who want persistent progress, multiplayer economy, and leaderboards.</li>
-      <li><strong>Supabase:</strong> Used to store leaderboard rows, coin/trophy progress, and manually verified donation claims.</li>
+      <!-- The AI provider is named only here. Change this line if the provider changes. -->
+      <li id="ai-provider"><strong>AI provider: Google Gemini API.</strong> Used to generate trivia questions from the topic you enter. See <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">its terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>.</li>
+      <li><strong>Google Sign-In and Sign in with Apple:</strong> Used to sign in players who want to save their progress and appear on the leaderboard.</li>
+      <li><strong>Supabase:</strong> Stores sign-in records, game progress, leaderboard entries, notification tokens, and donation claims.</li>
+      <li><strong>Google Cloud:</strong> Runs our game server and stores its logs and backups.</li>
       <li><strong>Vercel:</strong> Our website is hosted on Vercel, which may collect standard server logs. See <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Vercel's Privacy Policy</a>.</li>
       <li><strong>Google AdSense:</strong> The website version may display advertisements through Google AdSense. Google, as a third-party vendor, uses cookies to serve ads based on your prior visits to this website or other websites. See <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">Google's Advertising Policies</a>.</li>
-      <li><strong>Google AdMob &amp; mediation partners (Unity Ads):</strong> Our Android and iOS apps use Google AdMob to display ads, with Unity Ads as a mediation partner. These services may use your device's advertising identifier to serve and measure ads. See <a href="https://unity.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Unity's Privacy Policy</a>.</li>
-      <li><strong>Firebase Analytics &amp; Cloud Messaging:</strong> Our apps use Firebase Analytics to understand feature usage and Firebase Cloud Messaging to deliver notifications. See <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener noreferrer">Firebase's Privacy and Security policy</a>.</li>
+      <li><strong>Google AdMob and Unity Ads:</strong> Our Android and iPhone apps show ads through Google AdMob. On Android, some ads come from Unity Ads. These services may use your device's advertising identifier to serve and measure ads. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a> and <a href="https://unity.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Unity's Privacy Policy</a>.</li>
+      <li><strong>Firebase Analytics &amp; Cloud Messaging:</strong> Our apps use Firebase Analytics to understand how features are used, and Firebase Cloud Messaging for notifications. See <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener noreferrer">Firebase's Privacy and Security policy</a>.</li>
     </ul>
 
     <h2>7a. iOS App Tracking Transparency</h2>
@@ -183,15 +188,13 @@
     </div>
 
     <h2>6. AI Question Generation &amp; Data Handling</h2>
-    <p>When you or the game host types a trivia topic into Forge, that topic string is transmitted securely to the <strong>Google Gemini API</strong> (a third-party Large Language Model service operated by Google DeepMind) for the sole purpose of generating quiz questions in real time.</p>
-    <p>We want to be transparent about what this means:</p>
+    <p>When you or the game host types a trivia topic into Forge, our server sends that topic to our <a href="#ai-provider">AI provider</a>, which writes the quiz questions.</p>
     <ul>
-      <li>Only the <strong>topic text</strong> is sent — never your Google account details, display name, coin balance, trophy count, or any other personal identifier.</li>
-      <li>Your Google account credentials and profile data are <strong>never bound to or included in</strong> any prompt payload sent to the Gemini API.</li>
-      <li>Topic data is processed transiently by Google's infrastructure and is subject to <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Google's Gemini API Terms of Service</a> and their associated data usage policies.</li>
-      <li>Forge does not store or log your topic entries on our own servers after the game session ends.</li>
+      <li>We send only the <strong>topic text</strong>. We never send your account details, display name, or game progress.</li>
+      <li>The AI provider handles the topic under its own terms, linked in section 4.</li>
+      <li>Our server logs record the topic so we can find and fix problems. The log entry does not include your name or account.</li>
     </ul>
-    <p>We recommend avoiding entering any personally identifiable information as a quiz topic.</p>
+    <p>Please don't enter personal information as a quiz topic.</p>
 
     <h2>7. Website vs Mobile Apps</h2>
     <p>The public website at <a href="https://forgetrivia.online">forgetrivia.online</a> is the crawlable web version of Forge and uses Google AdSense. The Android and iOS apps are packaged separately through Capacitor and use app-appropriate monetization through Google AdMob and its mediation partners. App-only game modes may be available in the mobile apps without changing the public website experience.</p>
@@ -200,10 +203,17 @@
     <p>Forge is a general-audience game and is not directed at children under 13. We do not knowingly collect personal information from children under 13. If you believe a child has provided us with personal information, please contact us so we can delete it.</p>
 
     <h2>9. Data Retention</h2>
-    <p>Active room data (player names, answers, and live scores) is stored in memory only for the duration of the active game session. For users who sign in with Google, Forge stores lightweight progression data tied to the Google account ID, including coin and trophy balances.</p>
+    <p>Active room data (player names, answers, and live scores) is kept in memory only while the game is running. If you sign in, we keep your account data and game progress until you delete your account. We make a backup of game progress, leaderboard entries, and donation claims every night, and each backup is deleted after 30 days.</p>
 
-    <h2>10. Your Rights</h2>
-    <p>If you sign in with Google, you may request deletion or correction of your saved progression data by contacting us. Guest-only active room data is not retained after the session ends or the server restarts.</p>
+    <h2 id="delete-account">10. Delete Your Account and Data</h2>
+    <p>You can delete your Forge: AI Trivia Showdown account (developer: Sorata Studios on Google Play, Dev Solanki on the App Store) in two ways:</p>
+    <ul>
+      <li><strong>In the app:</strong> Open Settings, tap <strong>Permanently Delete Account</strong>, and confirm.</li>
+      <li><strong>By email:</strong> Write to <a href="mailto:devsolanki.works@gmail.com?subject=Delete%20my%20Forge%20account">devsolanki.works@gmail.com</a> from the email address you sign in with. You can also ask us to correct your data, or to delete only some of it.</li>
+    </ul>
+    <p><strong>What is deleted:</strong> your sign-in record (including your email address), coins, trophies, tickets, power-ups, daily reward history, leaderboard entry, and notification token.</p>
+    <p><strong>What is kept:</strong> copies in our nightly backups, for up to 30 days, and records of donations, which we keep as payment records. If you use both Google and Apple with the same Forge sign-in, the sign-in record stays until you ask us to delete both.</p>
+    <p>Data held by our ad and analytics partners is deleted under their own policies. Email us if you want us to request it for you.</p>
 
     <h2>11. Changes to This Policy</h2>
     <p>We may update this Privacy Policy from time to time. Changes will be posted on this page with an updated date. Continued use of Forge after changes constitutes acceptance of the revised policy.</p>
