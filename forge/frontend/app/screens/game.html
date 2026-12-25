@@ -44,12 +44,10 @@
     .game-wrap .game-question-card { padding: 14px 20px; }
     .game-wrap .game-options-grid { margin-top: 14px; grid-auto-rows: minmax(62px, 1fr); }
     .game-wrap .option-btn { min-height: 62px; }
-    /* The report link shares the bottom row with the bars */
-    .game-wrap { padding-bottom: 84px; }
-    .game-wrap .report-btn { position: fixed; left: 12px; bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); margin: 0; }
     /* Wide enough for both duel bars side by side */
     .game-wrap.has-powerups.is-duel { padding-bottom: 84px; }
     .game-wrap .powerup-bar.raised { bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
+    .game-wrap.has-powerups.is-duel .report-btn { bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
     .game-wrap.has-powerups .duel-emoji-bar { left: 66%; }
   }
   /* Short screens (small phones): tighten the page so it fits */
@@ -64,6 +62,23 @@
     .game-wrap .game-options-grid { margin-top: 12px; gap: 10px; grid-auto-rows: minmax(54px, 1fr); }
     .game-wrap .option-btn { min-height: 54px; padding: 8px 12px; }
     .game-wrap .option-text { font-size: 14px; }
+    .game-wrap.is-duel .game-stage { margin: 4px 0; }
+    .game-wrap.is-duel .timer-wrap { zoom: 0.6; }
+    .game-wrap.is-duel .game-question-card { padding: 10px 14px; }
+    .game-wrap.is-duel .game-question-text { font-size: 16px; }
+    .game-wrap.is-duel .game-options-grid { margin-top: 10px; gap: 8px; grid-auto-rows: minmax(48px, 1fr); }
+    .game-wrap.is-duel .option-btn { min-height: 48px; padding: 6px 10px; }
+  }
+
+  /* Long questions and answers: smaller text, so everything still fits */
+  @media (max-width: 699px) {
+    .game-wrap.long-text .game-stage { margin: 8px 0; }
+    .game-wrap.long-text .game-question-card { padding: 12px 14px; }
+    .game-wrap.long-text .game-question-number { margin-bottom: 6px; }
+    .game-wrap.long-text .game-question-text { font-size: 16px; line-height: 1.35; }
+    .game-wrap.long-text .game-options-grid { margin-top: 12px; gap: 10px; }
+    .game-wrap.long-text .option-btn { padding: 8px 10px; }
+    .game-wrap.long-text .option-text { font-size: 14px; overflow-wrap: anywhere; }
   }
 
   /* ── TOP STATUS BAR ─────────────────────────────────────── */
@@ -505,6 +520,14 @@
     visibility: hidden;
   }
   .report-btn.show { visibility: visible; }
+  /* Power-ups can't be used at the reveal, so the link takes their place
+     instead of reserving a row of its own */
+  .has-powerups .report-btn {
+    position: fixed; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap;
+    bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); z-index: 402;
+  }
+  .has-powerups.is-duel .report-btn { bottom: calc(81px + var(--safe-bottom) / var(--ui-zoom)); }
+  .game-wrap:has(.report-btn.show) .powerup-bar { visibility: hidden; }
   .report-btn[disabled] { text-decoration: none; cursor: default; }
 
   /* ── ANSWER FEEDBACK states ─────────────────────────────── */
@@ -862,7 +885,7 @@ function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
   tip.textContent = text;
   document.body.appendChild(tip);
   const top = anchorBelow ? rect.bottom + 10 : rect.top - tip.offsetHeight - 10;
-  tip.style.top = `${Math.max(10, top)}px`;
+  tip.style.top = `${Math.max(10, Math.min(top, window.innerHeight - tip.offsetHeight - 10))}px`;
   setTimeout(() => tip.remove(), 3200);
 }
 
@@ -1185,6 +1208,9 @@ function _onQuestion(data) {
     void card.offsetWidth;
     card.style.animation = 'fade-up 0.3s ease';
   }
+
+  document.getElementById('game-wrap')?.classList.toggle('long-text',
+    data.text.length > 100 || data.options.some((opt) => String(opt).length > 28));
 
   const grid = document.getElementById('game-options-grid');
   if (grid) {
