@@ -452,6 +452,17 @@
     font-size: 14px; font-weight: 800; color: #fff; line-height: 1.3;
   }
 
+  /* Shown with the answer. Keeps its space while hidden, so nothing jumps. */
+  .report-btn {
+    margin-top: 10px; min-height: 44px; padding: 0 16px;
+    background: none; border: none; cursor: pointer;
+    font-family: var(--font-body); font-size: 13px; font-weight: 700;
+    color: rgba(255,255,255,0.75); text-decoration: underline;
+    visibility: hidden;
+  }
+  .report-btn.show { visibility: visible; }
+  .report-btn[disabled] { text-decoration: none; cursor: default; }
+
   /* ── ANSWER FEEDBACK states ─────────────────────────────── */
   .option-btn.correct {
     animation: correct-flash 0.4s ease;
@@ -692,6 +703,7 @@
 
   <!-- ANSWER OPTIONS -->
   <div class="game-options-grid z1" id="game-options-grid" style="visibility:hidden"></div>
+  <button class="report-btn z1" id="report-btn" onclick="gameReportQuestion()"></button>
   <!-- LEAVE GAME MODAL -->
   <div id="leave-modal" style="
     display:none; position:fixed; inset:0; z-index:500;
@@ -926,6 +938,8 @@ function onGameShow() {
     emojiBar.classList.remove('cooling');
   }
 
+  _hideReportButton();
+
   // Reset local per-game state
   _answered = false;
   _qIndex   = 0;
@@ -950,6 +964,7 @@ function onGameShow() {
   WS.on('POWERUP_DOUBLE',          _onPowerupDouble);
   WS.on('POWERUP_STEAL',           _onPowerupSteal);
   WS.on('POWERUP_USED',            _onPowerupUsed);
+  WS.on('QUESTION_REPORTED',       _onQuestionReported);
   WS.on('ERROR', (d)               => Toast.error(d.message || 'Error'));
 }
 
@@ -1074,6 +1089,7 @@ function _onQuestion(data) {
   State.phase  = data.phase || 'question';
   State.currentQ = data;
   _setPhaseLabel('QUESTION LIVE');
+  _hideReportButton();
 
   // Fresh question → per-question power-up state resets
   _puUsedThisQuestion = {};
@@ -1238,6 +1254,7 @@ function _onAnswerReveal(data) {
   _hideLB();
   State.phase = data.phase || 'answer_reveal';
   _setPhaseLabel('ANSWER REVEAL');
+  if (!_tutIsActive()) _setReportButton('Report a wrong answer', true);
 
   const correctIdx = data.correct_index;
   const isCorrect  = _chosenIndex === correctIdx;
@@ -1324,6 +1341,33 @@ function _onAnswerReveal(data) {
       }
     }
   }
+}
+
+/* ── REPORT A QUESTION ───────────────────────────────────── */
+
+function _setReportButton(label, canTap) {
+  const btn = document.getElementById('report-btn');
+  if (!btn) return;
+  btn.textContent = label;
+  btn.disabled = !canTap;
+  btn.classList.add('show');
+}
+
+function _hideReportButton() {
+  document.getElementById('report-btn')?.classList.remove('show');
+}
+
+function gameReportQuestion() {
+  if (State.ws?.readyState !== WebSocket.OPEN) return;
+  Sound.click();
+  _setReportButton('Sending…', false);
+  WS.send({ action: 'report_question', index: _qIndex });
+}
+
+function _onQuestionReported(d) {
+  if (d.index !== _qIndex || State.phase === 'question') return; // the game moved on
+  if (d.saved) _setReportButton("Thanks, we'll check it", false);
+  else _setReportButton("Couldn't send. Try again", true);
 }
 
 /* ── LEADERBOARD ─────────────────────────────────────────── */
@@ -1771,6 +1815,7 @@ function leaveModalConfirm() {
   WS.off('GAME_OVER');
   WS.off('SUDDEN_DEATH');
   WS.off('DUEL_REACTION');
+  WS.off('QUESTION_REPORTED');
   if (State.ws) { State.ws.close(); State.ws = null; }
   goTo('home');
 }
