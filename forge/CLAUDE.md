@@ -72,7 +72,8 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 
 **Classic & Team Mode:**
 - **Entry Fee Recovery** — shown on loss in a paid room.
-- **Double Winnings** — shown on win with a payout.
+- **Double Winnings** — shown when the server says `is_winner`, which means the payout was more than the entry fee. Pays the payout once more, once per game (`ad_bonus` on the wallet).
+- **Who gets the pot** (`_pot_winners()` in `websocket.py`): Classic pays the top score. Team splits it evenly between the winning team's players who paid and stayed. A draw refunds everyone. Shares round up to whole coins.
 - No interstitial/frequency-cap system exists for these modes — not built.
 
 **Home Screen:**
@@ -191,7 +192,7 @@ Frontend dir rule, router caching gotcha, USB debug testing flow, AdMob test-dev
 
 ## 🏗️ Technical Stack (unchanged, now includes analytics + update layers)
 
-HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 2.5 Flash Lite, FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
+HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 2.5 Flash-Lite (chosen for its price; ask Dev before using a dearer model or any paid test), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
 
 ---
 
@@ -380,7 +381,7 @@ forge/supabase/migrations/202608080001_leaderboard_read_policy.sql ← public SE
 - **⚠️ OPEN BUG (root cause found on iOS testing, fix not yet applied) — Tutorial demo 50/50 can hide the correct answer:** `puUse()`'s tutorial-only demo path simulates 50/50 using `State.currentQ.correct_index` — but the server deliberately never includes `correct_index` in the live `QUESTION` broadcast for ANY mode (anti-cheat, see `websocket.py`), only in `ANSWER_REVEAL`. So the demo's "exclude the correct answer" filter runs against `undefined`, picking 2 fully random options — sometimes the real correct one. `_onPowerup5050()`'s "defense in depth" filter is also silently broken: `Number(undefined)` is `NaN`, and `idx !== NaN` is always `true`, so it never actually filters anything. **Fix: since the tutorial reward is a flat grant (not score-based), there's no real stake in tutorial correctness — stop the demo path from touching real option buttons at all (a toast explaining the mechanic instead), and separately fix `_onPowerup5050()`'s comparison to only filter when `correct_index` is a real known integer (`Number.isInteger()` check).**
 - **⚠️ OPEN BUG (reported on iOS testing, root cause NOT yet confirmed) — Leaderboard screen sometimes shows fully blank instead of data or an error state**, after finishing a game and navigating to it. `_lbLoad()`'s existing try/catch should surface `'FAILED TO LOAD'` on any thrown error, so a truly blank screen suggests either an exception outside that try block, or a hang inside `waitForSupabase()`/`_initSupabase()`. Not yet reproduced with visible error output — next step: capture via wireless `adb logcat` (already set up from Unity Ads debugging) or a temporary on-screen `Toast.error(e.message)` fallback.
 - (All `lbUpsertPlayer`, `.single()` vs `.maybeSingle()`, Gradle/AGP, and Play Store questionnaire lessons from prior sessions remain valid and unchanged — see earlier CLAUDE.md revisions if needed for full detail, condensed here for length.)
-- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `google-generativeai`, Firebase Admin SDK (FCM)
+- **Backend libraries:** `pyjwt[crypto]`, `PyJWKClient` (for Supabase ES256 JWT verification), `httpx` (Gemini REST API), Firebase Admin SDK (FCM)
 
 ---
 

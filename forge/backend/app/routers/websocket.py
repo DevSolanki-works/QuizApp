@@ -47,6 +47,7 @@ Reconnect resilience (Milestone 39):
 import asyncio
 import json
 import logging
+import math
 import random
 import time
 from typing import Any
@@ -100,6 +101,7 @@ from app.services.powerups import (
     give_back as give_back_powerup,
 )
 from app.services.tickets import TicketError, refund_generation, use_generation
+from app.services.reports import save_report
 from app.services.quick_picks import (
     QUICK_PICK_TOPICS,
     is_quick_pick_topic,
@@ -319,6 +321,33 @@ def _round_payload(room) -> dict[str, Any]:
     return payload
 
 
+def _can_report(room, index: object) -> bool:
+    """Whether a player may report this question: only once its answer is shown."""
+    if not isinstance(index, int) or isinstance(index, bool):
+        return False
+    if not 0 <= index < len(room.questions):
+        return False
+    return index < room.current_q_index or (
+        index == room.current_q_index and room.phase != RoundPhase.QUESTION
+    )
+
+
+async def _report_question(room, player_name: str, index: int, websocket: WebSocket) -> None:
+    """Save one player's report of a question, once, and tell them if it worked."""
+    question = room.questions[index]
+    saved = True
+    if (player_name, index) not in room.reported:
+        room.reported.add((player_name, index))
+        chosen = room.answers_this_round.get(player_name) if index == room.current_q_index else None
+        try:
+            await save_report(question, room.topic, chosen)
+        except Exception as exc:
+            logger.error("Could not save a question report: %s", exc)
+            room.reported.discard((player_name, index))
+            saved = False
+    await send_to(websocket, {"type": "QUESTION_REPORTED", "data": {"index": index, "saved": saved}})
+
+
 def _connected_players(room) -> list[Player]:
     """Return players who are currently attached to an open WebSocket."""
     return [p for p in room.players.values() if p.websocket is not None]
@@ -391,6 +420,30 @@ async def _refund_generation_ticket(room) -> None:
             logger.error("Ticket refund failed in room '%s': %s", room.code, exc)
 
 
+def _pot_winners(room, final_scores: dict[str, int]) -> list[str]:
+    """Who shares the entry fees of a finished Classic or Team game, evenly.
+
+    Only players who paid can win. Classic pays the top score. Team pays
+    everyone on the winning team who didn't leave, or both teams if they drew.
+    If that is nobody (say, a winning team of guests), everyone who paid
+    shares the pot, which gives them their fee back.
+    """
+    payers = [n for n in room.entry_fees if n in final_scores]
+    if not payers:
+        return []
+    if room.play_mode != PlayMode.TEAM:
+        top_score = max(final_scores[n] for n in payers)
+        return [n for n in payers if final_scores[n] == top_score]
+    team_scores = _team_scores(room)
+    best = max(team_scores.values())
+    winning_teams = {tid for tid, score in team_scores.items() if score == best}
+    stayed = [
+        n for n in payers
+        if room.teams.get(n) in winning_teams and not room.players[n].left
+    ]
+    return stayed or payers
+
+
 async def _finalize_economy(
     room, final_scores: dict[str, int], correct_answers: dict[str, int]
 ) -> dict[str, Any]:
@@ -416,15 +469,9 @@ async def _finalize_economy(
             }
     elif room.play_mode in (PlayMode.CLASSIC, PlayMode.TEAM):
         pool = float(sum(room.entry_fees.values()))
-        paid_scores = {
-            name: final_scores.get(name, 0)
-            for name in room.entry_fees
-            if name in final_scores
-        }
-        if paid_scores and pool > 0:
-            top_score = max(paid_scores.values())
-            winners   = [n for n, s in paid_scores.items() if s == top_score]
-            payout    = pool / len(winners) if winners else 0
+        winners = _pot_winners(room, final_scores)
+        if winners and pool > 0:
+            payout = float(math.ceil(pool / len(winners)))  # whole coins
             for name in winners:
                 player = room.players.get(name)
                 if not player or not player.user_id:
@@ -433,8 +480,11 @@ async def _finalize_economy(
                 deltas_to_apply[player.user_id] = {
                     "coins_delta":    payout,
                     "trophies_delta": 0,
+                    # "double your winnings" on the results screen. Getting
+                    # only your own fee back is not a win.
+                    "ad_bonus":       payout if payout > entry_fee else 0,
                     "player_name":    name,
-                    "is_winner":      True,
+                    "is_winner":      payout > entry_fee,
                     "payout":         payout,
                     "entry_fee":      entry_fee,
                 }
@@ -549,7 +599,7 @@ async def _finalize_economy(
                     "is_bot_match":   room.duel_is_bot,
                 }
             else:
-                if info.get("is_winner"):
+                if "payout" in info:
                     economy[name] = {
                         "coins_delta":    info["payout"] - info["entry_fee"],
                         "trophies_delta": 0,
@@ -557,6 +607,7 @@ async def _finalize_economy(
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
                         "payout":         info["payout"],
+                        "is_winner":      info["is_winner"],
                     }
                 else:
                     economy[name] = {
@@ -565,6 +616,7 @@ async def _finalize_economy(
                         "coins":          profile_after["coins"],
                         "trophies":       profile_after["trophies"],
                         "entry_fee":      info["entry_fee"],
+                        "is_winner":      False,
                     }
 
     return economy
@@ -777,6 +829,7 @@ def _reset_room_for_rematch(room) -> None:
     room.status               = GameStatus.WAITING
     room.phase                = RoundPhase.LOBBY
     room.questions            = []
+    room.reported             = set()
     room.current_q_index      = 0
     room.answers_this_round   = {}
     room.points_gained        = {}
@@ -1183,6 +1236,7 @@ def _reopen_lobby(room) -> None:
     room.phase               = RoundPhase.LOBBY
     room.topic               = ""
     room.questions           = []
+    room.reported            = set()
     room.current_q_index     = 0
     room.answers_this_round  = {}
     room.points_gained       = {}
@@ -1570,7 +1624,8 @@ async def websocket_endpoint(
 
             # ── join_team ─────────────────────────────────────────────────────
             elif action == "join_team":
-                if room.play_mode != PlayMode.TEAM:
+                # Sides are fixed once the game starts: the winning team is paid.
+                if room.play_mode != PlayMode.TEAM or room.status != GameStatus.WAITING:
                     continue
                 team_id = validate_team_id(msg.get("team_id"))
                 if team_id is None:
@@ -2019,6 +2074,14 @@ async def websocket_endpoint(
                 room.status          = GameStatus.ACTIVE
                 room.current_q_index = 0
                 await broadcast_question(room_code)
+
+            # ── report_question ───────────────────────────────────────────────
+            elif action == "report_question":
+                index = msg.get("index")
+                if not _can_report(room, index):
+                    continue
+                # In the background, so a slow save can't hold up their next answer.
+                _spawn(_report_question(room, player_name, index, websocket))
 
             # ── answer ────────────────────────────────────────────────────────
             elif action == "answer":
