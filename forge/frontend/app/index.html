@@ -83,6 +83,8 @@
   <script src="appleauth.js"></script>
   <script src="analytics.js"></script>
   <script src="push.js"></script>
+  <script src="invite.js"></script>
+  <script src="review.js"></script>
 
   <style>
     /* ══════════════════════════════════════════════════════
@@ -2426,6 +2428,10 @@ function waitForSupabase(timeoutMs = 3000) {
     }
 
     _dismissSplash();
+
+    // Opened from a friend's invite link? Join their room. Not awaited: the
+    // server can take a while to wake up, and the prompts below don't need it.
+    Invite.init();
 
     // ── ATT (iOS only) — must resolve BEFORE any AdMob init/ad request. ──
     // On Android or web this is an instant no-op (see _maybeRunATTFlow).

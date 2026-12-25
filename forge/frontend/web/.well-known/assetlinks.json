@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.devsolanki.forge",
+      "sha256_cert_fingerprints": [
+        "48:DA:1A:81:F9:A3:BD:28:79:98:0E:18:B0:57:27:DD:6C:97:76:12:F3:B8:BE:17:0D:8B:21:9D:7D:2F:4A:42"
+      ]
+    }
+  }
+]
