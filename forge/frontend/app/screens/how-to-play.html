@@ -89,6 +89,12 @@
     display: flex; flex-direction: column; gap: 12px;
     margin-top: 4px; padding-bottom: 8px;
   }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .htp-section { display: grid; grid-template-columns: 1fr 1fr; }
+    .htp-section-header { grid-column: 1 / -1; }
+  }
 </style>
 
 <div class="htp-wrap">

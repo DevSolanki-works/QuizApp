@@ -114,6 +114,15 @@
     color: rgba(255,255,255,0.6); cursor: pointer; padding: 8px;
     text-align: center; -webkit-tap-highlight-color: transparent;
   }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .pf-wrap { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-content: start; align-items: start; }
+    .pf-title, .pf-back { grid-column: 1 / -1; justify-self: center; }
+    .pf-card { grid-column: 1; grid-row: 2 / span 3; max-width: none; align-self: stretch; justify-content: center; }
+    .pf-stats, .pf-duel-card, .pf-actions { grid-column: 2; max-width: none; }
+    .pf-stats { grid-template-columns: repeat(3, 1fr); }
+  }
 </style>
 
 <div class="pf-wrap">
