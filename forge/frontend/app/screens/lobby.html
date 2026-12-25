@@ -1628,6 +1628,7 @@ function _runRandomizerSpin(allTopics, chosen, winTeamId, teamNames, onDone) {
       return;
     }
     idx++;
+    Sound.peg();
     track.style.transform = `translateY(-${idx * ITEM_H}px)`;
     // Slow down in last 10 items
     if (idx > items.length - 11) speed = Math.min(speed + 20, 300);
