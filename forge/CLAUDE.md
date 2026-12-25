@@ -63,6 +63,13 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 2. **`Interstitial`** — plain, non-rewarded. Preloaded at boot. Now the ONLY interstitial format actually used (see below).
 3. **`RewardedInterstitial`** — fully built and functional (confirmed exact plugin method/event names against `node_modules`), but **currently unused/dormant**. Real usage data showed poor player understanding/engagement with this format, and free generations are already abundant via other sources — not worth the added complexity right now. Code is intentionally left intact for future revival with a higher-value reward. **Do NOT auto-preload this at boot** — nothing calls it currently, preloading would be a 100% wasted ad request.
 
+### Unity Ads mediation (Android and iPhone)
+
+- **Android:** the adapter line in `android/app/build.gradle`.
+- **iPhone:** a package reference inside `ios/App/App.xcodeproj`, pinned to the commit of adapter 4.21.0.0. **Don't add it to `CapApp-SPM/Package.swift`:** `cap sync ios` rewrites that file on every build. The `-ObjC` linker flag must stay, because Google's SDK finds the adapter by class name and the linker drops it otherwise, with no error.
+- **Keep `@capacitor-community/admob` at exactly 8.2.1** unless there is a reason to move. It pins Google's iPhone SDK to 13.11.0, the version adapter 4.21.0.0 was built with. From 8.3 on it adds a third-party native package (`webview-native-ui`) we have no use for, and 9.x needs Capacitor 9.
+- Since 8.1 the plugin keeps one ad per ad unit and drops it when the ad closes. **Load the next ad after the close event, never while one is on screen,** or every second ad fails.
+
 ### Current Ad Triggers, By Mode — FINAL architecture (tap-driven only, no background timers)
 
 **Solo Mode (Quick Pick AND Custom Topic — both, per current spec):**
