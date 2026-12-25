@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Invite links from the app: /join/AB12 (see the rewrite in vercel.json). -->
+  <title>Join my Forge trivia room</title>
+  <meta name="description" content="Tap to join a live trivia game with friends on Forge." />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0D1B8E" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Join my Forge trivia room" />
+  <meta property="og:description" content="Tap to join a live trivia game with friends. Free on iPhone and Android." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; min-height: 100dvh;
+      display: flex; align-items: center; justify-content: center;
+      padding: 32px 20px;
+      background: #0D1B8E; color: #fff;
+      font-family: 'Nunito', sans-serif; font-size: 17px; font-weight: 600; line-height: 1.5;
+      text-align: center;
+    }
+    main { width: 100%; max-width: 380px; }
+    .logo { font-family: 'Press Start 2P', monospace; font-size: 16px; color: #FFD93D; text-decoration: none; }
+    h1 { font-size: 28px; font-weight: 800; line-height: 1.25; margin: 36px 0 20px; }
+    .code {
+      font-family: 'Press Start 2P', monospace; font-size: 34px; color: #FFD93D;
+      letter-spacing: 8px; padding: 22px 0 22px 8px; margin-bottom: 20px;
+      background: #1B2EAD; border-radius: 14px;
+    }
+    .btn {
+      display: block; padding: 16px; border-radius: 14px; margin-bottom: 12px;
+      font-size: 18px; font-weight: 800; text-decoration: none;
+      background: #2540CC; color: #fff;
+    }
+    .btn.primary { background: #FFD93D; color: #1A1A2E; }
+    .btn:focus-visible, .logo:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .new { margin: 28px 0 14px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="logo" href="/">FORGE</a>
+    <h1 id="title">You're invited to a trivia game</h1>
+    <p class="code" id="code" hidden></p>
+    <a class="btn primary" id="open" href="#" hidden>Join the game</a>
+    <p class="new" id="help">Open this link on your phone to join, or get Forge and enter the code.</p>
+    <a class="btn" id="ios" href="https://apps.apple.com/app/id6798197821">Get it on the App Store</a>
+    <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge">Get it on Google Play</a>
+  </main>
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var match = /^\/join\/([a-z0-9]{4})\/?$/i.exec(location.pathname);
+      if (!match) {
+        $('title').textContent = "This invite link isn't complete";
+        $('help').textContent = 'Ask your friend to send it again, or get Forge and start your own game.';
+        return;
+      }
+      var code = match[1].toUpperCase();
+      $('code').textContent = code;
+      $('code').hidden = false;
+
+      var isAndroid = /Android/i.test(navigator.userAgent);
+      // iPads call themselves Macs, but Macs have no touch screen.
+      var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!isAndroid && !isIOS) return;
+
+      // On Android, one address does both jobs: it opens Forge, or Google Play without it.
+      $('open').href = isAndroid
+        ? 'intent://join/' + code + '#Intent;scheme=forgetrivia;package=com.devsolanki.forge;' +
+          'S.browser_fallback_url=' + encodeURIComponent($('android').href) + ';end'
+        : 'forgetrivia://join/' + code;
+      $('open').hidden = false;
+      $(isAndroid ? 'ios' : 'android').hidden = true;
+      $('help').textContent = "Don't have Forge yet? It's free. Install it, then come back here and tap Join the game.";
+    })();
+  </script>
+</body>
+</html>
