@@ -20,9 +20,7 @@
 
   /* ── TOP BAR ───────────────────────────────────────────── */
   .h-topbar {
-    background: var(--bg-mid);
-    border-bottom: 2px solid rgba(0,0,0,0.3);
-    padding: 12px 16px 10px;
+    padding: 12px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -34,74 +32,33 @@
 
   .h-avatar {
     width: 38px; height: 38px;
-    border-radius: 10px;
-    border: 2px solid rgba(255,255,255,0.15);
-    background: var(--bg-light);
+    border-radius: 12px;
+    background: var(--panel);
     display: flex; align-items: center; justify-content: center;
-    font-size: 18px; flex-shrink: 0; overflow: hidden;
+    font-size: 20px; flex-shrink: 0; overflow: hidden;
   }
+  .h-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-  .h-avatar img {
-    width: 100%; height: 100%;
-    object-fit: cover; border-radius: 8px;
-  }
-
-  .h-profile-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
+  .h-profile-info { display: flex; flex-direction: column; min-width: 0; }
   .h-profile-name {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px;
+    font-weight: 900; font-size: 15px; line-height: 1.3;
   }
+  .h-profile-level { font-weight: 700; font-size: 13px; line-height: 1.3; color: rgba(255,255,255,0.75); }
 
-  .h-profile-level {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: var(--green); letter-spacing: 0.3px;
-  }
-
-  .h-topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 8px; }
-
-  .h-currency-pill {
-    display: flex; align-items: center; gap: 5px;
-    background: rgba(255,255,255,0.09);
-    border: 1.5px solid rgba(255,255,255,0.15);
-    border-radius: 8px; padding: 5px 8px;
-  }
-
-  .h-currency-val {
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4; color: var(--yellow);
-  }
-
-  /* Ticket pill — distinct tint so it reads as a separate resource from coins/trophies */
-  .h-currency-pill.h-ticket-pill {
-    background: rgba(155,93,229,0.14);
-    border-color: rgba(155,93,229,0.35);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .h-currency-pill.h-ticket-pill .h-currency-val { color: #c4a0ff; }
-  .h-currency-pill.h-ticket-pill.h-ticket-empty {
-    background: rgba(239,35,60,0.12);
-    border-color: rgba(239,35,60,0.35);
-  }
-  .h-currency-pill.h-ticket-pill.h-ticket-empty .h-currency-val { color: var(--red); }
+  .h-topbar-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; margin-left: 10px; }
+  .h-currency-pill { display: flex; align-items: center; gap: 5px; font-size: 18px; }
+  .h-currency-val { font-weight: 900; font-size: 15px; }
+  .h-ticket-pill { cursor: pointer; min-height: 38px; -webkit-tap-highlight-color: transparent; }
+  .h-ticket-empty .h-currency-val { color: #FF9AA2; }
 
   /* Sign-in prompt in top bar (shown when logged out) */
   .h-signin-topbar {
-    display: flex; align-items: center; gap: 8px;
-    background: rgba(255,217,61,0.12);
-    border: 1.5px solid rgba(255,217,61,0.3);
-    border-radius: 8px; padding: 8px 12px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
+    display: inline-flex; align-items: center; gap: 8px; min-height: 38px;
+    color: var(--yellow); font-size: 18px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
-  .h-signin-topbar:active { background: rgba(255,217,61,0.2); }
-  .h-signin-topbar-text {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: var(--yellow); letter-spacing: 0.3px;
-  }
+  .h-signin-topbar-text { font-weight: 900; font-size: 15px; }
 
   /* ── MAIN ──────────────────────────────────────────────── */
   .h-main {
@@ -115,179 +72,60 @@
   }
 
   /* ── WORDMARK ──────────────────────────────────────────── */
-  .h-hero {
-    display: flex; flex-direction: column;
-    align-items: center; gap: 6px; flex-shrink: 0;
-  }
-
+  .h-hero { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
   .h-forge-title {
     font-family: var(--font-pixel);
     font-size: 30px; color: var(--yellow);
-    letter-spacing: 8px; line-height: 1;
+    letter-spacing: 3px; line-height: 1;
   }
-
-  .h-forge-sub {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
+  .h-htp-btn {
+    background: none; border: none; min-height: 44px; margin: -8px 0; padding: 0 0 0 12px;
+    font-family: var(--font-body); font-weight: 800; font-size: 14px; color: rgba(255,255,255,0.8);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
+  .h-htp-btn:active { color: var(--yellow); }
 
-  /* ── STATS ROW ─────────────────────────────────────────── */
+  /* ── STATS ─────────────────────────────────────────────── */
   .h-stats {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px; flex-shrink: 0;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex-shrink: 0;
+    background: var(--panel); border-radius: 16px; padding: 14px 6px;
   }
+  .h-stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .h-stat-val { font-family: var(--font-pixel); font-size: 14px; line-height: 1.4; }
+  .h-stat-label { font-weight: 700; font-size: 13px; line-height: 1.3; color: rgba(255,255,255,0.8); }
 
-  .h-stat {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.11);
-    border-radius: 10px; padding: 10px 6px;
-    display: flex; flex-direction: column;
-    align-items: center; gap: 4px;
+  /* ── PLAY TILES ────────────────────────────────────────── */
+  .h-play {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px; flex-shrink: 0; padding-bottom: 5px;
   }
+  .h-play .tile { padding: 12px; min-height: 78px; }
+  .h-play .h-solo-card { grid-column: 1 / -1; min-height: 88px; padding: 14px 16px; gap: 14px; }
+  .h-solo-card .tile-icon { width: 46px; height: 46px; border-radius: 12px; font-size: 24px; background: var(--text-dark); color: var(--yellow); }
+  .h-solo-card .tile-name { font-size: 22px; }
+  .h-solo-card .tile-desc { font-size: 15px; }
 
-  .h-stat-icon { font-size: 15px; line-height: 1; }
-  .h-stat-val  { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
-  .h-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
-
-  /* ── SECTION LABEL ─────────────────────────────────────── */
-  .h-section-label {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: rgba(255,255,255,0.6);
-    letter-spacing: 0.5px; flex-shrink: 0;
-  }
-
-  /* ── SOLO HERO CARD ────────────────────────────────────── */
-  .h-solo-card {
-    background: rgba(255,217,61,0.12);
-    border: 1.5px solid rgba(255,217,61,0.35);
-    border-radius: 12px; padding: 16px;
+  /* ── ONCE A DAY ────────────────────────────────────────── */
+  .h-daily-row { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+  .h-row-card {
     display: flex; align-items: center; gap: 14px;
-    cursor: pointer; flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-solo-card:active { background: rgba(255,217,61,0.18); }
-
-  .h-solo-icon { font-size: 28px; line-height: 1; flex-shrink: 0; }
-
-  .h-solo-info {
-    display: flex; flex-direction: column; gap: 5px; flex: 1;
-  }
-
-  .h-solo-name {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--yellow);
-  }
-
-  .h-solo-desc {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
-  }
-
-  /* ── LUCKY DRAW BANNER ─────────────────────────────────── */
-  .h-lucky-card {
-    background: rgba(155,93,229,0.12);
-    border: 1.5px solid rgba(155,93,229,0.35);
-    border-radius: 12px; padding: 13px 16px;
-    display: flex; align-items: center; gap: 14px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-lucky-card:active { background: rgba(155,93,229,0.2); }
-  .h-lucky-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
-  .h-lucky-info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-  .h-lucky-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: #c4a0ff; }
-  .h-lucky-desc {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
-  }
-
-  /* ── DAILY CHALLENGE ───────────────────────────────────── */
-  .h-daily-row { display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
-  .h-daily-card {
-    background: #2338B5; border-radius: 12px; padding: 13px 16px;
-    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+    background: var(--panel); border-radius: 16px; padding: 12px 16px;
+    font-size: 24px; color: var(--yellow);
     cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
-  .h-daily-card:active { filter: brightness(1.12); }
-  .h-daily-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow); }
-  .h-daily-desc { font-weight: 800; font-size: 13px; line-height: 1.4; color: rgba(255,255,255,0.85); }
-
-  .h-solo-arrow {
-    width: 34px; height: 34px; background: var(--yellow);
-    border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; color: var(--text-dark); flex-shrink: 0;
-  }
-
-  /* ── MODE GRID ─────────────────────────────────────────── */
-  .h-modes-grid {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 9px; flex-shrink: 0;
-  }
-
-  .h-mode-card {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.10);
-    border-radius: 12px; padding: 13px 11px;
-    display: flex; flex-direction: column; gap: 6px;
-    cursor: pointer; position: relative; overflow: hidden;
-    -webkit-tap-highlight-color: transparent;
-    transition: filter 0.15s;
-  }
-  .h-mode-card:active:not(.h-mode-locked) { filter: brightness(1.12); }
-
-  .h-mode-card.h-mode-create { background: rgba(6,214,160,0.10);  border-color: rgba(6,214,160,0.22); }
-  .h-mode-card.h-mode-duel   { background: rgba(239,35,60,0.10);  border-color: rgba(239,35,60,0.25); }
-  .h-mode-card.h-mode-join   { background: rgba(79,195,247,0.09); border-color: rgba(79,195,247,0.20); }
-  .h-mode-card.h-mode-team   { background: rgba(155,93,229,0.10); border-color: rgba(155,93,229,0.25); }
-  .h-mode-card.h-mode-locked { opacity: 0.35; cursor: default; }
-
-  .h-mode-icon { font-size: 20px; line-height: 1; }
-  .h-mode-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px; }
-  .h-mode-desc { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px; }
-
-  .h-mode-badge {
-    position: absolute; top: 8px; right: 8px;
-    border-radius: 4px; padding: 2px 5px;
-    font-family: var(--font-body); font-weight: 800; font-size: 11px; border: 1px solid;
-  }
-  .h-badge-live { background: rgba(6,214,160,0.15);   color: var(--green);  border-color: rgba(6,214,160,0.3); }
-  .h-badge-hot  { background: rgba(239,35,60,0.15);   color: var(--red);    border-color: rgba(239,35,60,0.3); }
-  .h-badge-soon { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.1); }
-
-  /* ── HOW TO PLAY LINK ──────────────────────────────────── */
-
- .h-section-row {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-shrink: 0;
-  }
- .h-htp-btn {
-   display: inline-flex; align-items: center; gap: 5px;
-   padding: 6px 10px; border-radius: var(--radius-pill);
-   background: rgba(255,255,255,0.07);
-   border: 1.5px solid rgba(255,255,255,0.12);
-   cursor: pointer; -webkit-tap-highlight-color: transparent;
-   transition: background 0.15s, border-color 0.15s;
- }
- .h-htp-btn:active {
-   background: rgba(255,217,61,0.14);
-   border-color: rgba(255,217,61,0.35);
- }
- .h-htp-icon { font-size: 10px; line-height: 1; }
- .h-htp-label {
-   font-family: var(--font-body); font-weight: 800; font-size: 12px;
-   color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
- }
- .h-htp-btn:active .h-htp-label { color: var(--yellow); }
+  .h-row-card:active { background: #2C44C9; }
+  .h-row-card .tile-text { flex: 1; color: var(--white); }
+  .h-row-card .tile-name { font-size: 16px; }
+  .h-row-card .tile-desc { color: rgba(255,255,255,0.8); }
+  .h-row-card .ico:last-child { font-size: 16px; color: rgba(255,255,255,0.6); }
 
   /* ── STREAK ALERT BADGE (on Day Streak stat) ─────────────── */
   .h-stat-alert {
-    position: absolute; top: -6px; right: -6px;
+    position: absolute; top: -20px; right: 8px;
     width: 18px; height: 18px; border-radius: 50%;
     background: var(--red); color: #fff;
     display: flex; align-items: center; justify-content: center;
     font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    box-shadow: 0 0 0 2px var(--bg), 0 0 10px rgba(239,35,60,0.6);
     animation: alert-pulse 1.4s ease-in-out infinite;
   }
   @keyframes alert-pulse {
@@ -324,7 +162,6 @@
   /* ── BOTTOM NAV ────────────────────────────────────────── */
   .h-bottom-nav {
     background: var(--bg-mid);
-    border-top: 2px solid rgba(0,0,0,0.3);
     padding: 6px 4px max(8px, calc(var(--safe-bottom) / var(--ui-zoom)));
     /* Equal columns: sizing tabs by their label made the gaps uneven */
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -334,43 +171,12 @@
     display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 4px;
     cursor: pointer; min-height: 52px; border-radius: 8px;
+    color: rgba(255,255,255,0.7);
     -webkit-tap-highlight-color: transparent;
-    position: relative;
   }
-
-  .h-nav-icon {
-    width: 30px; height: 30px; border-radius: 8px;
-    border: 1.5px solid rgba(255,255,255,0.10);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; background: rgba(255,255,255,0.06);
-    transition: background 0.15s, border-color 0.15s;
-  }
-
-  .h-nav-item.active .h-nav-icon {
-    background: rgba(255,217,61,0.18);
-    border-color: rgba(255,217,61,0.45);
-  }
-
-  .h-nav-label {
-    font-family: var(--font-body); font-weight: 800; font-size: 11px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
-    line-height: 14px; white-space: nowrap;
-  }
-
-  .h-nav-item.active .h-nav-label { color: var(--yellow); }
-
-  /* Sign-in state on profile nav item */
-  .h-nav-item.h-nav-signin .h-nav-icon {
-    background: rgba(255,217,61,0.12);
-    border-color: rgba(255,217,61,0.3);
-  }
-  .h-nav-item.h-nav-signin .h-nav-label { color: var(--yellow); }
-
-  /* Streak fire glow when streak ≥ 3 */
-  .h-stat.streak-active {
-    background: rgba(239,35,60,0.1);
-    border-color: rgba(239,35,60,0.25);
-  }
+  .h-nav-icon { font-size: 23px; }
+  .h-nav-label { font-weight: 800; font-size: 12px; line-height: 15px; white-space: nowrap; }
+  .h-nav-item.active, .h-nav-item.h-nav-signin { color: var(--yellow); }
 
   /* ── SIGN-IN MODAL ─────────────────────────────────────── */
   #h-signin-modal {
@@ -578,68 +384,52 @@
 
   /* Narrow phones: only the top bar runs out of width */
   @media (max-width: 390px) {
-    .h-topbar { padding: 10px 12px 8px; }
-    .h-profile { gap: 8px; }
-    .h-avatar { width: 34px; height: 34px; }
-    .h-topbar-right { gap: 4px; }
-    .h-currency-pill { padding: 4px 6px; }
+    .h-topbar-right { gap: 9px; }
+    .h-currency-pill { gap: 4px; font-size: 16px; }
+    .h-currency-val { font-size: 14px; }
   }
 
   /* Tall phones: spread the sections over the free height */
   @media (max-width: 699px) and (min-height: 761px) {
-    .h-main { justify-content: space-between; }
+    .h-main { justify-content: space-evenly; padding-top: 8px; }
   }
 
   /* Short screens: tighten everything so it fits */
   @media (max-height: 760px) {
-    .h-main { padding: 14px 12px 10px; gap: 10px; }
-    .h-forge-title { font-size: 24px; letter-spacing: 5px; }
-    .h-forge-sub { letter-spacing: 0.5px; }
-
-    .h-stats { gap: 6px; }
-    .h-stat { padding: 8px 5px; }
-    .h-stat-icon { font-size: 13px; }
-    .h-stat-val { font-size: 9px; }
-
-    .h-section-row { gap: 8px; }
-    .h-htp-btn { padding: 5px 8px; }
-
-    .h-solo-card { padding: 12px; gap: 10px; }
-    .h-solo-icon { font-size: 24px; }
-    .h-solo-name { font-size: 9px; }
-    .h-solo-arrow { width: 30px; height: 30px; font-size: 12px; }
-
-    .h-modes-grid { gap: 7px; }
-    .h-mode-card { padding: 11px 9px; gap: 5px; }
-    .h-mode-icon { font-size: 18px; }
-
-    .h-daily-row { gap: 10px; }
-    .h-daily-card, .h-lucky-card { padding: 11px 12px; gap: 10px; }
-    .h-lucky-icon { font-size: 22px; }
-
+    .h-topbar { padding: 8px 14px; }
+    .h-main { padding: 8px 14px 10px; gap: 11px; }
+    .h-forge-title { font-size: 24px; }
+    .h-stats { padding: 9px 4px; }
+    .h-stat { gap: 1px; }
+    .h-stat-val { font-size: 12px; }
+    .h-play { gap: 12px 10px; }
+    .h-play .tile { min-height: 60px; padding: 8px 10px; }
+    .h-play .h-solo-card { min-height: 68px; padding: 10px 12px; }
+    .h-solo-card .tile-icon { width: 40px; height: 40px; }
+    .h-solo-card .tile-name { font-size: 19px; }
+    .h-daily-row { gap: 8px; }
+    .h-row-card { padding: 8px 14px; }
     .h-bottom-nav { padding-top: 4px; }
-    .h-nav-item { gap: 3px; min-height: 48px; }
-    .h-nav-icon { width: 28px; height: 28px; font-size: 13px; }
+    .h-nav-item { gap: 2px; min-height: 48px; }
+  }
+
+  /* Tablets have room for taller tiles */
+  @media (min-width: 700px) and (min-height: 700px) {
+    .h-main { justify-content: space-evenly; }
+    .h-play .tile { min-height: 96px; padding: 14px 16px; }
+    .h-play .h-solo-card { min-height: 112px; }
+    .h-row-card { padding: 16px; }
   }
 
   /* Tablet landscape: four across, so every mode fits without scrolling */
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .h-modes-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .h-play { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .h-daily-row { flex-direction: row; }
     .h-daily-row > * { flex: 1; }
-  }
-
-  @media (max-width: 360px), (max-height: 700px) {
-    .h-forge-title { font-size: 22px; letter-spacing: 4px; }
-    .h-stats { gap: 5px; }
-    .h-stat { padding: 7px 4px; }
-    .h-solo-card, .h-daily-card, .h-lucky-card { padding-left: 10px; padding-right: 10px; }
   }
 </style>
 
 <div class="home-wrap">
-  <div class="stars-bg" id="home-stars"></div>
-
   <!-- TOP BAR -->
   <div class="h-topbar z1">
     <!-- Profile / guest state -->
@@ -650,15 +440,15 @@
     <!-- Right side: currency (hidden when logged out) -->
     <div class="h-topbar-right" id="h-topbar-right" style="display:none;">
       <div class="h-currency-pill">
-        <span style="font-size:12px;">🪙</span>
+        <svg class="ico"><use href="#i-coin"/></svg>
         <span class="h-currency-val" id="h-coins">—</span>
       </div>
       <div class="h-currency-pill">
-        <span style="font-size:12px;">🏆</span>
+        <svg class="ico"><use href="#i-trophy"/></svg>
         <span class="h-currency-val" id="h-trophies">—</span>
       </div>
       <div class="h-currency-pill h-ticket-pill" id="h-ticket-pill" onclick="hOpenTicketSheet()">
-        <span style="font-size:12px;">🎟️</span>
+        <svg class="ico"><use href="#i-ticket"/></svg>
         <span class="h-currency-val" id="h-tickets">—</span>
       </div>
     </div>
@@ -667,97 +457,87 @@
   <!-- MAIN CONTENT -->
   <div class="h-main z1">
 
-    <!-- WORDMARK -->
+    <!-- WORDMARK + HOW TO PLAY -->
     <div class="h-hero">
       <div class="h-forge-title">FORGE</div>
-      <div class="h-forge-sub">AI TRIVIA SHOWDOWN</div>
+      <button class="h-htp-btn" onclick="hGoHowToPlay()">How to play</button>
     </div>
 
-    <!-- STATS -->
-    <div class="h-stats">
-      <div class="h-stat" id="h-stat-rank-block">
-        <span class="h-stat-icon">🌍</span>
+    <!-- STATS (hidden for guests: there is nothing to show yet) -->
+    <div class="h-stats" id="h-stats">
+      <div class="h-stat">
         <span class="h-stat-val" id="h-stat-rank">—</span>
-        <span class="h-stat-label">GLOBAL</span>
+        <span class="h-stat-label">World rank</span>
       </div>
-      <div class="h-stat" id="h-stat-streak-block" onclick="hOpenStreakSaverModal()" style="cursor:pointer;position:relative;">
+      <div class="h-stat" onclick="hOpenStreakSaverModal()" style="cursor:pointer;">
         <span class="h-stat-alert" id="h-stat-streak-alert" style="display:none;">!</span>
-        <span class="h-stat-icon">🔥</span>
         <span class="h-stat-val" id="h-stat-streak">0</span>
-        <span class="h-stat-label">DAY STREAK</span>
+        <span class="h-stat-label">Day streak</span>
       </div>
       <div class="h-stat">
-        <span class="h-stat-icon">⚡</span>
         <span class="h-stat-val" id="h-stat-wins">—</span>
-        <span class="h-stat-label">WIN RATE</span>
+        <span class="h-stat-label">Win rate</span>
       </div>
     </div>
 
-    <!-- SECTION LABEL + HOW TO PLAY, same row -->
-    <div class="h-section-row z1">
-      <span class="h-section-label">PLAY MODES</span>
-      <div class="h-htp-btn" onclick="hGoHowToPlay()">
-        <span class="h-htp-icon">❓</span>
-        <span class="h-htp-label">HOW TO PLAY</span>
+    <!-- PLAY -->
+    <div class="h-play">
+      <div class="tile tile-yellow h-solo-card" onclick="hStartSolo()">
+        <span class="tile-icon"><svg class="ico"><use href="#i-play"/></svg></span>
+        <span class="tile-text">
+          <span class="tile-name">Play solo</span>
+          <span class="tile-desc">Any topic you like</span>
+        </span>
+      </div>
+      <div class="tile tile-green h-mode-card h-mode-create" onclick="hCreateRoom()">
+        <span class="tile-icon"><svg class="ico"><use href="#i-plus"/></svg></span>
+        <span class="tile-text">
+          <span class="tile-name">Create</span>
+          <span class="tile-desc">Host a room</span>
+        </span>
+      </div>
+      <div class="tile tile-blue h-mode-card h-mode-join" onclick="hJoinRoom()">
+        <span class="tile-icon"><svg class="ico"><use href="#i-join"/></svg></span>
+        <span class="tile-text">
+          <span class="tile-name">Join</span>
+          <span class="tile-desc">Enter a code</span>
+        </span>
+      </div>
+      <div class="tile tile-purple h-mode-card h-mode-team" onclick="hCreateTeamRoom()">
+        <span class="tile-icon"><svg class="ico"><use href="#i-team"/></svg></span>
+        <span class="tile-text">
+          <span class="tile-name">Team</span>
+          <span class="tile-desc">2 teams play</span>
+        </span>
+      </div>
+      <div class="tile tile-red h-mode-card h-mode-duel" onclick="hEnterDuel()">
+        <span class="tile-icon"><svg class="ico"><use href="#i-duel"/></svg></span>
+        <span class="tile-text">
+          <span class="tile-name">Duel</span>
+          <span class="tile-desc">1v1 for coins</span>
+        </span>
       </div>
     </div>
 
-    <!-- SOLO HERO -->
-    <div class="h-solo-card" onclick="hStartSolo()">
-      <span class="h-solo-icon">🎯</span>
-      <div class="h-solo-info">
-        <span class="h-solo-name">SOLO PLAY</span>
-        <span class="h-solo-desc">ANY TOPIC · CHASE YOUR BEST</span>
+    <!-- ONCE A DAY -->
+    <div class="h-daily-row">
+      <!-- Daily challenge: hidden until the server says there is one -->
+      <div class="h-row-card" id="h-daily-card" style="display:none;" onclick="hEnterDaily()">
+        <svg class="ico"><use href="#i-calendar"/></svg>
+        <span class="tile-text">
+          <span class="tile-name">Daily challenge</span>
+          <span class="tile-desc" id="h-daily-desc"></span>
+        </span>
+        <svg class="ico"><use href="#i-next"/></svg>
       </div>
-      <div class="h-solo-arrow">▶︎</div>
-    </div>
-
-    <!-- 2×2 GRID -->
-    <div class="h-modes-grid">
-      <div class="h-mode-card h-mode-create" onclick="hCreateRoom()">
-        <span class="h-mode-badge h-badge-live">LIVE</span>
-        <span class="h-mode-icon">🎮</span>
-        <span class="h-mode-name">CREATE</span>
-        <span class="h-mode-desc">HOST A ROOM<br>INVITE FRIENDS</span>
+      <div class="h-row-card" onclick="hEnterLuckyDraw()">
+        <svg class="ico"><use href="#i-wheel"/></svg>
+        <span class="tile-text">
+          <span class="tile-name">Lucky draw</span>
+          <span class="tile-desc">One free spin a day</span>
+        </span>
+        <svg class="ico"><use href="#i-next"/></svg>
       </div>
-      <div class="h-mode-card h-mode-join" onclick="hJoinRoom()">
-        <span class="h-mode-icon">🚀</span>
-        <span class="h-mode-name">JOIN</span>
-        <span class="h-mode-desc">ENTER CODE<br>JOIN BATTLE</span>
-      </div>
-      <div class="h-mode-card h-mode-team" onclick="hCreateTeamRoom()">
-        <span class="h-mode-badge h-badge-hot">HOT</span>
-        <span class="h-mode-icon">⚔️</span>
-        <span class="h-mode-name">TEAM</span>
-        <span class="h-mode-desc">2 TEAMS<br>1 WINNER</span>
-      </div>
-      <div class="h-mode-card h-mode-duel" onclick="hEnterDuel()">
-        <span class="h-mode-badge h-badge-live">NEW</span>
-        <span class="h-mode-icon">⚔️</span>
-        <span class="h-mode-name">DUEL</span>
-        <span class="h-mode-desc">RANKED 1V1<br>WINNER TAKES POT</span>
-      </div>
-    </div>
-
-    <div class="h-daily-row z1">
-    <!-- DAILY CHALLENGE — hidden until the server says there is one -->
-    <div class="h-daily-card z1" id="h-daily-card" style="display:none;" onclick="hEnterDaily()">
-      <div class="h-lucky-info">
-        <span class="h-daily-name">DAILY CHALLENGE</span>
-        <span class="h-daily-desc" id="h-daily-desc"></span>
-      </div>
-      <div class="h-solo-arrow">▶︎</div>
-    </div>
-
-    <!-- LUCKY DRAW BANNER -->
-    <div class="h-lucky-card z1" onclick="hEnterLuckyDraw()">
-      <span class="h-lucky-icon">🎡</span>
-      <div class="h-lucky-info">
-        <span class="h-lucky-name">DAILY LUCKY DRAW</span>
-        <span class="h-lucky-desc">FREE SPIN · COINS & TICKETS</span>
-      </div>
-      <div class="h-solo-arrow">▶︎</div>
-    </div>
     </div>
   </div>
 
@@ -765,30 +545,30 @@
   <div class="h-bottom-nav z1">
 
     <div class="h-nav-item" id="hnav-ranks" onclick="hGoLeaderboard()">
-      <div class="h-nav-icon">🏆</div>
-      <span class="h-nav-label">RANKS</span>
+      <div class="h-nav-icon"><svg class="ico"><use href="#i-ranks"/></svg></div>
+      <span class="h-nav-label">Ranks</span>
     </div>
 
     <div class="h-nav-item" id="hnav-shop" onclick="hGoShop()">
-      <div class="h-nav-icon">🛒</div>
-      <span class="h-nav-label">SHOP</span>
+      <div class="h-nav-icon"><svg class="ico"><use href="#i-shop"/></svg></div>
+      <span class="h-nav-label">Shop</span>
     </div>
 
     <!-- CENTER HOME BUTTON -->
     <div class="h-nav-item h-nav-center active" id="hnav-home">
-      <div class="h-nav-icon">🏠</div>
-      <span class="h-nav-label">HOME</span>
+      <div class="h-nav-icon"><svg class="ico"><use href="#i-home"/></svg></div>
+      <span class="h-nav-label">Home</span>
     </div>
 
     <!-- PROFILE — sign-in when logged out -->
     <div class="h-nav-item" id="hnav-profile" onclick="hOpenProfileSheet()">
-      <div class="h-nav-icon" id="h-nav-profile-icon">👤</div>
-      <span class="h-nav-label" id="h-nav-profile-label">SIGN IN</span>
+      <div class="h-nav-icon"><svg class="ico"><use href="#i-user"/></svg></div>
+      <span class="h-nav-label" id="h-nav-profile-label">Sign in</span>
     </div>
 
     <div class="h-nav-item" id="hnav-settings" onclick="hGoSettings()">
-      <div class="h-nav-icon">⚙️</div>
-      <span class="h-nav-label">SETTINGS</span>
+      <div class="h-nav-icon"><svg class="ico"><use href="#i-gear"/></svg></div>
+      <span class="h-nav-label">Settings</span>
     </div>
 
   </div>
@@ -976,9 +756,6 @@
 
 function onHomeShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
-  const starsEl = document.getElementById('home-stars');
-  if (starsEl) { starsEl.innerHTML = ''; spawnStars(starsEl); }
-
   _hRenderProfile();
   _hRenderNavProfile();
   _hRenderCurrency();
@@ -1300,6 +1077,7 @@ function _hRenderProfile() {
   const container = document.getElementById('h-topbar-user');
   const rightEl   = document.getElementById('h-topbar-right');
   if (!container) return;
+  document.getElementById('h-stats').style.display = State.user ? '' : 'none';
 
   if (State.user) {
     // Logged in — show avatar + name
@@ -1310,7 +1088,7 @@ function _hRenderProfile() {
       <div class="h-profile" onclick="hOpenProfileSheet()" style="cursor:pointer;">
         <div class="h-avatar">${picHtml}</div>
         <div class="h-profile-info">
-          <span class="h-profile-name">${_hEsc((State.user.name || 'PLAYER').toUpperCase().slice(0,12))}</span>
+          <span class="h-profile-name">${_hEsc((State.user.name || 'Player').slice(0,14))}</span>
           <span class="h-profile-level">${_hRankLabel(Number(State.user.trophies || 0))}</span>
         </div>
       </div>`;
@@ -1319,37 +1097,34 @@ function _hRenderProfile() {
     // Logged out — sign-in prompt
     container.innerHTML = `
       <div class="h-signin-topbar" onclick="hOpenSigninModal()">
-        <span style="font-size:16px;">👤</span>
-        <span class="h-signin-topbar-text">SIGN IN</span>
+        <svg class="ico"><use href="#i-user"/></svg>
+        <span class="h-signin-topbar-text">Sign in</span>
       </div>`;
     if (rightEl) rightEl.style.display = 'none';
   }
 }
 
 function _hRenderNavProfile() {
-  const iconEl  = document.getElementById('h-nav-profile-icon');
   const labelEl = document.getElementById('h-nav-profile-label');
   const navEl   = document.getElementById('hnav-profile');
-  if (!iconEl || !labelEl || !navEl) return;
+  if (!labelEl || !navEl) return;
 
   if (State.user) {
-    iconEl.textContent  = State.user.picture ? '🧑' : '👤';
-    labelEl.textContent = 'PROFILE';
+    labelEl.textContent = 'Profile';
     navEl.classList.remove('h-nav-signin');
   } else {
-    iconEl.textContent  = '🔑';
-    labelEl.textContent = 'SIGN IN';
+    labelEl.textContent = 'Sign in';
     navEl.classList.add('h-nav-signin');
   }
 }
 
 function _hRankLabel(trophies) {
-  if (trophies >= 500) return 'GRANDMASTER';
-  if (trophies >= 200) return 'CHAMPION';
-  if (trophies >= 100) return 'EXPERT';
-  if (trophies >= 50)  return 'SKILLED';
-  if (trophies >= 20)  return 'APPRENTICE';
-  return 'ROOKIE';
+  if (trophies >= 500) return 'Grandmaster';
+  if (trophies >= 200) return 'Champion';
+  if (trophies >= 100) return 'Expert';
+  if (trophies >= 50)  return 'Skilled';
+  if (trophies >= 20)  return 'Apprentice';
+  return 'Rookie';
 }
 
 /* ── CURRENCY ─────────────────────────────────────────────── */
@@ -1398,9 +1173,7 @@ async function _hLoadStats() {
       State._homeStreak = streak;
       State._homeLastPlayedDate = lastPlayedDate;
       const streakEl    = document.getElementById('h-stat-streak');
-      const blockEl     = document.getElementById('h-stat-streak-block');
       if (streakEl) streakEl.textContent = streak;
-      if (blockEl)  blockEl.classList.toggle('streak-active', streak >= 3);
       _hCheckStreakSaver();
     } catch (_) {}
   }
