@@ -1,887 +1,263 @@
 <!--
-  GAME SCREEN
-  Shows: question progress bar · question text · 4 answer options
-  · countdown timer ring · per-round leaderboard flash
-  · streak/combo badge with fire particles
+  GAME — one question at a time on navy.
+  Timer on the top edge of the white question box, four answers below as
+  characters who react when the answer is shown. Spare height goes around the
+  boxes, never into them. Team games and duels add a red and blue score bar.
 -->
 <style>
-  .game-wrap {
-    width: 100%; min-height: 100%;
-    display: flex; flex-direction: column;
-    align-items: center; padding: 0 20px 24px;
-  }
+  #screen-game { background: var(--navy); color: #fff; }
+  .game-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .game-wrap { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; padding: 0 var(--pad) 16px; }
+  .game-wrap > * { flex-shrink: 0; }
 
-  .game-wrap { flex-shrink: 0; }
-  /* Room for the floating bars, only when they are there */
-  .game-wrap.has-powerups, .game-wrap.is-duel { padding-bottom: 84px; }
-  .game-wrap.has-powerups.is-duel { padding-bottom: 146px; }
+  /* ── TOP: leave, progress, topic, streak and score ── */
+  .game-top { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 48px; }
+  .game-top .back-btn { font-size: 20px; margin-left: -12px; margin-right: -8px; }
+  .game-steps { flex: 1; display: flex; gap: 4px; }
+  .game-steps i { flex: 1; height: 6px; border-radius: 3px; background: #3A4B8C; transition: background 0.3s; }
+  .game-steps i.done { background: var(--cream); }
+  .game-info { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 34px; font-weight: 700; font-size: 16px; }
+  .game-topic { flex: 1; min-width: 0; font-size: 20px; line-height: 1.3; color: var(--cream); }
+  #streak-badge { display: none; align-items: center; gap: 4px; }
+  #streak-badge.active { display: flex; animation: badge-pop 0.35s cubic-bezier(0.34,1.56,0.64,1); }
+  #streak-badge.mega { font-size: 20px; }
+  #streak-badge.shatter { animation: badge-gone 0.4s ease forwards; }
+  #streak-badge .ico { font-size: 1.2em; color: #F58A3C; }
+  @keyframes badge-pop { from { transform: scale(0.4); } to { transform: none; } }
+  @keyframes badge-gone { to { transform: translateY(16px); opacity: 0; } }
 
-  /* Sideways screens: the question and answers share the whole height.
-     Upright tablets keep their natural sizes. Phones have their own block at
-     the end of this stylesheet. */
-  @media (min-width: 700px) and (orientation: landscape) {
-    .game-wrap .game-question-card {
-      flex: 1 1 auto; max-height: 320px;
-      display: flex; flex-direction: column; justify-content: center;
-    }
-    .game-wrap .game-question-text { font-size: 21px; }
-    .game-wrap .game-options-grid { flex: 1 1 auto; max-height: 270px; grid-auto-rows: minmax(72px, 1fr); }
-    .game-wrap .option-text { font-size: 16px; }
-    /* Duels carry a score banner and two bars, so the middle gives way */
-    .game-wrap.is-duel .game-stage { margin: 10px 0; }
-    .game-wrap.is-duel .game-question-card { padding: 14px 16px; }
-    .game-wrap.is-duel .game-question-text { font-size: 18px; }
-    .game-wrap.is-duel .game-options-grid { margin-top: 12px; grid-auto-rows: minmax(62px, 1fr); }
-    .game-wrap.is-duel .option-btn { min-height: 62px; }
-  }
-  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .game-wrap .game-question-text { font-size: 26px; max-width: 760px; margin: 0 auto; }
-    .game-wrap .option-btn { padding: 12px 20px; gap: 16px; }
-    .game-wrap .option-letter { width: 38px; height: 38px; font-size: 14px; }
-    .game-wrap .option-text { font-size: 19px; }
-    .game-wrap .game-stage { margin: 4px 0 12px; }
-    .game-wrap .timer-wrap { zoom: 0.85; }
-    .game-wrap .game-question-card { padding: 14px 20px; }
-    .game-wrap .game-options-grid { margin-top: 14px; grid-auto-rows: minmax(62px, 1fr); }
-    .game-wrap .option-btn { min-height: 62px; }
-    /* Wide enough for both duel bars side by side */
-    .game-wrap.has-powerups.is-duel { padding-bottom: 84px; }
-    .game-wrap .powerup-bar.raised { bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
-    .game-wrap.has-powerups.is-duel .report-btn { bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); left: 32%; }
-    .game-wrap.has-powerups .duel-emoji-bar { left: 66%; }
-  }
-  /* ── TOP STATUS BAR ─────────────────────────────────────── */
-  .game-topbar {
-    width: 100%; display: grid;
-    /* equal sides keep the score in the middle at any length */
-    grid-template-columns: 1fr auto 1fr; gap: 8px;
-    align-items: center;
-    padding: 18px 0 12px;
-  }
-  .game-topbar > :last-child { justify-self: end; }
-  .game-q-counter {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 0; white-space: nowrap;
-  }
-  .game-score-chip {
-    display: flex; align-items: center; gap: 6px;
-    padding: 6px 14px; border-radius: var(--radius-pill);
-    background: rgba(255,217,61,0.15);
-    border: 1px solid rgba(255,217,61,0.3);
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--yellow);
-  }
-  .game-leave-btn {
-    background: rgba(239,35,60,0.15); border: 1px solid rgba(239,35,60,0.35);
-    border-radius: var(--radius-pill); color: var(--red);
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    padding: 6px 10px; cursor: pointer; flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .game-topic-chip {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
-    min-width: 0; white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
-  }
+  /* ── TEAM AND DUEL SCORES ── */
+  .team-score-banner { position: relative; display: flex; height: 56px; border-radius: 16px; overflow: hidden; margin-top: 8px; background: linear-gradient(105deg, var(--red) 50%, #3E63D8 50.2%); }
+  .team-score-side { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0 12px; line-height: 1.15; }
+  .team-score-side.team-b { flex-direction: row-reverse; text-align: right; }
+  .team-score-text { flex: 1; min-width: 0; }
+  .team-score-name { display: block; font-size: 13px; font-weight: 600; }
+  .team-score-pts { font-weight: 800; font-size: 19px; }
+  .team-score-side.my-team .team-score-name::after { content: ' (yours)'; }
+  .is-duel .team-score-side.my-team .team-score-name::after { content: ''; }
+  .team-score-side.duel-answered { animation: answered 0.4s ease 2; }
+  @keyframes answered { 50% { background: rgba(255,255,255,0.35); } }
 
-  /* ── TEAM SCORE BANNER (team mode only) ─────────────────── */
-  .team-score-banner {
-    width: 100%; display: flex; align-items: stretch;
-    border-radius: var(--radius-md); overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.12);
-    margin-bottom: 10px;
+  /* ── QUESTION BOX ── */
+  .game-main { margin: auto 0; padding: 52px 0 14px; display: flex; flex-direction: column; gap: 12px; }
+  .question-box {
+    position: relative; background: #fff; color: var(--navy); border-radius: 20px;
+    min-height: 262px; padding: 50px 18px 24px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
   }
-  .team-score-side {
-    flex: 1; display: flex; flex-direction: column;
-    align-items: center; padding: 8px 12px; gap: 2px;
-  }
-  .team-score-side.team-a { background: rgba(230,57,70,0.2); border-right: 1px solid rgba(255,255,255,0.1); }
-  .team-score-side.team-b { background: rgba(33,150,243,0.2); }
-  .team-score-side.my-team { box-shadow: inset 0 0 0 2px rgba(255,217,61,0.5); }
-  .team-score-side.duel-answered { animation: duel-lock-flash 0.9s ease; }
-  @keyframes duel-lock-flash {
-    0%   { background: rgba(76,175,80,0.55); }
-    100% { background: rgba(33,150,243,0.2); }
-  }
-  .team-score-name {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
-  }
-  .team-score-pts {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    color: var(--white);
-  }
-  .team-score-divider {
-    display: flex; align-items: center; padding: 0 10px;
-    background: rgba(0,0,0,0.2);
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: rgba(255,255,255,0.6);
-  }
+  .game-question-card { width: 100%; }
+  .game-question-text { font: 800 27px/1.13 var(--font); letter-spacing: -0.7px; overflow-wrap: break-word; text-wrap: balance; }
+  .game-note { font: 800 20px/1.2 var(--font); margin-top: 14px; color: #B23420; }
+  .game-note.good { color: #14804F; }
+  .game-loading { display: flex; flex-direction: column; align-items: center; gap: 16px; font-weight: 700; font-size: 18px; }
 
-  /* ── DUEL IN-GAME EMOJI BAR (duel mode only) ────────────── */
-  .duel-emoji-bar {
-    position: fixed; bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 50%; transform: translateX(-50%);
-    display: none; gap: 10px; z-index: 400;
-    background: rgba(9,15,80,0.85); backdrop-filter: blur(6px);
-    border: 1px solid rgba(255,255,255,0.15);
-    border-radius: var(--radius-pill); padding: 6px 10px;
-  }
-  .duel-emoji-btn {
-    width: 40px; height: 40px; border-radius: 50%;
-    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
-    font-size: 19px; cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, opacity 0.2s;
-  }
-  .duel-emoji-btn:active { transform: scale(0.85); }
-  .duel-emoji-bar.cooling .duel-emoji-btn { opacity: 0.35; pointer-events: none; }
-  /* Reactions float up from the sender's side of the VS banner */
-  .duel-game-react {
-    position: fixed; top: 18%; font-size: 38px;
-    pointer-events: none; z-index: 9999;
-    animation: duel-game-react-up 1.5s ease-out both;
-  }
-  .duel-game-react.mine   { left: 22%; }
-  .duel-game-react.theirs { right: 22%; }
-  @keyframes duel-game-react-up {
-    0%   { transform: translateY(20px) scale(0.5); opacity: 0; }
-    15%  { transform: translateY(0)    scale(1.15); opacity: 1; }
-    100% { transform: translateY(-70px) scale(1); opacity: 0; }
-  }
-
-  /* ── POWER-UP BAR (signed-in players, all modes) ────────── */
-  .powerup-bar {
-    position: fixed; bottom: calc(14px + var(--safe-bottom) / var(--ui-zoom)); left: 50%; transform: translateX(-50%);
-    display: none; gap: 10px; z-index: 401;
-    background: rgba(9,15,80,0.85); backdrop-filter: blur(6px);
-    border: 1px solid rgba(33,150,243,0.4);
-    border-radius: var(--radius-pill); padding: 6px 10px;
-  }
-  /* In duels the emoji bar owns the bottom slot — power-ups sit above it */
-  .powerup-bar.raised { bottom: calc(76px + var(--safe-bottom) / var(--ui-zoom)); }
-  .powerup-btn {
-    position: relative;
-    width: 42px; height: 42px; border-radius: 50%;
-    background: rgba(33,150,243,0.15); border: 1px solid rgba(33,150,243,0.45);
-    font-size: 18px; cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, opacity 0.2s;
-  }
-  .powerup-btn:active { transform: scale(0.85); }
-  .powerup-btn:disabled { opacity: 0.3; pointer-events: none; }
-  .powerup-count {
-    position: absolute; top: -4px; right: -4px;
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--text-dark);
-    background: var(--yellow); border-radius: var(--radius-pill);
-    padding: 2px 5px; pointer-events: none;
-  }
-  /* 2X badge shown while DOUBLE_POINTS is armed for this question */
-  #powerup-2x-badge {
-    position: absolute; left: 0; top: 50%; translate: 0 -50%; z-index: 2; display: none;
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow);
-    background: rgba(255,217,61,0.14); border: 1.5px solid rgba(255,217,61,0.5);
-    border-radius: var(--radius-pill); padding: 8px 12px;
-    animation: pu-2x-pulse 1.2s ease infinite;
-  }
-  @keyframes pu-2x-pulse {
-    0%, 100% { box-shadow: 0 0 6px rgba(255,217,61,0.25); }
-    50%      { box-shadow: 0 0 18px rgba(255,217,61,0.55); }
-  }
-  /* Frozen / stolen timer flash cues */
-  .timer-freeze-flash { animation: pu-freeze 0.9s ease; }
-  @keyframes pu-freeze { 0% { filter: drop-shadow(0 0 18px #8fc7ff); } 100% { filter: none; } }
-  .timer-steal-flash { animation: pu-steal 0.9s ease; }
-  @keyframes pu-steal { 0% { filter: drop-shadow(0 0 18px #ef233c); } 100% { filter: none; } }
-
-  /* ── DUEL SCORE GAP CHIP ───────────────────────────────── */
-  .duel-gap-chip {
-    display: none; margin: 4px auto 0; width: fit-content;
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; letter-spacing: 1px;
-    padding: 4px 10px; border-radius: var(--radius-pill);
-    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
-    color: rgba(255,255,255,0.7);
-  }
-  .duel-gap-chip.ahead  { color: var(--green, #2ecc71); border-color: rgba(46,204,113,0.4); }
-  .duel-gap-chip.behind { color: var(--red, #ef233c);   border-color: rgba(239,35,60,0.4); }
-  .duel-gap-chip.even   { color: var(--gold, #ffd166);  border-color: rgba(255,209,102,0.4); }
-
-  /* ── SUDDEN DEATH DRAMA ────────────────────────────────── */
-  .sd-flash {
-    position: fixed; inset: 0; z-index: 9998; pointer-events: none;
-    display: flex; align-items: center; justify-content: center; flex-direction: column;
-    background: radial-gradient(circle, rgba(239,35,60,0.28), rgba(0,0,0,0.85));
-    animation: sd-flash-in 2.4s ease both;
-  }
-  .sd-flash .sd-skull { font-size: 64px; animation: sd-shake 0.4s ease infinite; }
-  .sd-flash .sd-title {
-    font-family: var(--font-pixel); font-size: 18px; color: #ef233c;
-    text-shadow: 0 0 18px rgba(239,35,60,0.8); margin-top: 12px; letter-spacing: 2px;
-  }
-  .sd-flash .sd-sub {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: rgba(255,255,255,0.85);
-    margin-top: 10px; letter-spacing: 1px;
-  }
-  @keyframes sd-flash-in { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
-  @keyframes sd-shake { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
-  .timer-wrap.sudden-death #timer-circle { stroke: #ef233c !important; }
-  .timer-wrap.sudden-death .timer-number { color: #ef233c !important; animation: sd-pulse 0.8s ease infinite; }
-  @keyframes sd-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.15); } }
-
-  /* ── FINAL STRETCH 2X ──────────────────────────────────── */
-  .final-stretch-banner {
-    position: fixed; top: 24%; left: 50%; transform: translateX(-50%);
-    z-index: 9997; pointer-events: none;
-    font-family: var(--font-pixel); font-size: 13px; line-height: 1.4; color: #ffd166;
-    text-shadow: 0 0 16px rgba(255,209,102,0.9); letter-spacing: 2px;
-    padding: 12px 18px; border-radius: 10px;
-    background: rgba(0,0,0,0.75); border: 2px solid rgba(255,209,102,0.6);
-    animation: fs-banner 2.2s ease both;
-  }
-  @keyframes fs-banner {
-    0% { opacity: 0; transform: translateX(-50%) scale(0.6); }
-    15% { opacity: 1; transform: translateX(-50%) scale(1.05); }
-    80% { opacity: 1; transform: translateX(-50%) scale(1); }
-    100% { opacity: 0; transform: translateX(-50%) scale(1); }
-  }
-  .final-stretch-tag {
-    display: none; margin: 4px auto 0; width: fit-content;
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
-    padding: 3px 8px; border-radius: var(--radius-pill);
-    color: #ffd166; background: rgba(255,209,102,0.12);
-    border: 1px solid rgba(255,209,102,0.4);
-    animation: fs-tag-pulse 1.4s ease infinite;
-  }
-  @keyframes fs-tag-pulse { 0%,100% { opacity: 0.75; } 50% { opacity: 1; } }
-
-  /* ── SPEED TIER CHIP (duel reveal) ─────────────────────── */
-  .speed-tier-chip {
-    position: fixed; top: 30%; left: 50%; transform: translateX(-50%);
-    z-index: 9996; pointer-events: none;
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; letter-spacing: 1px;
-    padding: 8px 14px; border-radius: var(--radius-pill);
-    background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.25);
-    animation: tier-pop 1.6s ease both;
-  }
-  .speed-tier-chip.fast { color: #ffd166; border-color: rgba(255,209,102,0.6); }
-  .speed-tier-chip.mid  { color: #8fc7ff; border-color: rgba(143,199,255,0.6); }
-  .speed-tier-chip.slow { color: rgba(255,255,255,0.7); }
-  @keyframes tier-pop {
-    0% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.7); }
-    15% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
-    75% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-    100% { opacity: 0; transform: translateX(-50%) translateY(-8px); }
-  }
-
-  /* ── PROGRESS STRIP ─────────────────────────────────────── */
-  .game-progress-track {
-    width: 100%; height: 6px;
-    background: rgba(255,255,255,0.1);
-    border-radius: 3px; overflow: hidden;
-  }
-  .game-progress-fill {
-    height: 100%; border-radius: 3px;
-    background: linear-gradient(90deg, var(--yellow), var(--green));
-    transition: width 0.5s ease;
-  }
-  .game-info-row {
-    width: 100%; margin-top: 12px; flex-shrink: 0;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  }
-  .game-phase-label {
-    flex-shrink: 0;
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--yellow); letter-spacing: 0.8px;
-  }
-
-  /* ── TIMER RING ─────────────────────────────────────────── */
-  .game-stage {
-    position: relative; width: 100%; margin: 20px 0 22px; flex-shrink: 0;
-    display: flex; justify-content: center;
-  }
-  .timer-wrap {
-    position: relative; width: 80px; height: 80px;
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
-  }
-  .timer-svg {
-    position: absolute; top: 0; left: 0;
-    width: 80px; height: 80px;
-    transform: rotate(-90deg);
-  }
-  .timer-bg-circle {
-    fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 5;
-  }
-  .timer-fg-circle {
-    fill: none; stroke: var(--yellow); stroke-width: 5;
-    stroke-linecap: round;
-    stroke-dasharray: 220;
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 1s linear, stroke 0.3s ease;
-  }
-  .timer-fg-circle.urgent { stroke: var(--red); }
-  .timer-number {
-    font-family: var(--font-pixel); font-size: 20px;
-    color: var(--white); z-index: 1;
-    transition: color 0.3s;
-    position: absolute; top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    width: 100%; text-align: center;
-  }
+  .timer-wrap { position: absolute; top: -38px; left: 50%; margin-left: -38px; width: 76px; height: 76px; }
+  .timer-svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
+  .timer-bg-circle { fill: #fff; stroke: #D8DCEC; stroke-width: 8; }
+  .timer-fg-circle { fill: none; stroke: #F58A3C; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 220; transition: stroke-dashoffset 0.2s linear; }
+  .timer-fg-circle.urgent, .sudden-death .timer-fg-circle { stroke: var(--red); }
+  .timer-number { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 27px/1 var(--font); }
   .timer-number.urgent { color: var(--red); }
+  .timer-freeze-flash { animation: timer-grow 0.9s ease; }
+  .timer-freeze-flash .timer-bg-circle { fill: var(--sky); }
+  .timer-steal-flash { animation: timer-shake 0.45s ease 2; }
+  .timer-steal-flash .timer-bg-circle { fill: #FFC9C0; }
+  @keyframes timer-grow { 40% { transform: scale(1.25); } }
+  @keyframes timer-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
-  /* ── STREAK BADGE ────────────────────────────────────────── */
-  /*
-   * Sits beside the timer ring, on the right, so it never covers the top bar.
-   * State classes:
-   *   .active   → visible, normal fire
-   *   .mega     → 5+ streak, screen-edge glow
-   *   .shatter  → wrong answer explosion, then removed
-   */
-  #streak-badge {
-    position: absolute;
-    top: 0; right: 0;
-    z-index: 2;
-    display: flex; flex-direction: column;
-    align-items: center; gap: 4px;
-    pointer-events: none;
-    opacity: 0; transform: scale(0.5) translateY(10px);
-    transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
-  }
-  #streak-badge.active {
-    opacity: 1; transform: scale(1) translateY(0);
-  }
-  #streak-badge.mega #streak-inner {
-    background: linear-gradient(135deg, #FF6B00, #FFD93D);
-    box-shadow: 0 0 0 3px rgba(255,107,0,0.4), 0 0 30px rgba(255,107,0,0.6);
-    animation: mega-pulse 0.8s ease-in-out infinite alternate;
-  }
-  @keyframes mega-pulse {
-    from { box-shadow: 0 0 0 3px rgba(255,107,0,0.4), 0 0 20px rgba(255,107,0,0.5); }
-    to   { box-shadow: 0 0 0 5px rgba(255,107,0,0.6), 0 0 45px rgba(255,107,0,0.8); }
-  }
-  #streak-badge.shatter #streak-inner {
-    animation: shatter-out 0.4s ease-out forwards;
-  }
-  @keyframes shatter-out {
-    0%   { transform: scale(1); opacity: 1; }
-    30%  { transform: scale(1.3) rotate(10deg); opacity: 0.8; }
-    100% { transform: scale(0) rotate(-20deg); opacity: 0; }
-  }
+  .box-tag { display: none; position: absolute; top: -13px; padding: 5px 11px; border-radius: 14px; font-weight: 700; font-size: 13px; line-height: 16px; }
+  #powerup-2x-badge { left: 14px; background: var(--yellow); color: var(--ink); }
+  #final-stretch-tag { right: 14px; background: var(--red); color: #fff; }
 
-  #streak-inner {
-    width: 54px; height: 54px; border-radius: 50%;
-    background: linear-gradient(135deg, #FF4500, #FF8C00);
-    box-shadow: 0 0 0 3px rgba(255,140,0,0.3), 0 0 20px rgba(255,69,0,0.5);
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 1px;
-    animation: streak-float 2s ease-in-out infinite;
-  }
-  @keyframes streak-float {
-    0%,100% { transform: translateY(0); }
-    50%      { transform: translateY(-4px); }
-  }
-  .streak-fire { font-size: 18px; line-height: 1; }
-  .streak-count {
-    font-family: var(--font-pixel); font-size: 10px;
-    color: #fff; line-height: 1;
-    text-shadow: 0 1px 0 rgba(0,0,0,0.5);
-  }
-  #streak-label {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,140,0,0.9); letter-spacing: 0.3px;
-    white-space: nowrap;
-    text-shadow: 0 0 8px rgba(255,140,0,0.8);
-  }
-
-  /* ── FIRE PARTICLES (streak 3+) ─────────────────────────── */
-  .fire-particle {
-    position: fixed; pointer-events: none; z-index: 199;
-    width: 6px; height: 6px; border-radius: 50%;
-    background: #FF6B00;
-    animation: fire-rise var(--fdur, 0.8s) ease-out var(--fdelay, 0s) both;
-  }
-  @keyframes fire-rise {
-    0%   { transform: translate(0,0) scale(1); opacity: 1; }
-    100% { transform: translate(var(--fx,0),var(--fy,-60px)) scale(0); opacity: 0; }
-  }
-
-  /* ── SCREEN-EDGE GLOW (streak 5+) ───────────────────────── */
-  #streak-edge-glow {
-    position: fixed; inset: 0; pointer-events: none; z-index: 195;
-    opacity: 0; transition: opacity 0.4s ease;
-    box-shadow: inset 0 0 60px 20px rgba(255,107,0,0.25);
-    border-radius: inherit;
-  }
-  #streak-edge-glow.active { opacity: 1; }
-
-  /* Streak level label inside badge */
-  .streak-level-tag {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    padding: 2px 6px; border-radius: 4px;
-    background: rgba(0,0,0,0.3); color: #FFD93D;
-    letter-spacing: 0.3px; white-space: nowrap;
-  }
-
-  /* ── QUESTION CARD ──────────────────────────────────────── */
-  .game-question-card {
-    width: 100%; padding: 22px 20px;
-    border-radius: var(--radius-lg);
-    background: rgba(255,255,255,0.09);
-    border: 1px solid rgba(255,255,255,0.15);
-    text-align: center;
-  }
-  .game-question-number {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--yellow); letter-spacing: 0.5px;
-    margin-bottom: 12px;
-  }
-  .game-question-text {
-    font-family: var(--font-body); font-size: 18px;
-    font-weight: 800; color: var(--white);
-    line-height: 1.45;
-  }
-
-  /* ── ANSWER OPTIONS GRID ────────────────────────────────── */
-  .game-options-grid {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-top: 20px;
-  }
-  @media (max-width: 300px) {
-    .game-options-grid { grid-template-columns: 1fr; }
-  }
-
+  /* ── ANSWERS ── */
+  .game-options-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(100px, auto); gap: 14px 10px; }
   .option-btn {
-    min-height: 72px; padding: 12px 14px;
-    border-radius: var(--radius-md);
-    border: none; cursor: pointer;
-    display: flex; align-items: center; gap: 10px;
-    transition: transform 0.1s, filter 0.15s;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none; text-align: left;
-    position: relative; overflow: hidden;
+    border-radius: 20px; padding: 10px 12px; color: var(--navy); background: var(--fill);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    font-weight: 700; font-size: 18px; line-height: 1.15; min-width: 0;
+    box-shadow: 0 5px 0 var(--navy-edge); transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s, background 0.2s;
   }
-  .option-btn:active:not([disabled]) { transform: scale(0.97); }
+  .option-btn:nth-child(1) { --fill: #F58A3C; }
+  .option-btn:nth-child(2) { --fill: #FFD9A0; }
+  .option-btn:nth-child(3) { --fill: #8FC7F2; }
+  .option-btn:nth-child(4) { --fill: #F59BB2; }
+  .option-btn:active:not([disabled]) { transform: translateY(4px); box-shadow: 0 1px 0 var(--navy-edge); }
   .option-btn[disabled] { cursor: default; }
+  .option-btn .face { width: 46px; }
+  .option-text { max-width: 100%; overflow-wrap: break-word; }
+  .option-btn.waiting { opacity: 0.45; }
+  .option-btn.picked { box-shadow: 0 0 0 4px #fff; }
+  .option-btn.removed { opacity: 0.15; pointer-events: none; }
+  .option-btn.dimmed { opacity: 0.28; }
+  .option-btn.reveal-correct { --fill: var(--right); opacity: 1; box-shadow: 0 0 0 4px #fff; animation: right-hop 0.45s ease; }
+  .option-btn.chosen-wrong { --fill: #EF5D50; opacity: 1; box-shadow: 0 5px 0 var(--navy-edge); }
+  @keyframes right-hop { 40% { transform: translateY(-10px) scale(1.03); } }
 
-  .option-btn[data-idx="0"] { background: var(--opt-a); box-shadow: 0 5px 0 #8b0011; }
-  .option-btn[data-idx="1"] { background: var(--opt-b); box-shadow: 0 5px 0 #0d5fa3; }
-  .option-btn[data-idx="2"] { background: var(--opt-c); box-shadow: 0 5px 0 #038a67; }
-  .option-btn[data-idx="3"] { background: var(--opt-d); box-shadow: 0 5px 0 #5a2d8e; }
+  /* Long questions and answers get the room the big type and faces had */
+  .long-question .game-question-text { font-size: 21px; line-height: 1.2; letter-spacing: -0.4px; }
+  .long-answers .option-btn { font-size: 15px; font-weight: 600; line-height: 1.2; }
+  .long-answers .option-btn .face { display: none; }
 
-  .option-btn:active:not([disabled])[data-idx="0"] { box-shadow: 0 1px 0 #8b0011; transform: translateY(4px); }
-  .option-btn:active:not([disabled])[data-idx="1"] { box-shadow: 0 1px 0 #0d5fa3; transform: translateY(4px); }
-  .option-btn:active:not([disabled])[data-idx="2"] { box-shadow: 0 1px 0 #038a67; transform: translateY(4px); }
-  .option-btn:active:not([disabled])[data-idx="3"] { box-shadow: 0 1px 0 #5a2d8e; transform: translateY(4px); }
+  /* ── BOTTOM: power-ups while answering, "report" after ── */
+  .game-bottom { display: grid; min-height: 54px; align-items: center; }
+  .game-bottom > * { grid-area: 1 / 1; }
+  .powerup-bar { display: none; gap: 10px; }
+  .powerup-btn { flex: 1; min-width: 0; height: 54px; border-radius: 27px; background: var(--navy-edge); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 16px; transition: transform 0.1s; }
+  .powerup-btn .ico { font-size: 23px; color: var(--cream); }
+  .powerup-btn:active { transform: scale(0.95); }
+  .powerup-btn:disabled { opacity: 0.45; }
+  .revealed .powerup-bar { visibility: hidden; }
+  .report-btn { display: none; justify-self: center; min-height: 44px; padding: 0 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .revealed .report-btn { display: block; }
+  .report-btn:disabled { text-decoration: none; }
+  .duel-emoji-bar { display: none; justify-content: center; gap: 14px; margin-bottom: 14px; }
+  .duel-emoji-bar.cooling { opacity: 0.4; pointer-events: none; }
+  .duel-emoji-btn { padding: 2px; transition: transform 0.1s; }
+  .duel-emoji-btn:active { transform: scale(0.85); }
+  .duel-game-react { position: fixed; z-index: 600; bottom: 26%; pointer-events: none; animation: react-float 1.6s ease-out forwards; }
+  .duel-game-react > * { zoom: var(--ui-zoom); }
+  .duel-game-react.mine { left: 14%; }
+  .duel-game-react.theirs { right: 14%; }
+  @keyframes react-float { 0% { transform: translateY(30px) scale(0.4); opacity: 0; } 20% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-120px); opacity: 0; } }
 
-  .option-letter {
-    width: 28px; height: 28px; border-radius: 6px;
-    background: rgba(0,0,0,0.22); flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: #fff;
-  }
-  .option-text {
-    flex: 1; font-family: var(--font-body);
-    font-size: 14px; font-weight: 800; color: #fff; line-height: 1.3;
-  }
+  /* ── FULL-SCREEN MOMENTS (on <body>) ── */
+  .game-flash { position: fixed; inset: 0; z-index: 640; background: var(--red); color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; pointer-events: none; animation: flash-through 2.2s ease both; }
+  .game-flash > div { zoom: var(--ui-zoom); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px; }
+  .game-flash .big { font-size: 46px; line-height: 1; }
+  .game-flash p { font-weight: 700; font-size: 18px; }
+  @keyframes flash-through { 0% { transform: translateX(-100%); } 14%, 84% { transform: none; } 100% { transform: translateX(100%); } }
 
-  /* Shown with the answer. Keeps its space while hidden, so nothing jumps. */
-  .report-btn {
-    margin-top: 10px; min-height: 44px; padding: 0 16px;
-    background: none; border: none; cursor: pointer;
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.75); text-decoration: underline;
-    visibility: hidden;
-  }
-  .report-btn.show { visibility: visible; }
-  /* Power-ups can't be used at the reveal, so the link takes their place
-     instead of reserving a row of its own */
-  .has-powerups .report-btn {
-    position: fixed; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap;
-    bottom: calc(19px + var(--safe-bottom) / var(--ui-zoom)); z-index: 402;
-  }
-  .has-powerups.is-duel .report-btn { bottom: calc(81px + var(--safe-bottom) / var(--ui-zoom)); }
-  .game-wrap:has(.report-btn.show) .powerup-bar { visibility: hidden; }
-  .report-btn[disabled] { text-decoration: none; cursor: default; }
+  /* ── STANDINGS BETWEEN QUESTIONS ── */
+  .leaderboard-overlay { position: fixed; inset: 0; z-index: 400; background: var(--navy); color: #fff; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: calc(var(--top) + 16px) var(--pad) calc(var(--bottom) + 16px); }
+  .leaderboard-overlay.visible { display: flex; }
+  .leaderboard-overlay > * { width: 100%; max-width: 520px; }
+  .leaderboard-overlay h1 { text-align: center; }
+  .leaderboard-overlay .list { color: var(--ink); background: #fff; }
+  .lb-row { animation: fade-up 0.3s ease both; }
+  .lb-gain { color: #14804F; font-weight: 700; font-size: 13px; }
+  .team-lb-cards { display: flex; gap: 12px; }
+  .team-lb-card { flex: 1; min-width: 0; border-radius: 20px; padding: 16px 12px; text-align: center; font-weight: 700; }
+  .team-lb-card.team-a { background: var(--red); }
+  .team-lb-card.team-b { background: #3E63D8; }
+  .team-lb-card .big { font-size: 32px; line-height: 1.2; }
 
-  /* ── ANSWER FEEDBACK states ─────────────────────────────── */
-  .option-btn.correct {
-    animation: correct-flash 0.4s ease;
-    box-shadow: 0 0 0 3px #fff, 0 0 20px rgba(6,214,160,0.7) !important;
-    filter: brightness(1.15);
+  /* Room is tight in duels, and on short phones */
+  .is-duel .game-main { padding: 46px 0 10px; }
+  .is-duel .question-box { min-height: 190px; }
+  .is-duel .game-options-grid { grid-auto-rows: minmax(88px, auto); }
+  .is-duel .game-question-text { font-size: 23px; }
+  @media (max-height: 740px) and (max-width: 699px) {
+    .game-wrap { padding-bottom: 10px; }
+    .game-top { min-height: 44px; }
+    .game-main { padding: 44px 0 8px; gap: 10px; }
+    .question-box, .is-duel .question-box { min-height: 150px; padding: 44px 14px 16px; }
+    .game-question-text, .is-duel .game-question-text { font-size: 21px; }
+    .long-question .game-question-text { font-size: 17px; }
+    .game-options-grid, .is-duel .game-options-grid { grid-auto-rows: minmax(76px, auto); gap: 11px 9px; }
+    .option-btn { font-size: 16px; gap: 2px; padding: 7px 9px; }
+    .option-btn .face { width: 36px; }
+    .game-bottom { min-height: 46px; }
+    .powerup-btn { height: 46px; }
+    .is-duel .option-btn { grid-row: auto; }
+    .is-duel .option-btn .face { display: none; }
+    .is-duel .game-options-grid { grid-auto-rows: minmax(60px, auto); }
+    .duel-emoji-bar { margin-bottom: 8px; }
   }
-  .option-btn.wrong {
-    opacity: 0.4; filter: grayscale(60%);
-    box-shadow: none !important; transform: scale(0.96);
+  @media (min-width: 700px) and (min-height: 700px) and (orientation: portrait) {
+    .question-box { min-height: 290px; padding-left: 40px; padding-right: 40px; }
+    .game-question-text { font-size: 31px; }
+    .long-question .game-question-text { font-size: 24px; }
+    .game-options-grid { grid-auto-rows: minmax(118px, auto); }
+    .option-btn { font-size: 20px; }
+    .option-btn .face { width: 54px; }
+    .long-answers .option-btn { font-size: 17px; }
   }
-  .option-btn.dimmed {
-    opacity: 0.4; filter: grayscale(60%);
-    box-shadow: none !important; transform: scale(0.96);
-  }
-  .option-btn.chosen-wrong {
-    background: var(--red) !important;
-    opacity: 1; filter: none;
-    box-shadow: 0 0 0 3px #fff, 0 0 20px rgba(230,57,70,0.62) !important;
-  }
-  .option-btn.reveal-correct {
-    box-shadow: 0 0 0 3px #fff, 0 0 20px rgba(6,214,160,0.5) !important;
-    filter: brightness(1.1);
-  }
-  @keyframes correct-flash {
-    0%   { transform: scale(1);    }
-    40%  { transform: scale(1.06); }
-    100% { transform: scale(1);    }
-  }
-
-  .option-result-icon {
-    position: absolute; right: 10px; top: 50%;
-    transform: translateY(-50%);
-    font-size: 20px;
-    animation: icon-pop 0.3s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  @keyframes icon-pop {
-    from { transform: translateY(-50%) scale(0); }
-    to   { transform: translateY(-50%) scale(1); }
-  }
-
-  /* ── CORRECT BURST OVERLAY ───────────────────────────────── */
-  .correct-burst {
-    position: fixed; inset: 0; pointer-events: none;
-    z-index: 150; border-radius: 12px;
-    animation: correct-burst-anim 0.35s ease-out forwards;
-  }
-  @keyframes correct-burst-anim {
-    0%   { box-shadow: inset 0 0 0px 0px rgba(6,214,160,0); }
-    30%  { box-shadow: inset 0 0 40px 20px rgba(6,214,160,0.22); }
-    100% { box-shadow: inset 0 0 0px 0px rgba(6,214,160,0); }
-  }
-
-  /* ── MINI LEADERBOARD OVERLAY ───────────────────────────── */
-  .leaderboard-overlay {
-    position: fixed; inset: 0;
-    background: rgba(13,27,142,0.96);
-    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    z-index: 100; padding: 32px 24px;
-    transform: translateY(100%);
-    transition: transform 0.4s cubic-bezier(0.22,1,0.36,1);
-    visibility: hidden; pointer-events: none; overflow-y: auto;
-  }
-  .leaderboard-overlay.visible {
-    transform: translateY(0); visibility: visible; pointer-events: auto;
-  }
-  .leaderboard-overlay .lb-title {
-    font-family: var(--font-pixel); font-size: 12px; line-height: 1.4;
-    color: var(--yellow); letter-spacing: 1px;
-    margin-bottom: 24px; text-align: center;
-  }
-  .lb-list {
-    width: 100%; max-width: var(--max-w);
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .leaderboard-overlay .lb-row {
-    display: flex; align-items: center; gap: 12px;
-    padding: 12px 16px; border-radius: var(--radius-md);
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.12);
-    animation: lb-slide 0.35s ease both;
-  }
-  .leaderboard-overlay .lb-row:nth-child(2) { animation-delay: 0.05s; }
-  .leaderboard-overlay .lb-row:nth-child(3) { animation-delay: 0.10s; }
-  .leaderboard-overlay .lb-row:nth-child(4) { animation-delay: 0.15s; }
-  .leaderboard-overlay .lb-row:nth-child(5) { animation-delay: 0.20s; }
-  @keyframes lb-slide {
-    from { opacity:0; transform:translateY(12px); }
-    to   { opacity:1; transform:translateY(0);    }
-  }
-  .leaderboard-overlay .lb-row.rank-1 { background: rgba(255,217,61,0.18); border-color: rgba(255,217,61,0.4); }
-  .leaderboard-overlay .lb-row.rank-2 { background: rgba(192,192,192,0.12); border-color: rgba(192,192,192,0.3); }
-  .leaderboard-overlay .lb-row.rank-3 { background: rgba(205,127,50,0.12); border-color: rgba(205,127,50,0.3); }
-  .lb-rank { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: rgba(255,255,255,0.7); width: 24px; text-align: center; }
-  .lb-rank.rank-1 { color: var(--yellow); }
-  .lb-rank.rank-2 { color: #C0C0C0; }
-  .lb-rank.rank-3 { color: #CD7F32; }
-  .lb-name { flex:1; font-family: var(--font-body); font-size: 16px; font-weight: 800; color: var(--white); }
-  .lb-name.is-you { color: var(--yellow); }
-  .lb-streak {
-    font-size: 13px; margin-right: 4px; 
-    display: none;
-  }
-  .lb-streak.visible { display: inline; }
-  .lb-score { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-  .lb-gain { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: var(--green); }
-  .lb-next-btn { margin-top: 28px; width: 100%; max-width: var(--max-w); }
-
-  /* ── TEAM INTERMISSION SECTION ───────────────────────────── */
-  .team-lb-section {
-    width: 100%; max-width: var(--max-w);
-    margin-bottom: 20px;
-  }
-  .team-lb-cards {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 10px; width: 100%;
-  }
-  .team-lb-card {
-    padding: 14px; border-radius: var(--radius-md);
-    text-align: center; border: 2px solid transparent;
-  }
-  .team-lb-card.team-a { background: rgba(230,57,70,0.15); border-color: rgba(230,57,70,0.4); }
-  .team-lb-card.team-b { background: rgba(33,150,243,0.15); border-color: rgba(33,150,243,0.4); }
-  .team-lb-card.leading { border-width: 3px; box-shadow: 0 0 20px rgba(255,217,61,0.3); }
-  .team-lb-card-name {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); margin-bottom: 6px;
-  }
-  .team-lb-card-score {
-    font-family: var(--font-pixel); font-size: 16px;
-    color: var(--white);
-  }
-  .team-lb-card-label {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: var(--yellow); margin-top: 4px;
-  }
-
-  /* ── LOADING STATE ──────────────────────────────────────── */
-  .game-loading {
-    display: flex; flex-direction: column;
-    align-items: center; gap: 18px; padding: 60px 0;
-  }
-  .game-loading-text {
-    font-family: var(--font-pixel); font-size: 10px;
-    color: rgba(255,255,255,0.7); text-align: center;
-    letter-spacing: 0.5px; line-height: 2;
-  }
-  .big-emoji { font-size: 52px; animation: trophy-bounce 2s infinite ease-in-out; }
-
-  /* ── PHONES ─────────────────────────────────────────────────
-     Dev's pick (Dec 2026): a question box with the timer on its top edge and
-     four raised, coloured tiles. Boxes keep their natural height and spare
-     height goes around them, never into them. No stars, glows or extra
-     labels here. */
-  @media (max-width: 699px) {
-    #game-stars, #streak-edge-glow, .fire-particle, .correct-burst,
-    .game-question-number, #streak-label { display: none; }
-    .game-info-row:not(.alert), .game-info-row .game-topic-chip { display: none; }
-    .game-info-row.alert { justify-content: center; }
-
-    .game-topbar { padding: 14px 0 12px; }
-    .game-q-counter { font-size: 11px; color: var(--white); }
-    .game-score-chip { background: none; border: none; padding: 6px 0; font-size: 12px; }
-    .game-leave-btn {
-      background: none; border: none; color: rgba(255,255,255,0.75);
-      min-height: 44px; margin: -8px 0; padding: 0 0 0 12px;
-    }
-    .game-progress-track { height: 5px; flex-shrink: 0; }
-    .final-stretch-tag, .duel-gap-chip { margin-bottom: 8px; }
-    .game-progress-fill { background: var(--yellow); }
-
-    /* The timer hangs over the top edge of the question box */
-    .game-wrap .game-stage { margin: auto 0 0; padding-top: 14px; z-index: 11; }
-    .game-wrap .timer-wrap {
-      zoom: 0.95; margin-bottom: -40px;
-      background: #0F1F96; border-radius: 50%;
-    }
-    #powerup-2x-badge, #streak-inner, #streak-badge.mega #streak-inner {
-      width: auto; height: auto; padding: 7px 10px; flex-direction: row; gap: 5px;
-      background: #2338B5; border: none; border-radius: var(--radius-pill);
-      box-shadow: none; animation: none; color: var(--yellow);
-    }
-    #powerup-2x-badge, #streak-badge { top: 6px; translate: none; }
-    .streak-fire { font-size: 14px; }
-    .streak-count { font-size: 11px; text-shadow: none; }
-
-    .game-wrap .game-question-card {
-      flex: 0 0 auto; min-height: 206px; padding: 54px 20px 26px;
-      display: flex; flex-direction: column; justify-content: center;
-      background: #2338B5; border: none;
-    }
-    .game-question-text { font-size: 21px; line-height: 1.38; text-wrap: balance; }
-
-    .game-wrap .game-options-grid { flex: 0 0 auto; grid-auto-rows: minmax(92px, auto); margin: 14px 0 auto; }
-    .option-btn[data-idx="2"] { background: #05B888; }
-    .option-text { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
-    .option-result-icon { display: none; }
-
-    .option-btn.picked.picked { box-shadow: inset 0 0 0 3px var(--white); }
-    .option-btn.reveal-correct.reveal-correct { background: #0A9468; box-shadow: inset 0 0 0 3px var(--white) !important; filter: none; }
-    .option-btn.chosen-wrong.chosen-wrong { background: #C92A3A !important; box-shadow: none !important; }
-    .option-btn.dimmed.dimmed { filter: none; transform: none; opacity: 0.35; }
-
-    .powerup-bar, .duel-emoji-bar { background: none; border: none; backdrop-filter: none; padding: 0; gap: 14px; }
-    .powerup-btn { width: 46px; height: 46px; background: #2338B5; border: none; }
-    .duel-emoji-btn { background: none; border: none; }
-
-    /* Duels add a score banner and a second bar */
-    .game-wrap.is-duel .game-question-card { min-height: 160px; padding: 48px 16px 18px; }
-    .is-duel .game-question-text { font-size: 19px; }
-    .game-wrap.is-duel .game-options-grid { grid-auto-rows: minmax(76px, auto); }
-
-    .long-text .game-question-text { font-size: 18px; }
-    .long-text .option-btn { padding: 8px 10px; gap: 8px; }
-    .long-text .option-text { font-size: 14px; }
-  }
-  /* Short phones */
-  @media (max-width: 699px) and (max-height: 740px) {
-    .game-topbar { padding: 8px 0; }
-    .game-wrap .timer-wrap { zoom: 0.75; }
-    .game-wrap .game-stage { padding-top: 10px; }
-    #powerup-2x-badge, #streak-badge { top: 4px; }
-    #powerup-2x-badge, #streak-inner, #streak-badge.mega #streak-inner { padding: 5px 8px; }
-    .game-wrap .game-question-card { min-height: 150px; padding: 40px 16px 16px; }
-    .game-question-text { font-size: 18px; }
-    .game-wrap .game-options-grid { gap: 10px; margin-top: 12px; grid-auto-rows: minmax(76px, auto); }
-    .option-text { font-size: 15px; }
-    .option-btn { min-height: 0; }
-    .long-text .game-question-text, .is-duel .game-question-text { font-size: 16px; line-height: 1.3; }
-    .long-text .option-text { font-size: 13px; }
-    .game-wrap.is-duel .game-question-card { min-height: 0; padding: 36px 12px 10px; }
-    .game-wrap.is-duel .game-options-grid { gap: 8px; margin-top: 10px; grid-auto-rows: minmax(56px, auto); }
-    .is-duel .option-btn { padding: 6px 10px; }
+  @media (min-width: 1000px) and (orientation: landscape) {
+    .question-box { min-height: 200px; padding-left: 60px; padding-right: 60px; }
+    .is-duel .question-box { min-height: 160px; }
+    .is-duel .game-options-grid { grid-auto-rows: minmax(78px, auto); }
+    .is-duel .option-btn { flex-direction: row; gap: 14px; }
+    .powerup-bar { width: 100%; max-width: 520px; justify-self: center; }
+    /* The two bars share a row */
+    .is-duel .game-foot { display: flex; align-items: center; gap: 24px; }
+    .is-duel .game-bottom { flex: 1; order: -1; }
+    .duel-emoji-bar { margin-bottom: 0; }
   }
 </style>
 
-<!-- Screen-edge glow for mega-streak (5+) -->
-<div id="streak-edge-glow"></div>
+<svg class="game-back" viewBox="0 0 384 832" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle cx="192" cy="930" r="520" fill="var(--navy-mid)"/><circle cx="192" cy="930" r="390" fill="var(--blue)"/>
+</svg>
 
 <div class="game-wrap" id="game-wrap">
-  <div class="stars-bg" id="game-stars"></div>
-
-  <!-- TOP STATUS BAR -->
-  <div class="game-topbar z1">
-    <span class="game-q-counter" id="game-q-counter">Q 1 / 10</span>
-    <div class="game-score-chip">
-      ⭐ <span id="game-my-score">0</span>
-    </div>
-    <button class="game-leave-btn" onclick="leaveModalOpen()">✕ LEAVE</button>
+  <div class="game-top">
+    <button class="back-btn" aria-label="Leave the game" onclick="leaveModalOpen()"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="game-steps" id="game-steps"></div>
+    <span id="game-q-counter"></span>
+  </div>
+  <div class="game-info">
+    <span class="game-topic cut" id="game-topic-label"></span>
+    <span id="streak-badge"><svg class="ico"><use href="#i-fire"/></svg><span id="streak-count">1</span></span>
+    <span id="game-my-score">0</span>
   </div>
 
-  <!-- TEAM SCORE BANNER (hidden in non-team modes) -->
-  <div class="team-score-banner z1" id="team-score-banner" style="display:none;">
+  <!-- Team games: both teams. Duels: you on the left, your rival on the right. -->
+  <div class="team-score-banner" id="team-score-banner" style="display:none;">
     <div class="team-score-side team-a" id="tsb-a">
-      <span class="team-score-name" id="tsb-a-name">Team A</span>
-      <span class="team-score-pts" id="tsb-a-pts">0</span>
+      <span id="tsb-a-face"></span>
+      <span class="team-score-text"><span class="team-score-name cut" id="tsb-a-name"></span><span class="team-score-pts" id="tsb-a-pts">0</span></span>
     </div>
-    <div class="team-score-divider">VS</div>
     <div class="team-score-side team-b" id="tsb-b">
-      <span class="team-score-name" id="tsb-b-name">Team B</span>
-      <span class="team-score-pts" id="tsb-b-pts">0</span>
-    </div>
-  </div>
-  <div class="duel-gap-chip z1" id="duel-gap-chip"></div>
-  <div class="final-stretch-tag z1" id="final-stretch-tag">🔥 FINAL STRETCH — 2X POINTS</div>
-
-  <!-- DUEL IN-GAME EMOJI BAR (duel mode only; presets match the server allowlist) -->
-  <div class="duel-emoji-bar" id="duel-emoji-bar">
-    <button class="duel-emoji-btn" onclick="duelGameReact('👏')">👏</button>
-    <button class="duel-emoji-btn" onclick="duelGameReact('😤')">😤</button>
-    <button class="duel-emoji-btn" onclick="duelGameReact('🔥')">🔥</button>
-    <button class="duel-emoji-btn" onclick="duelGameReact('😂')">😂</button>
-    <button class="duel-emoji-btn" onclick="duelGameReact('🤯')">🤯</button>
-  </div>
-
-  <!-- POWER-UP BAR (populated from State.user.powerups by _puRenderBar) -->
-  <div class="powerup-bar" id="powerup-bar"></div>
-
-  <!-- PROGRESS STRIP -->
-  <div class="game-progress-track z1" style="width:100%">
-    <div class="game-progress-fill" id="game-progress" style="width:0%"></div>
-  </div>
-  <div class="game-info-row z1">
-    <p class="game-phase-label" id="game-phase-label">QUESTION LIVE</p>
-    <span class="game-topic-chip" id="game-topic-label">—</span>
-  </div>
-
-  <!-- TIMER RING, with the 2X and combo badges either side -->
-  <div class="game-stage z1">
-  <div id="powerup-2x-badge">✨ 2X ARMED</div>
-  <div class="timer-wrap" id="timer-wrap" style="visibility:hidden">
-    <svg class="timer-svg" viewBox="0 0 80 80">
-      <circle class="timer-bg-circle" cx="40" cy="40" r="35"/>
-      <circle class="timer-fg-circle" id="timer-circle" cx="40" cy="40" r="35"/>
-    </svg>
-    <span class="timer-number" id="timer-number">—</span>
-  </div>
-  <div id="streak-badge">
-    <div id="streak-inner">
-      <span class="streak-fire">🔥</span>
-      <span class="streak-count" id="streak-count">1</span>
-    </div>
-    <span id="streak-label">COMBO!</span>
-  </div>
-  </div>
-
-  <!-- QUESTION CARD -->
-  <div class="game-question-card z1" id="game-question-card">
-    <div class="game-loading">
-      <div class="big-emoji">🤖</div>
-      <div class="dot-loader" style="justify-content:center">
-        <span></span><span></span><span></span>
-      </div>
-      <p class="game-loading-text">AI IS GENERATING<br>YOUR QUIZ...</p>
+      <span id="tsb-b-face"></span>
+      <span class="team-score-text"><span class="team-score-name cut" id="tsb-b-name"></span><span class="team-score-pts" id="tsb-b-pts">0</span></span>
     </div>
   </div>
 
-  <!-- ANSWER OPTIONS -->
-  <div class="game-options-grid z1" id="game-options-grid" style="visibility:hidden"></div>
-  <button class="report-btn z1" id="report-btn" onclick="gameReportQuestion()"></button>
-  <!-- LEAVE GAME MODAL -->
-  <div id="leave-modal" style="
-    display:none; position:fixed; inset:0; z-index:500;
-    background:rgba(9,15,80,0.92); backdrop-filter:blur(6px);
-    align-items:center; justify-content:center; padding:24px;
-  ">
-    <div style="
-      width:100%; max-width:340px; border-radius:var(--radius-lg);
-      background:rgba(13,27,142,0.98); border:1px solid rgba(255,255,255,0.15);
-      padding:28px 24px; display:flex; flex-direction:column; gap:20px;
-    ">
-      <div style="text-align:center;">
-        <div style="font-size:40px; margin-bottom:12px;">🚪</div>
-        <p style="font-family:var(--font-pixel); font-size:11px; color:var(--white); line-height:1.7;">LEAVE GAME?</p>
-        <p style="font-family:var(--font-body); font-size:14px; font-weight:700; color:rgba(255,255,255,0.7); margin-top:6px;">This cannot be undone.</p>
+  <div class="game-main">
+    <div class="question-box">
+      <span class="box-tag" id="powerup-2x-badge">2x ready</span>
+      <span class="box-tag" id="final-stretch-tag">Double points</span>
+      <div class="timer-wrap" id="timer-wrap" style="visibility:hidden">
+        <svg class="timer-svg" viewBox="0 0 80 80">
+          <circle class="timer-bg-circle" cx="40" cy="40" r="35"/>
+          <circle class="timer-fg-circle" id="timer-circle" cx="40" cy="40" r="35"/>
+        </svg>
+        <span class="timer-number" id="timer-number"></span>
       </div>
+      <div class="game-question-card" id="game-question-card"></div>
+    </div>
+    <div class="game-options-grid" id="game-options-grid" style="visibility:hidden"></div>
+  </div>
 
-      <div id="leave-warning-box" style="
-        background:rgba(239,35,60,0.12); border:1px solid rgba(239,35,60,0.35);
-        border-radius:var(--radius-md); padding:16px; display:flex; flex-direction:column; gap:10px;
-      ">
-        <p style="font-family:var(--font-pixel); font-size:10px;line-height:1.4; color:var(--red); margin-bottom:4px;">YOU WILL LOSE:</p>
-        <div id="leave-warning-items" style="display:flex; flex-direction:column; gap:8px;"></div>
-      </div>
-
-      <div style="display:flex; gap:10px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="leaveModalClose()">
-          ← KEEP PLAYING
-        </button>
-        <button class="btn btn-danger" style="flex:1;" onclick="leaveModalConfirm()">
-          LEAVE
-        </button>
-      </div>
+  <div class="game-foot">
+    <div class="duel-emoji-bar" id="duel-emoji-bar"></div>
+    <div class="game-bottom">
+      <div class="powerup-bar" id="powerup-bar"></div>
+      <button class="report-btn" id="report-btn" onclick="gameReportQuestion()"></button>
     </div>
   </div>
 </div>
 
-<!-- LEADERBOARD OVERLAY (between rounds) -->
-<div class="leaderboard-overlay" id="lb-overlay" aria-hidden="true">
-  <p class="lb-title" id="lb-title">🏅 LEADERBOARD</p>
-
-  <!-- Team totals (team mode only) -->
-  <div class="team-lb-section" id="lb-team-section" style="display:none;">
-    <div class="team-lb-cards" id="lb-team-cards"></div>
+<!-- LEAVE -->
+<div class="sheet-back" id="leave-modal" style="color:var(--ink)">
+  <div class="sheet has-block">
+    <span class="on-edge" id="leave-block"></span>
+    <h1>Leave the game?</h1>
+    <p class="sheet-text">You can't come back to it. You will lose:</p>
+    <div class="list sheet-list" id="leave-warning-items"></div>
+    <button class="btn" onclick="leaveModalClose()">Keep playing</button>
+    <button class="btn-text" style="color:#B23420" onclick="leaveModalConfirm()">Leave</button>
   </div>
+</div>
 
-  <div class="lb-list" id="lb-list"></div>
-  <div class="lb-next-btn">
-    <div class="dot-loader" style="justify-content:center;margin-top:8px">
-      <span></span><span></span><span></span>
-    </div>
-    <p id="lb-next-label" style="font-family:var(--font-pixel);font-size:10px;line-height:1.4;color:rgba(255,255,255,0.6);
-              text-align:center;margin-top:10px;letter-spacing:0.5px;">
-      NEXT QUESTION LOADING...
-    </p>
+<!-- STANDINGS BETWEEN QUESTIONS -->
+<div class="leaderboard-overlay" id="lb-overlay" aria-hidden="true">
+  <h1>Standings</h1>
+  <div class="team-lb-cards" id="lb-team-cards"></div>
+  <div class="list" id="lb-list"></div>
+  <div class="center">
+    <div class="dot-loader"><span></span><span></span><span></span></div>
+    <p id="lb-next-label" style="margin-top:10px"></p>
   </div>
 </div>
 
@@ -890,7 +266,6 @@
    GAME SCREEN LOGIC
    ═══════════════════════════════════════════════════════════ */
 
-const OPTION_LETTERS = ['A','B','C','D'];
 const TIME_LIMIT_MS  = 20000;
 const CIRCUMFERENCE  = 220;
 
@@ -930,15 +305,9 @@ function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
   if (!target) return;
   const rect = _lobbyMeasureTarget(target);
   const tip = document.createElement('div');
-  tip.className = 'tut-inline-tooltip';
-  tip.style.cssText = `
-    position:fixed; z-index:500; left:16px; right:16px;
-    background:var(--bg-mid); border:1.5px solid rgba(255,217,61,0.45);
-    border-radius:var(--radius-md); padding:12px 14px;
-    font-family:var(--font-body); font-size:calc(13px * var(--ui-zoom)); font-weight:700; color:#fff;
-    text-align:center; animation:fade-up 0.25s ease both;
-  `;
-  tip.textContent = text;
+  tip.className = 'tip';
+  tip.style.left = tip.style.right = '16px';
+  tip.innerHTML = `<span class="center">${_escHtml(text)}</span>`;
   document.body.appendChild(tip);
   const top = anchorBelow ? rect.bottom + 10 : rect.top - tip.offsetHeight - 10;
   tip.style.top = `${Math.max(10, Math.min(top, window.innerHeight - tip.offsetHeight - 10))}px`;
@@ -1027,14 +396,20 @@ function onGameShow() {
   _stopTimer();
   _clearLeaderboardTimers();
   Sound.startGameMusic();
-  const starsEl = document.getElementById('game-stars');
-  if (starsEl) { starsEl.innerHTML = ''; spawnStars(starsEl); }
 
   const topicEl = document.getElementById('game-topic-label');
-  if (topicEl) {
-    const modeLabel = (State.mode || 'medium').toUpperCase();
-    topicEl.textContent = Daily.isOn() ? State.topic : State.topic ? `${State.topic} · ${modeLabel}` : modeLabel;
-  }
+  const lettering = Art.lettering(State.topic || 'Quiz');
+  topicEl.textContent = Daily.isOn() ? State.topic : lettering.name;
+  topicEl.style.fontFamily = lettering.font;
+  document.getElementById('leave-block').innerHTML = Art.avatar(State.playerName, 72, 'sad');
+  document.getElementById('duel-emoji-bar').innerHTML = Object.keys(Art.REACTIONS).map((emoji) =>
+    `<button class="duel-emoji-btn" aria-label="${emoji}" onclick="duelGameReact('${emoji}')">${Art.reaction(emoji, State.playerName, 38)}</button>`).join('');
+  document.getElementById('game-question-card').innerHTML = `
+    <div class="game-loading">${Art.block('yellow', 'think', 72)}Getting your questions<div class="dot-loader"><span></span><span></span><span></span></div></div>`;
+  document.getElementById('game-options-grid').style.visibility = 'hidden';
+  document.getElementById('timer-wrap').style.visibility = 'hidden';
+  document.getElementById('game-my-score').textContent = '0';
+  _renderSteps(-1);
 
   // Team banner setup — reused as a live YOU-vs-OPPONENT bar in duels
   const isTeam = State.playMode === 'team';
@@ -1049,15 +424,14 @@ function onGameShow() {
   _suddenDeath = false;
   _finalStretchAnnounced = false;
   document.getElementById('timer-wrap')?.classList.remove('sudden-death');
-  const gapChip = document.getElementById('duel-gap-chip');
-  if (gapChip) gapChip.style.display = 'none';
   const fsTag = document.getElementById('final-stretch-tag');
   if (fsTag) fsTag.style.display = 'none';
   const puBar = document.getElementById('powerup-bar');
   if (puBar) puBar.style.display = 'none'; // shown per-question by _puRenderBar
   const wrapEl = document.getElementById('game-wrap');
-  wrapEl?.classList.remove('has-powerups');
+  wrapEl?.classList.remove('revealed');
   wrapEl?.classList.toggle('is-duel', isDuel);
+  document.getElementById('game-my-score').style.display = isDuel ? 'none' : '';
   const emojiBar = document.getElementById('duel-emoji-bar');
   if (emojiBar) {
     emojiBar.style.display = isDuel ? 'flex' : 'none';
@@ -1099,18 +473,25 @@ let _suddenDeath = false;
 
 function _onSuddenDeath(d) {
   _suddenDeath = true;
-  _setPhaseLabel('☠️ SUDDEN DEATH');
   Sound.alert();
-  const flash = document.createElement('div');
-  flash.className = 'sd-flash';
-  flash.innerHTML = `
-    <div class="sd-skull">☠️</div>
-    <div class="sd-title">SUDDEN DEATH</div>
-    <div class="sd-sub">ROUND ${d.round || 1} — NEXT QUESTION DECIDES IT</div>
-  `;
-  document.body.appendChild(flash);
-  setTimeout(() => flash.remove(), 2400);
+  _flash('Sudden death', d.round > 1 ? `Still level. Round ${d.round} decides it.` : 'The next question decides it.', 'wow');
   document.getElementById('timer-wrap')?.classList.add('sudden-death');
+}
+
+/** A coloured panel that slides through the screen. */
+function _flash(title, text, mood) {
+  const el = document.createElement('div');
+  el.className = 'game-flash';
+  el.innerHTML = `<div>${Art.block('yellow', mood, 104, -5)}<span class="big">${title}</span><p>${text}</p></div>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+/** One mark for each question; everything up to `index` is filled. */
+function _renderSteps(index) {
+  const total = State.totalQ || 10;
+  document.getElementById('game-steps').innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i <= index ? 'done' : ''}"></i>`).join('');
+  document.getElementById('game-q-counter').textContent = _suddenDeath ? 'Sudden death' : index < 0 ? '' : `${index + 1}/${total}`;
 }
 
 /* ── STREAK UI ──────────────────────────────────────────── */
@@ -1120,39 +501,13 @@ function _onSuddenDeath(d) {
  * @param {number} streak  — current consecutive correct count (≥1)
  */
 function _showStreak(streak) {
-  const badge    = document.getElementById('streak-badge');
-  const countEl  = document.getElementById('streak-count');
-  const labelEl  = document.getElementById('streak-label');
-  const glow     = document.getElementById('streak-edge-glow');
-  if (!badge) return;
-
-  // Clear any pending shatter/hide timeout
+  const badge = document.getElementById('streak-badge');
   clearTimeout(_streakTimeout);
-  badge.classList.remove('shatter');
-
-  countEl.textContent = `×${streak}`;
-
-  // Label text by milestone
-  if (streak >= 12) {
-    labelEl.textContent = 'GODLIKE!';
-  } else if (streak >= 9) {
-    labelEl.textContent = 'UNSTOPPABLE!';
-  } else if (streak >= 6) {
-    labelEl.textContent = 'ON FIRE!';
-  } else if (streak >= 3) {
-    labelEl.textContent = 'COMBO!';
-  } else {
-    labelEl.textContent = `${streak} IN A ROW`;
-  }
-
+  badge.classList.remove('shatter', 'active');
+  void badge.offsetWidth; // restart the pop
+  document.getElementById('streak-count').textContent = streak;
   badge.classList.toggle('mega', streak >= 5);
   badge.classList.add('active');
-
-  // Edge glow at 5+
-  if (glow) glow.classList.toggle('active', streak >= 5);
-
-  // Spawn fire particles at 3+
-  if (streak >= 3) _spawnFireParticles(streak);
 }
 
 /**
@@ -1161,49 +516,17 @@ function _showStreak(streak) {
  */
 function _hideStreak(instant) {
   const badge = document.getElementById('streak-badge');
-  const glow  = document.getElementById('streak-edge-glow');
   clearTimeout(_streakTimeout);
   if (!badge) return;
   if (instant) {
     badge.classList.remove('active', 'mega', 'shatter');
-    if (glow) glow.classList.remove('active');
     return;
   }
   // Shatter animation, then fully hide after it completes
   badge.classList.add('shatter');
-  if (glow) glow.classList.remove('active');
   _streakTimeout = setTimeout(() => {
     badge.classList.remove('active', 'mega', 'shatter');
   }, 450);
-}
-
-/** Spawn floating fire particles around the badge position */
-function _spawnFireParticles(streak) {
-  const badge = document.getElementById('streak-badge');
-  if (!badge) return;
-  const rect = screenRect(badge);
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const count = Math.min(streak, 8);
-
-  for (let i = 0; i < count; i++) {
-    const el = document.createElement('div');
-    el.className = 'fire-particle';
-    const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
-    const dist  = 30 + Math.random() * 30;
-    const fx    = Math.cos(angle) * dist;
-    const fy    = -40 - Math.random() * 40;
-    const colors = ['#FF6B00','#FF8C00','#FFD93D','#FF4500'];
-    el.style.cssText = `
-      left:${cx}px; top:${cy}px;
-      background:${colors[i % colors.length]};
-      --fx:${fx}px; --fy:${fy}px;
-      --fdur:${0.6 + Math.random() * 0.5}s;
-      --fdelay:${Math.random() * 0.2}s;
-    `;
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1200);
-  }
 }
 
 /* ── QUESTION ────────────────────────────────────────────── */
@@ -1214,7 +537,6 @@ function _onQuestion(data) {
   _qIndex      = data.index;
   State.phase  = data.phase || 'question';
   State.currentQ = data;
-  _setPhaseLabel('QUESTION LIVE');
   _hideReportButton();
 
   // Fresh question → per-question power-up state resets
@@ -1228,11 +550,7 @@ function _onQuestion(data) {
   if (fsTag) fsTag.style.display = data.final_stretch ? 'block' : 'none';
   if (data.final_stretch && !_finalStretchAnnounced) {
     _finalStretchAnnounced = true;
-    const banner = document.createElement('div');
-    banner.className = 'final-stretch-banner';
-    banner.textContent = '🔥 FINAL STRETCH — 2X POINTS!';
-    document.body.appendChild(banner);
-    setTimeout(() => banner.remove(), 2200);
+    _flash('Last three', 'Points count double from here.', 'grin');
     Sound.alert();
   } else {
     Sound.question();
@@ -1249,17 +567,11 @@ function _onQuestion(data) {
   const timerWrap = document.getElementById('timer-wrap');
   if (timerWrap) timerWrap.style.visibility = 'visible';
 
-  const total = State.totalQ;
-  const pct   = (data.index / total) * 100;
-  const progressEl = document.getElementById('game-progress');
-  if (progressEl) progressEl.style.width = `${pct}%`;
-  const counterEl = document.getElementById('game-q-counter');
-  if (counterEl) counterEl.textContent = `Q ${data.index + 1} / ${total}`;
+  _renderSteps(data.index);
 
   const card = document.getElementById('game-question-card');
   if (card) {
     card.innerHTML = `
-      <p class="game-question-number">QUESTION ${data.index + 1}</p>
       <p class="game-question-text">${_escHtml(data.text)}</p>
     `;
     card.style.animation = 'none';
@@ -1267,15 +579,16 @@ function _onQuestion(data) {
     card.style.animation = 'fade-up 0.3s ease';
   }
 
-  document.getElementById('game-wrap')?.classList.toggle('long-text',
-    data.text.length > 100 || data.options.some((opt) => String(opt).length > 28));
+  const wrap = document.getElementById('game-wrap');
+  wrap.classList.toggle('long-question', data.text.length > 90);
+  wrap.classList.toggle('long-answers', data.options.some((opt) => String(opt).length > 24));
 
   const grid = document.getElementById('game-options-grid');
   if (grid) {
     grid.style.visibility = 'visible';
     grid.innerHTML = data.options.map((opt, i) => `
       <button class="option-btn" data-idx="${i}" onclick="gameAnswer(${i})">
-        <span class="option-letter">${OPTION_LETTERS[i]}</span>
+        ${Art.face('look')}
         <span class="option-text">${_escHtml(opt)}</span>
       </button>
     `).join('');
@@ -1287,7 +600,7 @@ function _onQuestion(data) {
 
   if (_tutIsActive() && data.index === 0) {
     setTimeout(() => {
-      _tutShowTooltip('question', '.game-question-card', 'Answer before the timer runs out — faster answers score more!');
+      _tutShowTooltip('question', '.game-question-card', 'Answer before the timer runs out. Faster answers score more.');
     }, 500);
     _puRenderBar(); // surface the demo power-up bar immediately on Q1
     _tutCoachPowerup('fifty_fifty', 'Tap 50/50 first. It removes two wrong answers and keeps the correct one.', 4500);
@@ -1371,8 +684,7 @@ function _disableOptions(chosenIdx = null) {
   document.querySelectorAll('.option-btn').forEach((btn, i) => {
     btn.setAttribute('disabled', 'true');
     if (chosenIdx !== null && i !== chosenIdx) {
-      btn.style.opacity   = '0.45';
-      btn.style.transform = 'scale(0.97)';
+      btn.classList.add('waiting');
     } else if (chosenIdx !== null) {
       btn.classList.add('picked');
     }
@@ -1386,8 +698,8 @@ function _onAnswerReveal(data) {
   _clearLeaderboardTimers();
   _hideLB();
   State.phase = data.phase || 'answer_reveal';
-  _setPhaseLabel('ANSWER REVEAL');
-  if (!_tutIsActive()) _setReportButton('Report a wrong answer', true);
+  document.getElementById('game-wrap').classList.add('revealed');
+  _setReportButton(_tutIsActive() ? '' : 'Report a wrong answer', !_tutIsActive());
 
   const correctIdx = data.correct_index;
   const isCorrect  = _chosenIndex === correctIdx;
@@ -1410,7 +722,7 @@ function _onAnswerReveal(data) {
     _showStreak(_myStreak);
     if (_tutIsActive() && _myStreak === 1) {
       setTimeout(() => {
-        _tutShowTooltip('streak', '#streak-badge', 'Nice! Answer streaks multiply your points the longer they last.', false);
+        _tutShowTooltip('streak', '#streak-badge', 'A streak of right answers earns you more points.');
       }, 400);
     }
   } else if (!isCorrect || !didAnswer) {
@@ -1420,34 +732,29 @@ function _onAnswerReveal(data) {
     }
   }
 
-  // Green screen burst on correct answer
-  if (isCorrect) {
-    const burst = document.createElement('div');
-    burst.className = 'correct-burst';
-    document.body.appendChild(burst);
-    setTimeout(() => burst.remove(), 400);
-  }
+  // Under the question: what this answer earned
+  const gained = (data.points_gained && data.points_gained[State.playerName]) || 0;
+  const fast   = State.playMode === 'duel' && data.speed_tiers?.[State.playerName] === 'fast';
+  const note   = document.createElement('p');
+  note.className = `game-note fade-up${isCorrect ? ' good' : ''}`;
+  note.textContent = isCorrect ? `${fast ? 'Fast! ' : ''}+${gained.toLocaleString()} points` : didAnswer ? 'Not this one' : "Time's up";
+  document.getElementById('game-question-card').appendChild(note);
 
   _latestScores = data.scores || _latestScores;
 
   document.querySelectorAll('.option-btn').forEach((btn, i) => {
     btn.setAttribute('disabled', 'true');
-    btn.style.opacity   = '';
-    btn.style.transform = '';
-    btn.classList.remove('wrong','dimmed','chosen-wrong','reveal-correct','correct');
+    btn.classList.remove('waiting', 'picked', 'removed');
 
     if (i === correctIdx) {
       btn.classList.add('reveal-correct');
-      const oldIcon = btn.querySelector('.option-result-icon');
-      if (oldIcon) oldIcon.remove();
-      const icon = document.createElement('span');
-      icon.className   = 'option-result-icon';
-      icon.textContent = '✓';
-      btn.appendChild(icon);
+      _setFace(btn, 'grin');
     } else if (i === _chosenIndex) {
       btn.classList.add('chosen-wrong');
+      _setFace(btn, 'sad');
     } else {
       btn.classList.add('dimmed');
+      _setFace(btn, 'sleep');
     }
   });
 
@@ -1458,25 +765,10 @@ function _onAnswerReveal(data) {
 
   // Update team banner
   if (data.team_scores) _updateTeamBanner(data);
-  if (State.playMode === 'duel') {
-    _updateDuelBanner(_latestScores || {});
-    // Speed-tier feedback: show which speed bracket your correct answer hit.
-    if (isCorrect && data.speed_tiers) {
-      const tier = data.speed_tiers[State.playerName];
-      const gained = (data.points_gained && data.points_gained[State.playerName]) || 0;
-      const label = tier === 'fast' ? `⚡ FAST +${gained}`
-                  : tier === 'mid'  ? `🕐 QUICK +${gained}`
-                  : tier === 'slow' ? `🐢 +${gained}` : '';
-      if (label) {
-        const chip = document.createElement('div');
-        chip.className = `speed-tier-chip ${tier}`;
-        chip.textContent = label;
-        document.body.appendChild(chip);
-        setTimeout(() => chip.remove(), 1600);
-      }
-    }
-  }
+  if (State.playMode === 'duel') _updateDuelBanner(_latestScores || {});
 }
+
+function _setFace(btn, mood) { btn.querySelector('.face').outerHTML = Art.face(mood); }
 
 /* ── REPORT A QUESTION ───────────────────────────────────── */
 
@@ -1485,11 +777,10 @@ function _setReportButton(label, canTap) {
   if (!btn) return;
   btn.textContent = label;
   btn.disabled = !canTap;
-  btn.classList.add('show');
 }
 
 function _hideReportButton() {
-  document.getElementById('report-btn')?.classList.remove('show');
+  document.getElementById('game-wrap')?.classList.remove('revealed');
 }
 
 function gameReportQuestion() {
@@ -1512,7 +803,6 @@ function _onIntermissionLeaderboard(data) {
   _clearLeaderboardTimers();
   _latestScores = data.scores || _latestScores;
   State.phase   = data.phase || 'intermission_leaderboard';
-  _setPhaseLabel('ROUND STANDINGS');
 
   const myScore = (_latestScores && _latestScores[State.playerName]) || 0;
   State.scores  = _latestScores || State.scores;
@@ -1521,66 +811,40 @@ function _onIntermissionLeaderboard(data) {
 
   const nextLabel = document.getElementById('lb-next-label');
   if (nextLabel) {
-    nextLabel.textContent = data.is_final ? 'FINAL RESULTS LOADING...' : 'NEXT QUESTION LOADING...';
+    nextLabel.textContent = data.is_final ? 'Adding up the results' : 'Next question coming up';
   }
 
   // ── Team score cards ──
-  const teamSection = document.getElementById('lb-team-section');
-  if (data.team_scores && data.team_names) {
-    teamSection.style.display = 'block';
-    const scores    = data.team_scores;
-    const names     = data.team_names;
-    const scoreA    = scores['A'] || 0;
-    const scoreB    = scores['B'] || 0;
-    const leadingA  = scoreA > scoreB;
-    const leadingB  = scoreB > scoreA;
-    document.getElementById('lb-team-cards').innerHTML = `
-      <div class="team-lb-card team-a ${leadingA ? 'leading' : ''}">
-        <p class="team-lb-card-name">${_escHtml(names['A'] || 'Team A')}</p>
-        <p class="team-lb-card-score">${scoreA.toLocaleString()}</p>
-        ${leadingA ? '<p class="team-lb-card-label">LEADING</p>' : ''}
-      </div>
-      <div class="team-lb-card team-b ${leadingB ? 'leading' : ''}">
-        <p class="team-lb-card-name">${_escHtml(names['B'] || 'Team B')}</p>
-        <p class="team-lb-card-score">${scoreB.toLocaleString()}</p>
-        ${leadingB ? '<p class="team-lb-card-label">LEADING</p>' : ''}
-      </div>
-    `;
-    // Update banner
-    if (data.team_scores) _updateTeamBanner(data);
-  } else {
-    teamSection.style.display = 'none';
+  const cards = document.getElementById('lb-team-cards');
+  const names = data.team_names;
+  cards.style.display = data.team_scores && names ? '' : 'none';
+  if (data.team_scores && names) {
+    const score = { A: data.team_scores.A || 0, B: data.team_scores.B || 0 };
+    cards.innerHTML = ['A', 'B'].map((id) => `
+      <div class="team-lb-card team-${id.toLowerCase()}">
+        <p class="cut">${_escHtml(names[id] || `Team ${id}`)}</p>
+        <p class="big">${score[id].toLocaleString()}</p>
+        <p class="small">${score[id] === score.A && score[id] === score.B ? 'Level' : score[id] === Math.max(score.A, score.B) ? 'In front' : 'Behind'}</p>
+      </div>`).join('');
+    _updateTeamBanner(data);
   }
 
   // ── Player leaderboard rows ──
   const sorted = Object.entries(_latestScores || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const lbList = document.getElementById('lb-list');
-  if (lbList) {
-    const medals   = ['🥇','🥈','🥉'];
-    const streaks  = data.streaks || {};
-    const teams    = data.teams || {};
-    const teamNames= data.team_names || {};
-    lbList.innerHTML = sorted.map(([name, score], i) => {
-      const rank    = i + 1;
-      const isYou   = name === State.playerName;
-      const rankCls = rank <= 3 ? `rank-${rank}` : '';
-      const medal   = rank <= 3 ? medals[i] : `${rank}`;
-      const points  = (data.points_gained && data.points_gained[name]) || 0;
-      const streak  = streaks[name] || 0;
-      const streakHtml = streak >= 2
-        ? `<span class="lb-streak visible">🔥</span>`
-        : '';
-      // Small team tag
-      const teamId  = teams[name];
-      const teamTag = teamId ? `<small style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.7);margin-left:4px;">[${_escHtml(teamNames[teamId] || teamId)}]</small>` : '';
-      return `
-        <div class="lb-row ${rankCls}">
-          <span class="lb-rank ${rankCls}">${medal}</span>
-          <span class="lb-name ${isYou ? 'is-you' : ''}">${streakHtml}${_escHtml(name)}${teamTag}${isYou ? ' ★' : ''}</span>
-          <span class="lb-score">${score.toLocaleString()}<small class="lb-gain">+${points}</small></span>
-        </div>`;
-    }).join('');
-  }
+  const teams  = data.teams || {};
+  document.getElementById('lb-list').innerHTML = sorted.map(([name, score], i) => {
+    const points = (data.points_gained && data.points_gained[name]) || 0;
+    const streak = (data.streaks || {})[name] || 0;
+    const team   = teams[name] && names ? `<span class="muted small cut" style="display:block">${_escHtml(names[teams[name]] || '')}</span>` : '';
+    return `
+      <div class="standing lb-row ${name === State.playerName ? 'is-you' : ''}" style="animation-delay:${i * 50}ms">
+        <span class="place">${i + 1}</span>${Art.avatar(name, 34)}
+        <span class="name">${_escHtml(name)}${team}</span>
+        ${streak >= 2 ? `<span class="amount small"><svg class="ico c-fire" style="font-size:16px"><use href="#i-fire"/></svg>${streak}</span>` : ''}
+        ${points ? `<span class="lb-gain">+${points.toLocaleString()}</span>` : ''}
+        <span class="value">${score.toLocaleString()}</span>
+      </div>`;
+  }).join('');
 
   _showLB();
 }
@@ -1607,6 +871,8 @@ function _updateTeamBanner(data) {
   if (sideA) sideA.classList.toggle('my-team', myTeam === 'A');
   if (sideB) sideB.classList.toggle('my-team', myTeam === 'B');
 
+  document.getElementById('tsb-a-face').innerHTML = document.getElementById('tsb-b-face').innerHTML = '';
+
   // Cache in State for next render
   if (names['A']) { State.teamNames = names; }
   if (data.teams) { State.teams = data.teams; }
@@ -1616,10 +882,10 @@ function _updateTeamBanner(data) {
 
 function _onDuelPlayerAnswered(d) {
   if (!d || d.name === State.playerName) return;
-  // Opponent locked in — flash a "LOCKED IN" cue on their HUD side.
+  // Opponent locked in — flash an "Answered" cue on their HUD side.
   const nameB = document.getElementById('tsb-b-name');
   const sideB = document.getElementById('tsb-b');
-  if (nameB) nameB.textContent = '✓ LOCKED IN';
+  if (nameB) nameB.textContent = 'Answered';
   if (sideB) {
     sideB.classList.add('duel-answered');
     setTimeout(() => sideB.classList.remove('duel-answered'), 900);
@@ -1644,12 +910,12 @@ function duelGameReact(emoji) {
 
 /* ── POWER-UPS ───────────────────────────────────────────── */
 
-// Ordered ids + icons mirror the server catalog in powerups.py.
+// Ids and order mirror the server catalog in powerups.py.
 const PU_CATALOG = [
-  { id: 'fifty_fifty',   icon: '➗' },
-  { id: 'time_freeze',   icon: '❄️' },
-  { id: 'double_points', icon: '✨' },
-  { id: 'time_steal',    icon: '⏳', duelOnly: true },
+  { id: 'fifty_fifty',   icon: 'half',   label: '50/50' },
+  { id: 'time_freeze',   icon: 'freeze', label: 'Time freeze' },
+  { id: 'double_points', icon: 'double', label: 'Double points' },
+  { id: 'time_steal',    icon: 'clock',  label: 'Time steal', duelOnly: true },
 ];
 let _puUsedThisQuestion = {};   // id → true (client-side echo of server rule)
 let _puUsedThisDuel     = [];   // ids used across the whole duel (max 2, distinct)
@@ -1663,16 +929,14 @@ function _puRenderBar() {
     (isDuel || !p.duelOnly) && Number(inv[p.id] || 0) > 0
   );
   const show = !!State.user && usable.length > 0 && !Daily.isOn();
-  document.getElementById('game-wrap')?.classList.toggle('has-powerups', show);
   if (!show) { bar.style.display = 'none'; return; }
 
-  bar.classList.toggle('raised', isDuel); // emoji bar owns the bottom slot in duels
   bar.innerHTML = usable.map(p => {
     const disabled = _answered
       || _puUsedThisQuestion[p.id]
       || (isDuel && (_puUsedThisDuel.length >= 2 || _puUsedThisDuel.includes(p.id)));
-    return `<button class="powerup-btn" ${disabled ? 'disabled' : ''} onclick="puUse('${p.id}')">
-      ${p.icon}<span class="powerup-count">×${inv[p.id]}</span>
+    return `<button class="powerup-btn" ${disabled ? 'disabled' : ''} aria-label="${p.label}" onclick="puUse('${p.id}')">
+      <svg class="ico"><use href="#i-${p.icon}"/></svg>${inv[p.id]}
     </button>`;
   }).join('');
   bar.style.display = 'flex';
@@ -1733,11 +997,11 @@ function _onPowerup5050(d) {
   document.querySelectorAll('.option-btn').forEach((btn) => {
     const idx = Number(btn.dataset.idx);
     if (safeRemove.includes(idx)) {
-      btn.style.opacity = '0.15';
-      btn.style.pointerEvents = 'none';
+      btn.classList.add('removed');
+      _setFace(btn, 'sleep');
     }
   });
-  Toast.success('50/50 — two wrong answers removed!');
+  Toast.success('Two wrong answers are gone.');
 }
 
 function _puShiftTimer(deltaMs) {
@@ -1756,14 +1020,14 @@ function _onPowerupFreeze(d) {
   _puShiftTimer((d.seconds || 5) * 1000);
   const wrap = document.getElementById('timer-wrap');
   if (wrap) { wrap.classList.add('timer-freeze-flash'); setTimeout(() => wrap.classList.remove('timer-freeze-flash'), 950); }
-  Toast.success(`❄️ +${d.seconds || 5} SECONDS!`);
+  Toast.success(`${d.seconds || 5} more seconds.`);
 }
 
 function _onPowerupDouble() {
   Sound.powerup('double_points');
   const badge = document.getElementById('powerup-2x-badge');
   if (badge) badge.style.display = 'block';
-  Toast.success('✨ 2X POINTS ARMED — make it count!');
+  Toast.success('Your next right answer counts double.');
 }
 
 function _onPowerupSteal(d) {
@@ -1774,14 +1038,14 @@ function _onPowerupSteal(d) {
   _answerClockStart = answerClock;
   const wrap = document.getElementById('timer-wrap');
   if (wrap) { wrap.classList.add('timer-steal-flash'); setTimeout(() => wrap.classList.remove('timer-steal-flash'), 950); }
-  Toast.error(`⏳ ${(d.from || 'Opponent')} stole ${d.seconds || 5} seconds from you!`);
+  Toast.error(`${d.from || 'Your rival'} took ${d.seconds || 5} seconds from you.`);
   Sound.powerup('time_steal');
 }
 
 function _onPowerupUsed(d) {
   if (!d || d.name === State.playerName) return;
   // Opponent/roommate used a power-up — show who and what for stakes.
-  Toast.info(`${d.icon || '⚡'} ${(d.name || 'A player')} used ${d.label || 'a power-up'}!`);
+  Toast.info(`${d.name || 'A player'} used ${d.label || 'a power-up'}.`);
 }
 
 function _onDuelGameReaction(d) {
@@ -1792,7 +1056,7 @@ function _onDuelGameReaction(d) {
 function _floatDuelGameReaction(emoji, mine) {
   const el = document.createElement('div');
   el.className = 'duel-game-react ' + (mine ? 'mine' : 'theirs');
-  el.textContent = emoji;
+  el.innerHTML = Art.reaction(emoji, mine ? State.playerName : State.duelOpponent || 'Rival', 64);
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1600);
 }
@@ -1801,28 +1065,20 @@ function _updateDuelBanner(scores) {
   const me  = State.playerName;
   const opp = Object.keys(scores).find(n => n !== me)
            || State.duelOpponent
-           || 'OPPONENT';
+           || 'Rival';
   const nameA = document.getElementById('tsb-a-name');
   const ptsA  = document.getElementById('tsb-a-pts');
   const nameB = document.getElementById('tsb-b-name');
   const ptsB  = document.getElementById('tsb-b-pts');
   const sideA = document.getElementById('tsb-a');
-  if (nameA) nameA.textContent = 'YOU';
+  if (nameA) nameA.textContent = 'You';
   if (nameB) nameB.textContent = opp;
   if (ptsA)  ptsA.textContent  = (scores[me]  || 0).toLocaleString();
   if (ptsB)  ptsB.textContent  = (scores[opp] || 0).toLocaleString();
   if (sideA) sideA.classList.add('my-team');
 
-  // Live score-gap chip: always know if you're ahead, behind, or level.
-  const chip = document.getElementById('duel-gap-chip');
-  if (chip) {
-    const gap = (scores[me] || 0) - (scores[opp] || 0);
-    chip.style.display = 'block';
-    chip.classList.remove('ahead', 'behind', 'even');
-    if (gap > 0)      { chip.classList.add('ahead');  chip.textContent = `▲ AHEAD BY ${gap}`; }
-    else if (gap < 0) { chip.classList.add('behind'); chip.textContent = `▼ BEHIND BY ${-gap}`; }
-    else              { chip.classList.add('even');   chip.textContent = '⚡ ALL TIED UP'; }
-  }
+  document.getElementById('tsb-a-face').innerHTML = Art.avatar(me, 36);
+  document.getElementById('tsb-b-face').innerHTML = Art.avatar(opp, 36);
 }
 
 function _showLB() {
@@ -1895,49 +1151,27 @@ async function _onGameOver(data) {
   goTo('results');
 }
 
-/* ── UTILS ───────────────────────────────────────────────── */
-function _setPhaseLabel(label) {
-  const el = document.getElementById('game-phase-label');
-  if (!el) return;
-  el.textContent = label;
-  // Phones only show this line when it says something the screen doesn't
-  el.closest('.game-info-row')?.classList.toggle('alert', label.includes('SUDDEN'));
-}
-
 /* ── LEAVE MODAL ────────────────────────────────────────── */
 function leaveModalOpen() {
+  Sound.click();
   const isSolo = State.playMode === 'solo';
   const isMulti = State.playMode === 'classic' || State.playMode === 'team';
   const isDuel = State.playMode === 'duel';
 
   const items = [];
 
-  if (isMulti && State.user) {
-    items.push('💰 25 coin entry fee (not refunded)');
-  }
+  if (isMulti && State.user) items.push(['coin', 'c-coin', 'Your 25 coin entry']);
   if (isDuel) {
-    items.push('☠️ You forfeit — opponent wins the pot');
-    items.push('🏆 −5 trophies for the loss');
+    items.push(['coin', 'c-coin', 'The duel. Your rival takes the coins']);
+    items.push(['trophy', 'c-trophy', '5 trophies']);
   }
-  if (Daily.isOn()) {
-    items.push("📅 Today's one try. Your score so far is what counts");
-  } else {
-    items.push('📊 All score progress this round');
-  }
-  if (isSolo && !Daily.isOn()) {
-    items.push('💰 Coin rewards for this session');
-  }
-  if (isMulti) {
-    items.push('🏆 Your spot in the winner pool');
-  }
+  if (Daily.isOn()) items.push(['daily', 'c-trophy', "Today's one try. Your score so far is what counts"]);
+  else items.push(['target', 'c-green', 'Your points from this game']);
+  if (isSolo && !Daily.isOn()) items.push(['coin', 'c-coin', 'The coins for this game']);
+  if (isMulti) items.push(['trophy', 'c-trophy', 'Your share of the prize']);
 
-  const box = document.getElementById('leave-warning-items');
-  box.innerHTML = items.map(t => `
-    <div style="display:flex; align-items:center; gap:8px;">
-      <span style="font-family:var(--font-body); font-size:14px; font-weight:700;
-                   color:rgba(255,100,100,0.9);">${t}</span>
-    </div>
-  `).join('');
+  document.getElementById('leave-warning-items').innerHTML = items.map(([icon, color, text]) =>
+    `<div><svg class="ico ${color}"><use href="#i-${icon}"/></svg><span>${text}</span></div>`).join('');
 
   const modal = document.getElementById('leave-modal');
   modal.style.display = 'flex';

@@ -245,7 +245,11 @@ const Art = (() => {
     return block(COLORS[h % COLORS.length], mood || MOODS[(h >>> 8) % MOODS.length], size);
   }
 
-  return { cover, lettering, quickPick, recentTopics, rememberTopic, face, block, avatar };
+  // Duel reactions travel as emoji (the server only allows these) and show as the sender's character
+  const REACTIONS = { '👏': 'happy', '😤': 'think', '🔥': 'wink', '😂': 'grin', '🤯': 'wow' };
+  const reaction = (emoji, name, size) => avatar(name, size, REACTIONS[emoji] || 'happy');
+
+  return { REACTIONS, reaction, cover, lettering, quickPick, recentTopics, rememberTopic, face, block, avatar };
 })();
 
 window.Art = Art;
