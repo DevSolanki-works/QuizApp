@@ -4,7 +4,7 @@ The JSON bank file is bundled at app/data/quick_picks_questions.json.
 If the file is absent (e.g. first deploy before the file was committed),
 is_quick_pick_topic() still returns True for known topics, but
 get_quick_pick_questions() will raise ValueError so the caller falls back
-to Gemini generation. This keeps the app healthy even when the data file
+to AI generation. This keeps the app healthy even when the data file
 is missing rather than crashing the WebSocket handler.
 """
 
@@ -91,7 +91,7 @@ def bank_topics_with_questions(min_count: int = 13) -> list[str]:
     """
     Return canonical topics that actually have at least `min_count` usable
     questions in the bank — the safe pool for modes (like Duels) that draw
-    exclusively from the bank and have no Gemini fallback.
+    exclusively from the bank and have no AI fallback.
     """
     bank = _load_bank()
     return [
@@ -105,7 +105,7 @@ def _load_bank() -> dict[str, list[dict[str, Any]]]:
     Load and validate the Quick Picks bank once per process.
 
     Returns an empty dict if the file does not exist so callers can degrade
-    gracefully to Gemini generation instead of crashing.
+    gracefully to AI generation instead of crashing.
     """
     global _bank_cache, _bank_unavailable
 
@@ -122,7 +122,7 @@ def _load_bank() -> dict[str, list[dict[str, Any]]]:
 
         if not _BANK_PATH.exists():
             logger.warning(
-                "Quick Picks bank not found at %s — falling back to Gemini for static topics",
+                "Quick Picks bank not found at %s — falling back to AI for static topics",
                 _BANK_PATH,
             )
             _bank_unavailable = True
@@ -172,7 +172,7 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
 
     Raises ValueError if the bank is unavailable or the topic has too few
     questions — the caller (websocket.py) catches this and falls back to
-    Gemini generation so the game still starts.
+    AI generation so the game still starts.
 
     The recent-question tracker avoids repeats while enough unseen questions
     remain available. With ≥50 questions per topic this makes consecutive
@@ -186,13 +186,13 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
     rows = bank.get(canonical, [])
     if canonical == "General Knowledge" and len(rows) < count:
         # It has no questions of its own; a mix of every other topic is what
-        # general knowledge means, and keeps this free topic off Gemini.
+        # general knowledge means, and keeps this free topic off the AI.
         rows = [row for topic_rows in bank.values() for row in topic_rows]
 
     if len(rows) < count:
         raise ValueError(
             f"Quick Picks topic '{canonical}' has {len(rows)} questions, need {count}. "
-            "Falling back to Gemini."
+            "Falling back to AI."
         )
 
     with _lock:
