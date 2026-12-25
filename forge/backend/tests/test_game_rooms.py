@@ -144,7 +144,7 @@ def test_a_generation_that_times_out_costs_the_host_nothing(client, monkeypatch)
 
     from app.services import ai, tickets
 
-    async def never(topic):
+    async def never(topic, known):
         await asyncio.sleep(5)
         yield
 

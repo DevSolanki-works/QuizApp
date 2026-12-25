@@ -13,6 +13,7 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `04_wallets.sql` | Adds `player_wallets`, where the server keeps the real balances. Apps can't read or change it. The leaderboard row becomes a copy. | **Before** deploying the server with `WALLETS_IN_DATABASE=true`. Changes nothing until then. |
 | `05_finish_wallets.sql` | Opens a wallet for everyone else, with the balance they have now. | Right after that deploy. |
 | `06_question_reports.sql` | Adds `question_reports`, where the server saves questions players flag as wrong. | Before players get the app version with the report button. Until then the server logs an error and tells the player it was not sent. |
+| `07_question_bank.sql` | Adds the question bank: saved AI questions, what players typed for each topic, and who had which question. | **Before** deploying the server with `QUESTION_BANK=true`. Until then the server logs an error and AI writes every quiz. |
 
 `01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 
@@ -41,6 +42,19 @@ select * from reported_questions;
 
 `source` is `bank` for Quick Picks (fix those in
 `backend/app/data/quick_picks_questions.json`) or the model that wrote it.
+
+## Question bank
+
+AI-written questions are saved in `bank_questions` and reused for players who
+haven't had them. A reported question is left out from the first report on. To
+put it back, or to see how much the bank holds:
+
+```sql
+update bank_questions set reported = false where question = '...';
+select topic, count(*), count(*) filter (where reported) as pulled from bank_questions group by topic order by 2 desc;
+```
+
+If two topics were mixed up, delete the wrong line from `bank_wordings`.
 
 ## Backups
 

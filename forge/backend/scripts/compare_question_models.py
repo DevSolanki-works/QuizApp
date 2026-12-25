@@ -66,7 +66,10 @@ async def main() -> None:
             try:
                 async with client.messages.stream(**ai.quiz_request(topic) | SETTINGS[setting]) as stream:
                     try:
-                        async for q in ai.read_questions(stream):
+                        async for q in ai.read_reply(stream):
+                            if isinstance(q, ai.TopicName):
+                                row["name"] = q.key
+                                continue
                             row["ready"].append(round(time.monotonic() - started, 2))
                             row["questions"].append([q.question, q.options, q.options[q.correct_index]])
                     except ai.UnsuitableTopic:

@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     WALLETS_IN_DATABASE: bool = False
     PROFILE_STORE_PATH: str = "app/data/profiles.json"
 
+    # Save AI-written questions and reuse them (needs SUPABASE_SECRET_KEY and
+    # supabase/07_question_bank.sql). Off means AI writes every custom quiz.
+    QUESTION_BANK: bool = False
+
     @property
     def supabase_server_key(self) -> str:
         """Key for server-only tables; the public key until the secret one is set."""
