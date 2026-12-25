@@ -1,13 +1,16 @@
-"""Question sourcing, the second try, and reporting a wrong question."""
+"""Question sourcing, writing with AI, and reporting a wrong question."""
 
 import asyncio
 import json
+import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from app.core.sanitize import validate_topic
 from app.routers import websocket as ws
-from app.services import ai, quick_picks
+from app.services import ai, quick_picks, tickets
 from tests.test_game_rooms import answer, make_room, start, until
 
 
@@ -27,72 +30,216 @@ def test_bank_answers_are_spread_over_all_four_positions():
     assert min(seen) > 90  # 150 each on average; the first position used to get about 50
 
 
-def quiz(count=12):
-    return json.dumps([
-        {"fact": "f", "question": f"Q{i}?", "answer": f"right{i}", "wrong": ["x", "y", "z"]}
-        for i in range(count)
-    ])
+def quiz(first=0, count=12):
+    return "".join(
+        json.dumps({"fact": "f", "question": f"Q{i}?", "answer": f"right{i}", "wrong": ["x", "y", "z"]}) + "\n"
+        for i in range(first, first + count)
+    )
+
+
+class FakeStream:
+    """A streamed reply: text parts, exceptions to raise and seconds to wait."""
+
+    def __init__(self, parts, stop_reason):
+        self.parts, self.stop_reason = parts, stop_reason
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    @property
+    async def text_stream(self):
+        for part in self.parts:
+            if isinstance(part, Exception):
+                raise part
+            if isinstance(part, (int, float)):
+                await asyncio.sleep(part)
+            else:
+                yield part
+
+    async def get_final_message(self):
+        return SimpleNamespace(stop_reason=self.stop_reason)
 
 
 @pytest.fixture
-def gemini(monkeypatch):
-    """Fake Gemini: each reply in turn is text, an exception or a delay in seconds."""
-    asked, replies = [], []
+def claude(monkeypatch):
+    """Fake Claude. Returns the requests made and the replies to give, in order."""
+    requests, replies = [], []
 
-    async def ask(_client, model, *_args, **_kwargs):
-        asked.append(model)
-        reply = replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        if isinstance(reply, (int, float)):
-            await asyncio.sleep(reply)
-        return reply, {}
+    class Client:
+        def __init__(self, **_):
+            self.messages = self
 
-    monkeypatch.setattr(ai, "ask_gemini", ask)
-    monkeypatch.setattr(ai, "ATTEMPT_TIMEOUTS", (0.05, 0.05))
-    monkeypatch.setattr(ai.settings, "GEMINI_API_KEY", "test")
-    monkeypatch.setattr(ai.settings, "GEMINI_MODEL", "main")
-    return asked, replies
+        async def __aenter__(self):
+            return self
 
+        async def __aexit__(self, *_):
+            return False
 
-def test_a_good_reply_is_not_paid_for_twice(gemini):
-    asked, replies = gemini
-    replies.append(quiz())
-    qs = asyncio.run(ai.generate_questions("Anything"))
-    assert asked == ["main"] and len(qs) == 10
-    assert all(q.options[q.correct_index].startswith("right") and q.source == "main" for q in qs)
+        def stream(self, **request):
+            requests.append(request["messages"][0]["content"])
+            reply = replies.pop(0)
+            parts, stop_reason = reply if isinstance(reply, tuple) else (reply, "end_turn")
+            return FakeStream(parts, stop_reason)
 
-
-@pytest.mark.parametrize("failure", [
-    RuntimeError("HTTP 503: busy"), httpx.ConnectError("down"), 5, quiz()[:200], quiz(9), "{}",
-], ids=["busy", "network", "slow", "cut off", "too few", "wrong shape"])
-def test_a_failed_try_is_repeated(gemini, failure):
-    asked, replies = gemini
-    replies.extend([failure, quiz()])
-    qs = asyncio.run(ai.generate_questions("Anything"))
-    assert asked == ["main", "main"]
-    assert len(qs) == 10 and qs[0].source == "main"
+    monkeypatch.setattr(ai.anthropic, "AsyncAnthropic", Client)
+    monkeypatch.setattr(ai, "FIRST_QUESTION_SECONDS", 0.05)
+    monkeypatch.setattr(ai, "NEXT_QUESTION_SECONDS", 0.05)
+    monkeypatch.setattr(ai.settings, "ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(ai.settings, "ANTHROPIC_MODEL", "haiku")
+    return requests, replies
 
 
-def test_two_failed_tries_are_an_error(gemini):
-    asked, replies = gemini
-    replies.extend([RuntimeError("no"), RuntimeError("no")])
+def write(topic="Anything"):
+    async def collect():
+        return [q async for q in ai.write_questions(topic) if not isinstance(q, ai.TopicName)]
+
+    return asyncio.run(collect())
+
+
+def test_a_good_reply_is_not_paid_for_twice(claude):
+    requests, replies = claude
+    text = quiz()
+    replies.append([text[i:i + 7] for i in range(0, len(text), 7)])  # lines arrive in pieces
+    qs = write()
+    assert requests == ["TOPIC: Anything"]
+    assert [q.options[q.correct_index] for q in qs] == [f"right{i}" for i in range(10)]
+    assert all(q.source == "haiku" for q in qs)
+
+
+@pytest.mark.parametrize("ending", [
+    [RuntimeError("connection lost")], [5], [quiz(3, 1)[:30]], [quiz(0, 3)],
+], ids=["dropped", "stalled", "cut off", "repeats itself"])
+def test_a_second_request_asks_only_for_what_is_missing(claude, ending):
+    requests, replies = claude
+    replies.extend([[quiz(0, 3), *ending], [quiz(1)]])
+    qs = write()
+    assert len({q.question for q in qs}) == 10
+    assert len(requests) == 2 and "Q0?\nQ1?\nQ2?" in requests[1]
+
+
+def test_failing_every_time_is_an_error(claude):
+    requests, replies = claude
+    replies.extend([[RuntimeError("no")]] * ai.ATTEMPTS)
     with pytest.raises(RuntimeError):
-        asyncio.run(ai.generate_questions("Anything"))
-    assert asked == ["main", "main"]
+        write()
+    assert len(requests) == ai.ATTEMPTS
 
 
-def test_both_attempts_fit_in_the_start_timeout():
-    assert sum(ai.ATTEMPT_TIMEOUTS) < ws.GENERATION_TIMEOUT_SECONDS
+@pytest.mark.parametrize("reply", [['{"unsuitable": true}'], ([], "refusal")], ids=["declined", "blocked"])
+def test_an_unsuitable_topic_is_not_tried_again(claude, reply):
+    requests, replies = claude
+    replies.append(reply)
+    with pytest.raises(ai.UnsuitableTopic):
+        write()
+    assert len(requests) == 1
 
 
-def test_unusable_questions_are_skipped():
-    items = json.loads(quiz(10)) + [
-        "text", {"question": "Q?", "answer": "a", "wrong": ["b", "c"]},
-        {"question": "Q?", "answer": "a", "wrong": ["A", "b", "c"]},
-        {"question": "Q?", "answer": "All of the above", "wrong": ["a", "b", "c"]},
+def test_unusable_lines_are_skipped(claude):
+    _, replies = claude
+    bad = [
+        "```json", "[", "text", "{broken", '{"question": 5, "answer": "a", "wrong": 1}',
+        '{"question": "Q?", "answer": "a", "wrong": ["b", "c"]}',
+        '{"question": "Q?", "answer": "a", "wrong": ["A", "b", "c"]}',
+        '{"question": "Which clan is Sasuke Uchiha from?", "answer": "The Uchiha", "wrong": ["b", "c", "d"]}',
+        '{"question": "Q?", "answer": "All of the above", "wrong": ["a", "b", "c"]}',
     ]
-    assert len(ai.parse_quiz(json.dumps(items[::-1]))) == 10
+    replies.append(["\n".join(bad) + "\n" + quiz(0, 10).replace("}\n", "},\n") + "]\n```"])
+    assert len(write()) == 10
+
+
+def custom_game(sock, topic="Volcanoes"):
+    sock.send_json({"action": "start_game", "topic": topic, "mode": "medium"})
+
+
+def play(sock):
+    """Answer every question and return their texts and the final result."""
+    texts = []
+    while True:
+        msg = sock.receive_json()
+        assert msg["type"] != "ERROR", msg
+        if msg["type"] == "QUESTION":
+            texts.append(msg["data"]["text"])
+            answer(sock)
+        elif msg["type"] == "GAME_OVER":
+            return texts, msg["data"]
+
+
+def test_the_game_starts_while_later_questions_are_still_being_written(client, claude, monkeypatch):
+    _, replies = claude
+    monkeypatch.setattr(ai, "NEXT_QUESTION_SECONDS", 5)
+    # The second question comes later than the first round takes to play.
+    replies.append([quiz(0, 1), 1, quiz(1, 11)])
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
+        started = time.monotonic()
+        custom_game(sock)
+        assert until(sock, "GAME_STARTING")["total_questions"] == 10
+        assert until(sock, "QUESTION")["text"] == "Q0?"
+        assert time.monotonic() - started < 0.8
+        answer(sock)
+        texts, result = play(sock)
+    assert texts == [f"Q{i}?" for i in range(1, 10)]
+    assert result["total_questions"] == 10
+    assert tickets.get_tickets("u1")["free_generations_used_today"] == 1
+
+
+def test_a_quiz_that_breaks_off_is_finished_from_the_bank_and_refunded(client, claude):
+    _, replies = claude
+    replies.extend([[quiz(0, 2), RuntimeError("no")], [5], [5]])
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
+        custom_game(sock)
+        texts, result = play(sock)
+    assert texts[:2] == ["Q0?", "Q1?"] and len(set(texts)) == 10
+    assert result["total_questions"] == 10
+    assert tickets.get_tickets("u1")["free_generations_used_today"] == 0
+
+
+@pytest.mark.parametrize("topic, reply, message", [
+    ("Volcanoes", ['{"unsuitable": true}'], "another one"),
+    ("hentai quiz", None, "another one"),
+    ("Volcanoes", [RuntimeError("down")], "Try again"),
+], ids=["AI declines", "blocked word", "AI down"])
+def test_a_quiz_that_cannot_start_leaves_players_in_the_lobby_for_free(client, claude, topic, reply, message):
+    requests, replies = claude
+    if reply:
+        replies.extend([reply] * ai.ATTEMPTS)
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
+        custom_game(sock, topic)
+        while (msg := sock.receive_json())["type"] != "ERROR":
+            assert msg["type"] not in ("GAME_STARTING", "QUESTION")
+        assert message in msg["data"]["message"]
+        assert bool(requests) == bool(reply)
+        start(sock)  # and the next game works
+    assert tickets.get_tickets("u1")["free_generations_used_today"] == 0
+
+
+def test_a_slow_start_shows_the_loading_screen(client, claude, monkeypatch):
+    _, replies = claude
+    monkeypatch.setattr(ai, "FIRST_QUESTION_SECONDS", 5)
+    monkeypatch.setattr(ws, "LOADING_SCREEN_AFTER_SECONDS", 0.05)
+    replies.append([0.5, quiz()])
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as sock:
+        custom_game(sock)
+        started = time.monotonic()
+        until(sock, "GAME_STARTING")
+        assert time.monotonic() - started < 0.4
+        until(sock, "QUESTION")
+
+
+@pytest.mark.parametrize("topic", ["Suicide Squad", "World War 2", "Essex", "Breaking Bad", "Moby-Dick", "Drugs in sport"])
+def test_ordinary_topics_are_not_blocked(topic):
+    assert validate_topic(topic) == (topic, None)
+
+
+@pytest.mark.parametrize("topic", ["Porn stars", "how to make a pipe bomb", "NSFW anime"])
+def test_adult_and_harmful_topics_are_blocked(topic):
+    assert validate_topic(topic)[1]
 
 
 def test_player_can_report_a_question_once_its_answer_is_shown(client, monkeypatch):

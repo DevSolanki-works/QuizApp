@@ -5,7 +5,6 @@ FastAPI application entry point.
 import asyncio
 import json
 import logging
-import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -20,7 +19,6 @@ from app.routers import push as push_router               # Push notifications
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 # ── Firebase Admin init (push notifications) ──────────────────────────────
 # Guarded so a missing/empty credential (e.g. local dev without the secret)

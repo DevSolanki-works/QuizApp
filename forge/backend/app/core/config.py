@@ -16,11 +16,12 @@ class Settings(BaseSettings):
     Add new env vars here — never hardcode secrets in source files.
     """
 
-    # Gemini API key — optional for local fallback mode.
-    GEMINI_API_KEY: str = ""
+    # Claude API key. Without one, custom topics get a few fixed questions.
+    ANTHROPIC_API_KEY: str = ""
 
-    # Chosen for its price. Ask the owner before moving to a dearer model.
-    GEMINI_MODEL: str = "gemini-2.5-flash-lite"
+    # Chosen for its price, and because Anthropic allows apps used by
+    # teenagers. Ask the owner before moving to another model.
+    ANTHROPIC_MODEL: str = "claude-haiku-5-5"
 
     # Milestone 17: Google Auth
     GOOGLE_CLIENT_ID: str = ""
@@ -59,6 +60,10 @@ class Settings(BaseSettings):
     # below, which Cloud Run wipes with every new instance: local runs only.
     WALLETS_IN_DATABASE: bool = False
     PROFILE_STORE_PATH: str = "app/data/profiles.json"
+
+    # Save AI-written questions and reuse them (needs SUPABASE_SECRET_KEY and
+    # supabase/07_question_bank.sql). Off means AI writes every custom quiz.
+    QUESTION_BANK: bool = False
 
     @property
     def supabase_server_key(self) -> str:

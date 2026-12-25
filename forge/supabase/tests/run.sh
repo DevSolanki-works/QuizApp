@@ -24,3 +24,7 @@ done
 # Adds only new things, so there is nothing to undo.
 sql -f "$here/../06_question_reports.sql" -f "$here/after_06.sql"
 echo "ok: question reports"
+# The bank needs wallets, which the last round undid.
+sql -f "$here/../04_wallets.sql" -f "$here/../05_finish_wallets.sql" >/dev/null
+sql -f "$here/../07_question_bank.sql" -f "$here/after_07.sql"
+echo "ok: question bank"

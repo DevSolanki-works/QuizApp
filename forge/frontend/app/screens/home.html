@@ -573,13 +573,22 @@
     color: rgba(255,255,255,0.75); line-height: 1.4;
   }
 
-  @media (max-width: 390px), (max-height: 760px) {
+  /* Narrow phones: only the top bar runs out of width */
+  @media (max-width: 390px) {
     .h-topbar { padding: 10px 12px 8px; }
     .h-profile { gap: 8px; }
     .h-avatar { width: 34px; height: 34px; }
     .h-topbar-right { gap: 4px; }
     .h-currency-pill { padding: 4px 6px; }
+  }
 
+  /* Tall phones: spread the sections over the free height */
+  @media (max-width: 699px) and (min-height: 761px) {
+    .h-main { justify-content: space-between; }
+  }
+
+  /* Short screens: tighten everything so it fits */
+  @media (max-height: 760px) {
     .h-main { padding: 14px 12px 10px; gap: 10px; }
     .h-forge-title { font-size: 24px; letter-spacing: 5px; }
     .h-forge-sub { letter-spacing: 0.5px; }
@@ -1646,29 +1655,11 @@ async function hJoinRoomConfirm() {
     Toast.error('Enter a 4-character room code!');
     return;
   }
-  const name = ensurePlayerName();
 
   const btn = document.getElementById('h-join-btn');
   if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
-
   try {
-    const room = await API.getRoom(code);
-    if (room.play_mode === 'solo') { Toast.error('Solo rooms are private.'); return; }
-    State.playerName  = name;
-    State.roomCode    = code;
-    State.isHost      = false;
-    State.playMode    = room.play_mode || 'classic';
-    State.resultStats = null;
-    State.teams       = room.teams      || {};
-    State.teamNames   = room.team_names || { A: 'Red Dragons', B: 'Blue Phoenix' };
-    State.teamScores  = {};
-    Session.save();
-    hJoinOverlayClose();
-    WS.connect(State.roomCode, State.playerName);
-    await goTo('lobby');
-  } catch (e) {
-    console.error(e);
-    Toast.error('Room not found. Check the code!');
+    if (await Invite.join(code)) hJoinOverlayClose();
   } finally {
     if (btn) { btn.textContent = 'JOIN ▶︎'; btn.disabled = false; }
   }

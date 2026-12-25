@@ -84,6 +84,8 @@
   <script src="analytics.js"></script>
   <script src="sound.js"></script>
   <script src="push.js"></script>
+  <script src="invite.js"></script>
+  <script src="review.js"></script>
 
   <style>
     /* ══════════════════════════════════════════════════════
@@ -2253,6 +2255,10 @@ function waitForSupabase(timeoutMs = 3000) {
 
     _dismissSplash();
 
+    // Opened from a friend's invite link? Join their room. Not awaited: the
+    // server can take a while to wake up, and the prompts below don't need it.
+    Invite.init();
+
     // ── ATT (iOS only) — must resolve BEFORE any AdMob init/ad request. ──
     // On Android or web this is an instant no-op (see _maybeRunATTFlow).
     // Splash is already dismissed by this point (above), so this can take
@@ -2345,7 +2351,7 @@ function waitForSupabase(timeoutMs = 3000) {
   </style>
   <div class="ns-wrap">
     <div class="ns-title">🏆 FORGE — AI Trivia Showdown</div>
-    <p class="ns-body">Forge is a free, real-time multiplayer trivia game powered by Google Gemini AI. JavaScript is required to play. Please enable JavaScript in your browser to continue.</p>
+    <p class="ns-body">Forge is a free, real-time multiplayer trivia game powered by AI. JavaScript is required to play. Please enable JavaScript in your browser to continue.</p>
     <div class="ns-links">
       <a href="/about.html">About</a>
       <a href="/privacy.html">Privacy Policy</a>

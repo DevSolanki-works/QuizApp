@@ -2,7 +2,8 @@
  * sound.js — music and sound effects for Forge
  *
  * The files in audio/ are built by forge/tools/audio/make_audio.py. They are
- * Forge's own, so there is no licence to track.
+ * Forge's own, so there is no licence to track. The sounds in TONES are the
+ * app's original ones, which Dev chose to keep; they are played live.
  *
  * Screens say what happened (Sound.correct(), Sound.win()) and never touch the
  * audio context. Only two settings matter here: sfxEnabled and bgmEnabled,
@@ -19,14 +20,23 @@ const MUSIC_SECONDS = { menu: 40, game: 32 };
 const MUSIC_LEVEL = { menu: 0.42, game: 0.3 };
 const MUSIC_FADE_S = 0.6;
 
-/** Semitones the "correct" chime climbs per answer in a streak (D pentatonic). */
-const STREAK_STEPS = [0, 2, 4, 7, 9, 12];
-
 const EFFECTS = [
-  'tap', 'lock', 'question', 'tick', 'spin', 'correct', 'wrong', 'timeup',
-  'streak', 'join', 'start', 'alert', 'reward', 'buy', 'win', 'finish', 'lose',
-  'fifty', 'freeze', 'double', 'steal',
+  'question', 'tick', 'spin', 'wrong', 'timeup', 'streak', 'join', 'alert',
+  'buy', 'win', 'finish', 'lose', 'fifty', 'freeze', 'double', 'steal',
 ];
+
+/** Notes as [start s, frequency Hz, length s, volume]. */
+const TONES = {
+  click: { wave: 'sine', notes: [[0, 700, 0.06, 0.22]] },
+  chime: {
+    wave: 'sine',
+    notes: [[0, 523, 0.15, 0.45], [0.10, 659, 0.15, 0.45], [0.20, 784, 0.20, 0.45], [0.32, 1047, 0.35, 0.40]],
+  },
+  start: {
+    wave: 'square',
+    notes: [[0, 523, 0.14, 0.28], [0.14, 659, 0.14, 0.28], [0.28, 784, 0.14, 0.28], [0.42, 1047, 0.14, 0.28]],
+  },
+};
 
 const Sound = {
   _ctx        : null,
@@ -164,23 +174,42 @@ const Sound = {
     if (duck) this._duck(duck);
   },
 
-  _duck(seconds) {
+  _playTones(name, duck = 0) {
+    if (!this.sfxEnabled || !this._unlocked || this._ctx.state !== 'running') return;
+    const { wave, notes } = TONES[name];
+    const now = this._ctx.currentTime;
+    notes.forEach(([at, freq, length, volume]) => {
+      const osc = this._ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.value = freq;
+      const gain = this._ctx.createGain();
+      gain.gain.setValueAtTime(volume, now + at);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + at + length);
+      osc.connect(gain);
+      gain.connect(this._masterGain);
+      osc.start(now + at);
+      osc.stop(now + at + length + 0.02);
+    });
+    // These are in C and the music is in D, so it drops almost out of the way.
+    if (duck) this._duck(duck, 0.08);
+  },
+
+  _duck(seconds, to = 0.35) {
     const level = this._musicBus.gain;
     const now = this._ctx.currentTime;
     level.cancelScheduledValues(now);
-    level.setTargetAtTime(0.35, now, 0.03);
+    level.setTargetAtTime(to, now, 0.03);
     level.setTargetAtTime(1, now + seconds, 0.25);
   },
 
-  click()      { this._play('tap'); },
-  lock()       { this._play('lock'); },
+  click()      { this._playTones('click'); },
   question()   { this._play('question'); },
   playerJoin() { this._play('join'); },
-  gameStart()  { this._play('start', { duck: 0.9 }); },
+  gameStart()  { this._playTones('start', 0.6); },
   alert()      { this._play('alert', { duck: 1 }); },
   wrong()      { this._play('wrong', { duck: 0.4 }); },
   timeUp()     { this._play('timeup', { duck: 0.5 }); },
-  reward()     { this._play('reward', { duck: 1 }); },
+  reward()     { this._playTones('chime', 0.7); },
   buy()        { this._play('buy', { duck: 0.4 }); },
   win()        { this._play('win', { duck: 2 }); },
   lose()       { this._play('lose', { duck: 1.6 }); },
@@ -191,14 +220,10 @@ const Sound = {
     this._play('tick', { semitones: Math.max(0, 5 - secondsLeft) * 0.5 });
   },
 
-  /** Each answer in a streak chimes higher; every third one gets a flourish. */
+  /** Every third answer in a streak gets a flourish. */
   correct(streak = 1) {
-    if (streak >= 3 && streak % 3 === 0) {
-      this._play('streak', { duck: 0.8 });
-      return;
-    }
-    const step = Math.min(Math.max(streak, 1), STREAK_STEPS.length) - 1;
-    this._play('correct', { semitones: STREAK_STEPS[step], duck: 0.5 });
+    if (streak >= 3 && streak % 3 === 0) this._play('streak', { duck: 0.8 });
+    else                                 this._playTones('chime', 0.7);
   },
 
   /** @param {string} id — power-up id from powerups.py */

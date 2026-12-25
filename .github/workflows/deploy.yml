@@ -70,7 +70,7 @@ jobs:
             --platform managed \
             --region us-central1 \
             --allow-unauthenticated \
-            --set-env-vars GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},GEMINI_MODEL=gemini-2.5-flash-lite,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false,WALLETS_IN_DATABASE=true \
+            --set-env-vars ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }},ANTHROPIC_MODEL=claude-haiku-5-5,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false,WALLETS_IN_DATABASE=true,QUESTION_BANK=true \
             --update-secrets FIREBASE_SERVICE_ACCOUNT_JSON=FIREBASE_SERVICE_ACCOUNT_JSON:latest,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest \
             --min-instances 0 \
             --max-instances 1 \

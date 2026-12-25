@@ -199,6 +199,17 @@
     to   { transform: translate(-50%, -140px) scale(1.25); opacity: 0; }
   }
   .duel-rematch-note { font-family: var(--font-pixel); font-size: 9px; color: rgba(255,255,255,0.7); text-align: center; letter-spacing: 0.5px; line-height: 2; }
+
+  /* Tablet landscape: use the width */
+  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    .results-main-content { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+    #team-winner-section, #duel-result-section { grid-column: 1 / -1; }
+    #classic-podium-wrap { grid-column: 1; grid-row: 3; }
+    .my-result-card { grid-column: 1; grid-row: 4; }
+    .results-lb-card { grid-column: 2; grid-row: 3 / span 2; }
+    .results-actions { max-width: 640px; }
+    .results-header { padding: 14px 0 4px; }
+  }
 </style>
 
 <div class="results-wrap" id="results-wrap">
@@ -429,7 +440,24 @@ function onResultsShow() {
   }
   _watchForReturningPlayers();
   _renderEconomyResult();
+  Review.gameFinished(_iWonThisGame());
   setTimeout(() => { if (State.currentScreen !== 'game') Sound.startBgMusic(); }, 2200);
+}
+
+/** A good moment to ask for a rating. Solo has no opponent, so 7 in 10 right counts. */
+function _iWonThisGame() {
+  const me     = State.playerName;
+  const stats  = State.resultStats || {};
+  const scores = State.scores || {};
+  const beatsAll = (mine, all) => all.length > 1 && mine > 0 && all.every(s => s <= mine);
+  if (State.playMode === 'solo') return Number(stats.accuracy_percentages?.[me] || 0) >= 70;
+  if (State.playMode === 'duel') return stats.duel_winner === me;
+  if (State.playMode === 'team') {
+    const teams = State.teamScores || {};
+    const mine  = teams[(State.teams || {})[me]] || 0;
+    return beatsAll(mine, Object.values(teams)) && new Set(Object.values(teams)).size > 1;
+  }
+  return beatsAll(scores[me] || 0, Object.values(scores));
 }
 
 /* ── SINGLE UNIFIED EXIT INTERSTITIAL ──────────────────────────────────

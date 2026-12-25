@@ -1,15 +1,17 @@
 """
-Builds every sound and music loop in Forge from scratch.
+Builds Forge's music and most of its sound effects from scratch. The button
+tap, correct, reward and game start sounds are played live by sound.js.
 
 Nothing here is sampled or downloaded: each note is calculated below, so the
 app owns its audio outright and there is no licence to track.
 
     pip install numpy scipy        (ffmpeg must be on PATH)
     python make_audio.py           -> writes ../../frontend/app/audio/*.mp3
-    python make_audio.py tap win   -> only those
+    python make_audio.py buy win   -> only those
 
 Everything is in D major / B minor, so an effect never clashes with the music
-playing under it. Keep that rule when adding a sound.
+playing under it (the live ones are older and in C). Keep that rule when adding
+a sound.
 """
 
 import subprocess
@@ -213,15 +215,11 @@ class Loop:
 # ── Effects ─────────────────────────────────────────────────────────────
 
 def tap():
+    """Part of buy(). The button tap itself is a tone in sound.js."""
     t = t_axis(0.07)
     body = np.sin(sweep(900, 520, 0.07, 0.4)) * np.exp(-t * 75)
     knock = bandpass(rng.standard_normal(len(t)), 1500, 5000) * np.exp(-t * 260)
     return edges(body + 0.35 * knock, 0.001, 0.01)
-
-
-def lock():
-    """Answer chosen: a firmer, two-part version of tap."""
-    return room(mix(0.22, (0, 0.8, tap()), (0.045, 0.7, marimba(hz("D5"), 0.17, 0.8))), 0.08, 0.2)
 
 
 def question():
@@ -242,15 +240,6 @@ def spin():
     x = np.sin(2 * np.pi * 1500 * t) * np.exp(-t * 170)
     x += 0.6 * bandpass(rng.standard_normal(len(t)), 2000, 7000) * np.exp(-t * 260)
     return edges(x, 0.0008, 0.008)
-
-
-def correct():
-    return room(mix(
-        0.75,
-        (0.00, 0.75, marimba(hz("A5"), 0.4, 0.7)),
-        (0.09, 1.00, marimba(hz("D6"), 0.6, 0.7)),
-        (0.09, 0.35, bell(hz("D6"), 0.65, 0.5)),
-    ), 0.16)
 
 
 def wrong():
@@ -279,15 +268,6 @@ def join():
     return room(mix(0.4, (0, 0.8, marimba(hz("D5"), 0.3)), (0.08, 0.9, marimba(hz("A5"), 0.32))), 0.14)
 
 
-def start():
-    layers = [(i * 0.11, 0.8, marimba(hz(n), 0.5, 0.8)) for i, n in enumerate(("D5", "A4", "D5"))]
-    for n, level in (("D5", 0.5), ("F#5", 0.45), ("A5", 0.55), ("D6", 0.35)):
-        layers.append((0.36, level, marimba(hz(n), 0.75, 0.7)))
-        layers.append((0.36, level * 0.4, keys(hz(n), 0.8)))
-    layers += [(0, 0.5, kick()), (0.36, 0.8, kick()), (0.12, 0.25, whoosh(0.24, 400, 6000))]
-    return room(mix(1.2, *layers), 0.2, 0.5)
-
-
 def alert():
     """Sudden death and final stretch: B minor, low, with a hit."""
     layers = [(0, 1.0, kick()), (0.22, 1.0, kick()), (0.0, 0.35, whoosh(0.5, 200, 3000))]
@@ -295,13 +275,6 @@ def alert():
         layers += [(0, 0.5, pluck(hz(n), 0.3)), (0.22, 0.5, pluck(hz(n), 0.3)), (0.44, 0.45, keys(hz(n), 0.8, 1.6))]
     layers += [(0.44, 0.45, marimba(hz("D5"), 0.6, 0.9))]
     return room(mix(1.2, *layers), 0.2, 0.5)
-
-
-def reward():
-    notes = ("A5", "D6", "E6", "F#6", "A6")
-    layers = [(i * 0.065, 0.55, bell(hz(n), 0.8, 0.45)) for i, n in enumerate(notes)]
-    layers += [(0.33, 0.5, marimba(hz("D6"), 0.6)), (0.33, 0.3, bell(hz("D6"), 0.9))]
-    return room(mix(1.2, *layers), 0.18, 0.5)
 
 
 def buy():
@@ -467,9 +440,9 @@ def music_game():
 
 # Peak level in dB. This is the effects' balance against each other.
 EFFECTS = {
-    tap: -13, lock: -10, question: -15, tick: -12, spin: -15,
-    correct: -5, wrong: -7, timeup: -8, streak: -5, join: -9, start: -5,
-    alert: -4, reward: -6, buy: -8, win: -3, finish: -5, lose: -6,
+    question: -15, tick: -12, spin: -15,
+    wrong: -7, timeup: -8, streak: -5, join: -9,
+    alert: -4, buy: -8, win: -3, finish: -5, lose: -6,
     fifty: -8, freeze: -8, double: -7, steal: -7,
 }
 MUSIC = {music_menu: "128k", music_game: "128k"}
