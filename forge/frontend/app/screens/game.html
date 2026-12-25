@@ -110,15 +110,7 @@
   .report-btn { display: none; justify-self: center; min-height: 44px; padding: 0 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
   .revealed .report-btn { display: block; }
   .report-btn:disabled { text-decoration: none; }
-  .duel-emoji-bar { display: none; justify-content: center; gap: 14px; margin-bottom: 14px; }
-  .duel-emoji-bar.cooling { opacity: 0.4; pointer-events: none; }
-  .duel-emoji-btn { padding: 2px; transition: transform 0.1s; }
-  .duel-emoji-btn:active { transform: scale(0.85); }
-  .duel-game-react { position: fixed; z-index: 600; bottom: 26%; pointer-events: none; animation: react-float 1.6s ease-out forwards; }
-  .duel-game-react > * { zoom: var(--ui-zoom); }
-  .duel-game-react.mine { left: 14%; }
-  .duel-game-react.theirs { right: 14%; }
-  @keyframes react-float { 0% { transform: translateY(30px) scale(0.4); opacity: 0; } 20% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-120px); opacity: 0; } }
+  .reactions { margin-bottom: 14px; }
 
   /* ── FULL-SCREEN MOMENTS (on <body>) ── */
   .game-flash { position: fixed; inset: 0; z-index: 640; background: var(--red); color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; pointer-events: none; animation: flash-through 2.2s ease both; }
@@ -161,7 +153,7 @@
     .is-duel .option-btn { grid-row: auto; }
     .is-duel .option-btn .face { display: none; }
     .is-duel .game-options-grid { grid-auto-rows: minmax(60px, auto); }
-    .duel-emoji-bar { margin-bottom: 8px; }
+    .reactions { margin-bottom: 8px; }
   }
   @media (min-width: 700px) and (min-height: 700px) and (orientation: portrait) {
     .question-box { min-height: 290px; padding-left: 40px; padding-right: 40px; }
@@ -181,7 +173,7 @@
     /* The two bars share a row */
     .is-duel .game-foot { display: flex; align-items: center; gap: 24px; }
     .is-duel .game-bottom { flex: 1; order: -1; }
-    .duel-emoji-bar { margin-bottom: 0; }
+    .reactions { margin-bottom: 0; }
   }
 </style>
 
@@ -230,7 +222,7 @@
   </div>
 
   <div class="game-foot">
-    <div class="duel-emoji-bar" id="duel-emoji-bar"></div>
+    <div class="reactions" id="duel-emoji-bar"></div>
     <div class="game-bottom">
       <div class="powerup-bar" id="powerup-bar"></div>
       <button class="report-btn" id="report-btn" onclick="gameReportQuestion()"></button>
@@ -402,8 +394,7 @@ function onGameShow() {
   topicEl.textContent = Daily.isOn() ? State.topic : lettering.name;
   topicEl.style.fontFamily = lettering.font;
   document.getElementById('leave-block').innerHTML = Art.avatar(State.playerName, 72, 'sad');
-  document.getElementById('duel-emoji-bar').innerHTML = Object.keys(Art.REACTIONS).map((emoji) =>
-    `<button class="duel-emoji-btn" aria-label="${emoji}" onclick="duelGameReact('${emoji}')">${Art.reaction(emoji, State.playerName, 38)}</button>`).join('');
+  document.getElementById('duel-emoji-bar').innerHTML = Art.reactionButtons('duelGameReact');
   document.getElementById('game-question-card').innerHTML = `
     <div class="game-loading">${Art.block('yellow', 'think', 72)}Getting your questions<div class="dot-loader"><span></span><span></span><span></span></div></div>`;
   document.getElementById('game-options-grid').style.visibility = 'hidden';
@@ -444,6 +435,7 @@ function onGameShow() {
   _answered = false;
   _qIndex   = 0;
   _myStreak = 0;
+  State.bestStreak = 0;
   _hideLB();
   _hideStreak(true);
 
@@ -708,6 +700,7 @@ function _onAnswerReveal(data) {
   // Update local streak from server source-of-truth
   const serverStreak = (data.streaks && data.streaks[State.playerName]) ?? _myStreak;
   _myStreak = serverStreak;
+  State.bestStreak = Math.max(State.bestStreak || 0, _myStreak);
 
   // Sound
   if (didAnswer) {
@@ -900,7 +893,7 @@ function duelGameReact(emoji) {
   const bar = document.getElementById('duel-emoji-bar');
   if (!bar || bar.classList.contains('cooling')) return;
   Sound.click();
-  _floatDuelGameReaction(emoji, true);
+  Art.floatReaction(emoji, State.playerName, true);
   if (State.ws?.readyState === WebSocket.OPEN) {
     WS.send({ action: 'duel_reaction', emoji });
   }
@@ -1050,15 +1043,7 @@ function _onPowerupUsed(d) {
 
 function _onDuelGameReaction(d) {
   if (!d || d.from === State.playerName) return;
-  _floatDuelGameReaction(d.emoji || '👏', false);
-}
-
-function _floatDuelGameReaction(emoji, mine) {
-  const el = document.createElement('div');
-  el.className = 'duel-game-react ' + (mine ? 'mine' : 'theirs');
-  el.innerHTML = Art.reaction(emoji, mine ? State.playerName : State.duelOpponent || 'Rival', 64);
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1600);
+  Art.floatReaction(d.emoji, d.from, false);
 }
 
 function _updateDuelBanner(scores) {

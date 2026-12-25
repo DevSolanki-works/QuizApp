@@ -247,9 +247,21 @@ const Art = (() => {
 
   // Duel reactions travel as emoji (the server only allows these) and show as the sender's character
   const REACTIONS = { '👏': 'happy', '😤': 'think', '🔥': 'wink', '😂': 'grin', '🤯': 'wow' };
-  const reaction = (emoji, name, size) => avatar(name, size, REACTIONS[emoji] || 'happy');
 
-  return { REACTIONS, reaction, cover, lettering, quickPick, recentTopics, rememberTopic, face, block, avatar };
+  /** The row of reactions to send. `handler` is the name of a global function that takes the emoji. */
+  const reactionButtons = (handler) => Object.entries(REACTIONS).map(([emoji, mood]) =>
+    `<button aria-label="${emoji}" onclick="${handler}('${emoji}')">${avatar(State.playerName, 38, mood)}</button>`).join('');
+
+  /** Float a reaction up the screen, on your side or your rival's. */
+  function floatReaction(emoji, name, mine) {
+    const el = document.createElement('div');
+    el.className = `reaction-float ${mine ? 'mine' : 'theirs'}`;
+    el.innerHTML = avatar(name, 64, REACTIONS[emoji] || 'happy');
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+
+  return { reactionButtons, floatReaction, cover, lettering, quickPick, recentTopics, rememberTopic, face, block, avatar };
 })();
 
 window.Art = Art;
