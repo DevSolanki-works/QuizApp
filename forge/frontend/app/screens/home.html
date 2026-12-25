@@ -1646,29 +1646,11 @@ async function hJoinRoomConfirm() {
     Toast.error('Enter a 4-character room code!');
     return;
   }
-  const name = ensurePlayerName();
 
   const btn = document.getElementById('h-join-btn');
   if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
-
   try {
-    const room = await API.getRoom(code);
-    if (room.play_mode === 'solo') { Toast.error('Solo rooms are private.'); return; }
-    State.playerName  = name;
-    State.roomCode    = code;
-    State.isHost      = false;
-    State.playMode    = room.play_mode || 'classic';
-    State.resultStats = null;
-    State.teams       = room.teams      || {};
-    State.teamNames   = room.team_names || { A: 'Red Dragons', B: 'Blue Phoenix' };
-    State.teamScores  = {};
-    Session.save();
-    hJoinOverlayClose();
-    WS.connect(State.roomCode, State.playerName);
-    await goTo('lobby');
-  } catch (e) {
-    console.error(e);
-    Toast.error('Room not found. Check the code!');
+    if (await Invite.join(code)) hJoinOverlayClose();
   } finally {
     if (btn) { btn.textContent = 'JOIN ▶︎'; btn.disabled = false; }
   }

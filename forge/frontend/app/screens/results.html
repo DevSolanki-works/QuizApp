@@ -418,7 +418,24 @@ function onResultsShow() {
   }
   _watchForReturningPlayers();
   _renderEconomyResult();
+  Review.gameFinished(_iWonThisGame());
   setTimeout(() => Sound.startBgMusic(), 1200);
+}
+
+/** A good moment to ask for a rating. Solo has no opponent, so 7 in 10 right counts. */
+function _iWonThisGame() {
+  const me     = State.playerName;
+  const stats  = State.resultStats || {};
+  const scores = State.scores || {};
+  const beatsAll = (mine, all) => all.length > 1 && mine > 0 && all.every(s => s <= mine);
+  if (State.playMode === 'solo') return Number(stats.accuracy_percentages?.[me] || 0) >= 70;
+  if (State.playMode === 'duel') return stats.duel_winner === me;
+  if (State.playMode === 'team') {
+    const teams = State.teamScores || {};
+    const mine  = teams[(State.teams || {})[me]] || 0;
+    return beatsAll(mine, Object.values(teams)) && new Set(Object.values(teams)).size > 1;
+  }
+  return beatsAll(scores[me] || 0, Object.values(scores));
 }
 
 /* ── SINGLE UNIFIED EXIT INTERSTITIAL ──────────────────────────────────

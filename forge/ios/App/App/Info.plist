@@ -72,6 +72,15 @@
 				<string>com.googleusercontent.apps.878124462453-0sl2g1ikoanbgihhb9cirv4fg3fjddht</string>
 			</array>
 		</dict>
+		<!-- Room invites: forgetrivia://join/AB12 -->
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.devsolanki.forge.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>forgetrivia</string>
+			</array>
+		</dict>
 	</array>
 
 	<!-- Apple requires apps showing ads to declare SKAdNetwork identifiers

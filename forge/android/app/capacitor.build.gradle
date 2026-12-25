@@ -10,11 +10,14 @@ android {
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
     implementation project(':capacitor-community-admob')
+    implementation project(':capacitor-community-apple-sign-in')
+    implementation project(':capacitor-community-in-app-review')
     implementation project(':capacitor-firebase-analytics')
     implementation project(':capacitor-firebase-messaging')
+    implementation project(':capacitor-app')
     implementation project(':capacitor-browser')
-    implementation project(':capacitor-community-apple-sign-in')
     implementation project(':capacitor-local-notifications')
+    implementation project(':capacitor-share')
     implementation project(':capawesome-capacitor-app-update')
     implementation project(':capawesome-capacitor-google-sign-in')
 

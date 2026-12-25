@@ -65,6 +65,14 @@
     from { transform: scale(0.5) translateY(10px); opacity: 0; }
     to   { transform: scale(1)   translateY(0);    opacity: 1; }
   }
+  .lobby-invite-btn {
+    margin-top: 4px; padding: 14px 26px; border: none;
+    border-radius: var(--radius-pill); background: var(--yellow); color: var(--text-dark);
+    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
+    box-shadow: 0 4px 0 var(--yellow-dark);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .lobby-invite-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--yellow-dark); }
   .lobby-copy-btn {
     background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
     border-radius: var(--radius-pill); color: rgba(255,255,255,0.7);
@@ -486,6 +494,7 @@
   <div class="lobby-code-section z1" id="lobby-code-section">
     <p class="lobby-code-label">ROOM CODE</p>
     <div class="lobby-code-box" id="lobby-code-box"></div>
+    <button class="lobby-invite-btn" onclick="lobbyInvite()">INVITE FRIENDS</button>
     <button class="lobby-copy-btn" onclick="lobbyCopyCode()">📋 &nbsp;COPY CODE</button>
   </div>
 
@@ -523,7 +532,7 @@
         <span class="players-count-badge" id="lobby-player-count">0 / ∞</span>
       </div>
       <div class="player-list" id="lobby-player-list">
-        <div class="player-empty">Waiting for players to join...<br>Share the room code!</div>
+        <div class="player-empty">Waiting for players to join...<br>Invite your friends!</div>
       </div>
     </div>
 
@@ -1262,7 +1271,7 @@ function _renderPlayerList(players) {
   const countEl = document.getElementById('lobby-player-count');
   if (!listEl) return;
   if (!players || players.length === 0) {
-    listEl.innerHTML = `<div class="player-empty">Waiting for players to join...<br>Share the room code!</div>`;
+    listEl.innerHTML = `<div class="player-empty">Waiting for players to join...<br>Invite your friends!</div>`;
     if (countEl) countEl.textContent = '0 / ∞';
     _updateStartBtns(); return;
   }
@@ -1696,6 +1705,11 @@ function _renderCodeBoxes(code) {
   const box = document.getElementById('lobby-code-box');
   if (!box || !code) return;
   box.innerHTML = code.split('').map(ch => `<div class="lobby-code-digit">${ch}</div>`).join('');
+}
+function lobbyInvite() {
+  Sound.click();
+  if (_isLocked) { Toast.info('This room is locked. The host can unlock it to let friends in.'); return; }
+  Invite.share(State.roomCode);
 }
 function lobbyCopyCode() {
   Sound.click();

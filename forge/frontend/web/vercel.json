@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/join/:code", "destination": "/join.html" }
+  ],
   "headers": [
     {
       "source": "/ads.txt",
