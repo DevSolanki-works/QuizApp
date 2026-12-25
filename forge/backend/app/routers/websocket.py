@@ -134,6 +134,7 @@ EMPTY_GAME_TTL_SECONDS           = 60    # everyone left mid-game
 EMPTY_LOBBY_TTL_SECONDS          = 300   # lobby or results: friends may still come (back)
 LOBBY_DROP_GRACE_SECONDS         = 60    # e.g. the host switched to WhatsApp to share the code
 MISSED_RESULT_SECONDS            = 60    # how long a dropped player can still collect a result
+TEAM_REVEAL_SECONDS              = 3.2   # the app's countdown on the picked topic
 DUEL_VS_SECONDS                  = 3.0   # VS screen time before the topic picker replaces it
 
 # Close codes the app sends when a player deliberately leaves. Anything else is
@@ -2159,7 +2160,11 @@ async def websocket_endpoint(
                     starting_data["team_topics"]    = dict(room.team_topics)
                     starting_data["teams"]          = dict(room.teams)
 
+                announced_at = 0.0
+
                 async def announce() -> None:
+                    nonlocal announced_at
+                    announced_at = time.monotonic()
                     await broadcast(room_code, {"type": "GAME_STARTING", "data": starting_data})
 
                 # ── Questions ─────────────────────────────────────────────
@@ -2182,6 +2187,11 @@ async def websocket_endpoint(
                         await _cancel_start(room)
                         await broadcast(room_code, {"type": "ERROR", "data": {"message": problem}})
                         continue
+
+                if room.play_mode == PlayMode.TEAM and chosen_team_id:
+                    # The app counts down on the picked topic. Hold the first
+                    # question until it's done, or its clock runs unseen.
+                    await asyncio.sleep(max(0.0, announced_at + TEAM_REVEAL_SECONDS - time.monotonic()))
 
                 for p in room.players.values():
                     p.score = 0; p.correct_answers = 0; p.streak = 0

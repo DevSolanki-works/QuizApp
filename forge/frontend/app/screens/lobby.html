@@ -263,6 +263,7 @@ let _isLocked   = false;  // Room lock state
 let _pickFor    = 'room'; // whose topic the picker sets: 'room' (classic and solo), 'A' or 'B'
 let _roomTopic  = '';     // the topic for classic and solo
 let _roomHint   = false;  // came in through Home's Teams button
+let _makingTimer = null;  // Team start: shows the writing screen if the start is slow
 let _pushTimer  = null;   // Debounce for set_team_info
 let _lobbyTutFinalCleanup = null;
 let _lobbyTutStopSync = null;
@@ -417,8 +418,9 @@ function onLobbyShow() {
     if (data.team_names) State.teamNames = data.team_names;
 
     if (State.playMode !== 'solo') lobbyClosePicker();
-    if (_lobbyMode === 'team' && !State.isHost && data.chosen_team_id != null) {
-      // Guests see randomizer reveal then navigate
+    if (_lobbyMode === 'team' && data.chosen_team_id != null) {
+      // Everyone counts down together, on the topic the server picked
+      _hideMaking();
       _showRandomizerResult(data.topic, data.chosen_team_id, data.team_names, () => goTo('game'));
     } else {
       goTo('game');
@@ -428,6 +430,7 @@ function onLobbyShow() {
   WS.on('ERROR', (data) => {
     if (data.closed) { WS.turnedAway(data); return; }
     _hideMaking();
+    _hideRandomizer();
     Toast.error(data.message || 'Something went wrong.');
     _resetStartBtns();  // e.g. not enough coins: let the host try again
   });
@@ -1015,18 +1018,16 @@ function _showMaking(topic) {
   setStatusBar(true);
 }
 function _hideMaking() {
+  clearTimeout(_makingTimer);
   const making = document.getElementById('lobby-making');
   if (!making.classList.contains('visible')) return;
   making.classList.remove('visible');
   if (State.currentScreen === 'lobby') setStatusBar(false);
 }
 
-/** Team start — run randomizer animation then fire start_game */
+/** Team start: flick through the topics, then ask the server to pick one and start. */
 function lobbyStartTeam() {
-  const candidates = [
-    _teamTopics.A.trim() && { topic:_teamTopics.A.trim(), teamId:'A' },
-    _teamTopics.B.trim() && { topic:_teamTopics.B.trim(), teamId:'B' },
-  ].filter(Boolean);
+  const candidates = [_teamTopics.A.trim(), _teamTopics.B.trim()].filter(Boolean);
   if (!candidates.length) { Toast.error('At least one team needs a topic.'); return; }
 
   const btn = document.getElementById('btn-start-team');
@@ -1034,19 +1035,12 @@ function lobbyStartTeam() {
 
   Sound.gameStart();
 
-  // Pick locally for animation (server does its own pick — usually matches)
-  const winner = candidates[Math.floor(Math.random() * candidates.length)];
-
-  _runRandomizerSpin(
-    [_teamTopics.A.trim(), _teamTopics.B.trim()].filter(Boolean),
-    winner.topic,
-    winner.teamId,
-    _teamNames,
-    () => {
-      WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team' });
-      if (!isQuickPickTopic(winner.topic)) _showMaking(winner.topic);
-    }
-  );
+  _runRandomizerSpin(candidates, () => {
+    WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team' });
+    // Ready-made topics start at once. Still waiting means AI is writing one.
+    const typed = candidates.filter(t => !isQuickPickTopic(t));
+    if (typed.length) _makingTimer = setTimeout(() => { _hideRandomizer(); _showMaking(typed.join(' or ')); }, 800);
+  });
 }
 
 /* ─────────────────────────────────────────────────────────── */
@@ -1054,14 +1048,11 @@ function lobbyStartTeam() {
 /* ─────────────────────────────────────────────────────────── */
 
 /**
- * Flick between the teams' covers, slow down on the chosen one, then count down.
+ * Flick between the teams' covers and slow down.
  * @param {string[]} allTopics  - All candidate topics
- * @param {string}   chosen     - The winning topic
- * @param {string}   winTeamId  - 'A' | 'B' | null
- * @param {object}   teamNames  - { A: string, B: string }
- * @param {function} onDone     - Called when the countdown ends
+ * @param {function} onDone     - Called when the covers stop
  */
-function _runRandomizerSpin(allTopics, chosen, winTeamId, teamNames, onDone) {
+function _runRandomizerSpin(allTopics, onDone) {
   const covers = allTopics.map(t => Art.cover(t));
   const box = document.getElementById('rng-window');
   document.getElementById('rng-title').textContent = 'Picking a topic';
@@ -1072,7 +1063,7 @@ function _runRandomizerSpin(allTopics, chosen, winTeamId, teamNames, onDone) {
   const FLIPS = 28;
   let flip = 0, speed = 55;
   (function spin() {
-    if (flip === FLIPS) { _showRandomizerResult(chosen, winTeamId, teamNames, onDone); return; }
+    if (flip === FLIPS) { onDone(); return; }
     box.innerHTML = covers[flip % covers.length];
     flip++;
     Sound.peg();
@@ -1081,7 +1072,12 @@ function _runRandomizerSpin(allTopics, chosen, winTeamId, teamNames, onDone) {
   })();
 }
 
-/** Show the chosen topic and count down. Guests start here: the server has already picked. */
+function _hideRandomizer() {
+  document.getElementById('topic-randomizer-overlay').classList.remove('visible');
+  if (State.currentScreen === 'lobby') setStatusBar(false);
+}
+
+/** Show the topic the server picked and count down. */
 function _showRandomizerResult(topic, winTeamId, teamNames, onDone) {
   const overlay = document.getElementById('topic-randomizer-overlay');
   const winner  = document.getElementById('rng-team-winner');
@@ -1102,8 +1098,7 @@ function _showRandomizerResult(topic, winTeamId, teamNames, onDone) {
   (function tick() {
     count.textContent = `Starting in ${secs}`;
     if (secs <= 0) {
-      overlay.classList.remove('visible');
-      if (State.currentScreen === 'lobby') setStatusBar(false);
+      _hideRandomizer();
       onDone && onDone();
       return;
     }
