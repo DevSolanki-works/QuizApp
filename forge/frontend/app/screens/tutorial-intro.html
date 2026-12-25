@@ -1,110 +1,43 @@
 <!--
-  TUTORIAL INTRO — sign-in-or-guest choice screen.
-  First-ever screen shown on a brand-new install, before the tutorial's
-  single guided game (Stage 3, not yet built) and mode-summary cards
-  (Stage 2, not yet built). This stage only handles the choice + routing.
-
-  Signing in here unlocks a completion reward later; continuing as guest
-  skips straight into the tutorial with no reward at the end (can still
-  sign in anytime afterward from Home, same as any guest).
+  TUTORIAL INTRO — the first screen on a new install: sign in or play as a
+  guest, then a guided first game. Signing in here earns a reward when the
+  tutorial is finished; guests can sign in any time later from Home.
 -->
 <style>
-  .tut-wrap {
-    width: 100%; min-height: 100%;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 40px 24px; gap: 26px; text-align: center;
-  }
-  .tut-icon { font-size: 56px; animation: home-trophy-bob 3s ease-in-out infinite; }
-  @keyframes home-trophy-bob {
-    0%,100% { transform: translateY(0) rotate(-2deg); }
-    50%      { transform: translateY(-8px) rotate(2deg); }
-  }
-  .tut-title {
-    font-family: var(--font-pixel); font-size: 16px;
-    color: var(--white); letter-spacing: 1px; line-height: 1.6;
-  }
-  .tut-sub {
-    font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.65); line-height: 1.7; max-width: 320px;
-  }
-  .tut-choice-card {
-    width: 100%; max-width: 360px; padding: 22px 20px;
-    border-radius: var(--radius-lg);
-    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.15);
-    display: flex; flex-direction: column; gap: 14px;
-  }
-  .tut-perk-row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 10px 12px; border-radius: var(--radius-md);
-    background: rgba(255,217,61,0.08); border: 1px solid rgba(255,217,61,0.22);
-    text-align: left;
-  }
-  .tut-perk-icon { font-size: 18px; flex-shrink: 0; }
-  .tut-perk-text {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.8); line-height: 1.4;
-  }
-  .tut-google-btn-wrap {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 12px;
-    margin-top: 4px;
-  }
-  .tut-native-google-btn {
-    width: 100%; height: 52px; border-radius: var(--radius-pill);
-    background: #FFFFFF; border: none; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-    font-family: var(--font-body); font-size: 15px; font-weight: 800; color: #1A1A2E;
-    box-shadow: 0 4px 0 rgba(0,0,0,0.25);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, box-shadow 0.1s;
-  }
-  .tut-native-google-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.25); }
-  .tut-native-apple-btn {
-    width: 100%; height: 52px; border-radius: var(--radius-pill);
-    background: #000000; border: none; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-    font-family: var(--font-body); font-size: 15px; font-weight: 800; color: #FFFFFF;
-    box-shadow: 0 4px 0 rgba(0,0,0,0.55);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, box-shadow 0.1s;
-  }
-  .tut-native-apple-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.55); }
-  .tut-guest-btn {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.6); background: none; border: none;
-    cursor: pointer; padding: 10px; letter-spacing: 0.5px;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .tut-guest-btn:active { color: rgba(255,255,255,0.7); }
+  /* Navy all the way up, like the launch screen it follows */
+  #screen-tutorial-intro { background: var(--navy); color: #fff; }
+  .tut-top { flex: 1; min-height: 0; padding: 20px var(--pad); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
+  .tut-blocks { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
+  .tut-top .splash-name { font-size: 60px; }
+  .tut-top p { font-size: 18px; max-width: 300px; }
+  .tut-gift { justify-content: center; gap: 9px; font-weight: 600; }
+  .tut-gift .ico { font-size: 24px; color: var(--yellow); }
+  #tut-google-btn-container { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .tut-login { --edge: #A9B6E3; background: #fff; color: var(--ink); }
+  .tut-apple { background: #000; color: #fff; --edge: #55555c; }
+  .tut-foot { width: 100%; max-width: 520px; align-self: center; }
+  .tut-foot p { text-align: center; }
 </style>
 
-<div class="tut-wrap">
-  <span class="tut-icon">🏆</span>
-  <p class="tut-title">WELCOME TO<br>FORGE</p>
-  <p class="tut-sub">Let's play a quick round together so you know exactly how it works — takes about a minute.</p>
-
-  <div class="tut-choice-card">
-    <div class="tut-perk-row">
-      <span class="tut-perk-icon">🎁</span>
-      <span class="tut-perk-text">Sign in now and earn a reward when you finish the tutorial</span>
-    </div>
-
-    <div class="tut-google-btn-wrap" id="tut-google-btn-container">
-      <!-- Populated by _tutRenderSigninButton() -->
-    </div>
-
-    <button class="tut-guest-btn" onclick="tutContinueAsGuest()">
-      CONTINUE AS GUEST — NO REWARD, PLAY ANYWAY
-    </button>
+<div class="page">
+  <div class="tut-top">
+    <div class="tut-blocks" id="tut-blocks"></div>
+    <h1 class="splash-name">Forge</h1>
+    <p>A quiz on anything. Let's play a quick one so you know how it works.</p>
+  </div>
+  <div class="page-foot tut-foot">
+    <p class="row tut-gift"><svg class="ico"><use href="#i-gift"/></svg>Sign in to earn 20 coins for this first game</p>
+    <!-- Filled by _tutRenderSigninButton() -->
+    <div id="tut-google-btn-container"></div>
+    <button class="btn-text" onclick="tutContinueAsGuest()">Play as a guest</button>
   </div>
 </div>
 
 <script>
 function onTutorialIntroShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
+  document.getElementById('tut-blocks').innerHTML =
+    Art.block('red', 'grin', 62) + Art.block('yellow', 'happy', 78) + Art.block('green', 'wink', 62) + Art.block('blue', 'look', 54);
   _tutRenderSigninButton();
 }
 
@@ -113,23 +46,20 @@ function _tutRenderSigninButton() {
   if (!container) return;
 
   if (IS_FIRE_OS) {
-    container.innerHTML = `
-      <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);line-height:1.5;">
-        GOOGLE SIGN-IN ISN'T AVAILABLE ON THIS DEVICE
-      </p>`;
+    container.innerHTML = '<p>Google sign-in doesn\'t work on this device, but you can play as a guest.</p>';
     return;
   }
 
   if (IS_NATIVE_APP) {
     const appleBtnHtml = (typeof _isNativeIOS === 'function' && _isNativeIOS())
-      ? `<button class="tut-native-apple-btn" onclick="_tutNativeAppleSignIn()">
+      ? `<button class="btn tut-login tut-apple" onclick="_tutNativeAppleSignIn()">
            <span style="font-size:20px;line-height:1;">&#63743;</span>
            Sign in with Apple
          </button>`
       : '';
     container.innerHTML = `
       ${appleBtnHtml}
-      <button class="tut-native-google-btn" onclick="_tutNativeSignIn()">
+      <button class="btn tut-login" onclick="_tutNativeSignIn()">
         <img src="https://developers.google.com/identity/images/g-logo.png" alt="Google" style="width:22px;height:22px;" />
         Continue with Google
       </button>`;
@@ -148,10 +78,7 @@ function _tutRenderSigninButton() {
         { theme: 'outline', size: 'large', width: 280 }
       );
     } else {
-      container.innerHTML = `
-        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);text-align:center;line-height:1.5;">
-          GOOGLE SIGN-IN UNAVAILABLE — CHECK YOUR CONNECTION
-        </p>`;
+      container.innerHTML = '<p>Google sign-in isn\'t available. Check your connection.</p>';
     }
   }
 }

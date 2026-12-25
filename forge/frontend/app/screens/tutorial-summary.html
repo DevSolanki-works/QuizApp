@@ -7,55 +7,30 @@
   Routes to Home, where a one-time mode-highlight overlay takes over.
 -->
 <style>
-  .tsum-wrap {
-    width: 100%; min-height: 100%;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 32px 24px; gap: 22px;
-  }
-  .tsum-complete-icon { font-size: 60px; animation: winner-pop 0.6s cubic-bezier(0.34,1.56,0.64,1) both; }
-  @keyframes winner-pop {
-    from { transform: scale(0) rotate(-15deg); opacity: 0; }
-    to   { transform: scale(1) rotate(0deg);   opacity: 1; }
-  }
-  .tsum-complete-title { font-family: var(--font-pixel); font-size: 16px; color: var(--white); letter-spacing: 1px; text-align: center; line-height: 1.6; }
-  .tsum-complete-sub {
-    font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.7); text-align: center; max-width: 300px; line-height: 1.6;
-  }
-  .tsum-reward-box {
-    width: 100%; max-width: 320px; padding: 18px;
-    border-radius: var(--radius-md);
-    background: rgba(255,217,61,0.1); border: 1.5px solid rgba(255,217,61,0.3);
-    display: flex; flex-direction: column; gap: 8px; align-items: center;
-  }
-  .tsum-reward-amount { font-family: var(--font-pixel); font-size: 20px; color: var(--yellow); }
-  .tsum-guest-note {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.7); text-align: center; max-width: 300px; line-height: 1.6;
-  }
+  .tsum { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 20px var(--pad); }
+  .tsum h1 { font-size: 34px; margin-top: 26px; }
+  .tsum p { font-size: 17px; max-width: 310px; }
+  #tsum-reward-box { background: var(--yellow); border-radius: 18px; padding: 14px 24px; margin-top: 14px; gap: 22px; font-size: 20px; }
+  #tsum-reward-box .ico { color: var(--ink); font-size: 25px; }
 </style>
 
-<div class="tsum-wrap">
-  <span class="tsum-complete-icon">🏆</span>
-  <p class="tsum-complete-title">YOU'RE A FORGE PLAYER NOW!</p>
-  <p class="tsum-complete-sub">Every game makes you sharper. Every win puts you higher on the board. Let's see what you've got.</p>
-
-  <div class="tsum-reward-box" id="tsum-reward-box" style="display:none;">
-    <span style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:rgba(255,255,255,0.7);">TUTORIAL REWARD</span>
-    <span class="tsum-reward-amount">+20 🪙 &nbsp; +1 🎟️</span>
+<div class="page">
+  <div class="tsum">
+    <span id="tsum-block"></span>
+    <h1>You're ready</h1>
+    <p class="muted">Pick a topic, host a room for friends, or find a rival for a duel.</p>
+    <div class="row" id="tsum-reward-box" style="display:none;">
+      <span class="amount"><svg class="ico"><use href="#i-coin"/></svg>20 coins</span>
+      <span class="amount"><svg class="ico"><use href="#i-ticket"/></svg>1 ticket</span>
+    </div>
+    <p class="muted" id="tsum-guest-note" style="display:none;">Sign in from Home any time to keep your coins and trophies.</p>
   </div>
-  <p class="tsum-guest-note" id="tsum-guest-note" style="display:none;">
-    Sign in anytime from Home to save your progress and start earning rewards.
-  </p>
-
-  <button class="btn btn-primary" style="width:100%;max-width:320px;" onclick="tsumGoHome()">
-    ⚡ &nbsp;LET'S PLAY FOR REAL
-  </button>
+  <div class="page-foot"><button class="btn" onclick="tsumGoHome()">Let's play</button></div>
 </div>
 
 <script>
 function onTutorialSummaryShow() {
+  document.getElementById('tsum-block').innerHTML = Art.block('yellow', 'grin', 120, -5);
   _tsumGrantRewardIfSignedIn();
 }
 
@@ -101,7 +76,6 @@ async function _tsumGrantRewardIfSignedIn() {
         lbUpsertPlayer(State.user.id, State.user.name, State.user.coins, State.user.trophies).catch(() => {});
       }
       if (rewardBox) rewardBox.style.display = 'flex';
-      Toast.success('Tutorial reward claimed!');
       Sound.reward();
     }
   } catch (e) {

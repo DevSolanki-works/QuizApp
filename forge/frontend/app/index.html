@@ -608,7 +608,7 @@ const SCREEN_GUARDS = {
 document.getElementById('force-update-block').innerHTML = Art.block('orange', 'wow', 84);
 
 /* Screens with a dark top need light status bar text; the rest are white. */
-const DARK_TOP_SCREENS = ['game', 'results'];
+const DARK_TOP_SCREENS = ['game', 'results', 'tutorial-intro'];
 
 /** Status bar text colour: `onDark` when what's behind it is dark. */
 function setStatusBar(onDark) {
@@ -632,12 +632,27 @@ function renderTabs(active) {
   }).join('');
 }
 
-async function openTab(screen) {
+function openTab(screen) {
   if (screen === State.currentScreen) return;
   Sound.click();
-  if (screen !== 'profile' || State.user) { goTo(screen); return; }
+  if (screen !== 'profile' || State.user) goTo(screen);
+  else openSignIn();
+}
+
+/** The sign-in sheet lives on Home. */
+async function openSignIn() {
   if (State.currentScreen !== 'home') await goTo('home');
   hOpenSigninModal();
+}
+
+const TROPHY_RANKS = [[0, 'Rookie'], [20, 'Apprentice'], [50, 'Skilled'], [100, 'Expert'], [200, 'Champion'], [500, 'Grandmaster']];
+
+/** A trophy count's rank as { label, from, next: { at, label } | null }. */
+function trophyRank(trophies) {
+  const i = Math.max(0, TROPHY_RANKS.filter(([at]) => Number(trophies || 0) >= at).length - 1);
+  const [from, label] = TROPHY_RANKS[i];
+  const next = TROPHY_RANKS[i + 1];
+  return { label, from, next: next ? { at: next[0], label: next[1] } : null };
 }
 
 async function goTo(name, skipHash = false) {
