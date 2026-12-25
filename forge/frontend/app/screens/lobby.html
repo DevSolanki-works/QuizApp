@@ -1,650 +1,227 @@
 <!--
-  LOBBY SCREEN
-  Host: toggle between CLASSIC and TEAM mode at the top.
-    CLASSIC → topic input + difficulty + Start
-    TEAM    → team name setup, player self-assign, topic per team, Randomize & Start
-  Guest: see mode, join a team if host switched to TEAM, wait for host.
-  Solo: just topic + difficulty, no code shown.
-
-  Milestone 39 — added:
-    Ticket-aware topic input. Quick Pick topics (the TOPIC_SUGGESTIONS list)
-    are always free in every mode. Any other typed topic calls the AI and
-    now requires sign-in + a generation ticket in EVERY mode (previously
-    only Classic/Team enforced this). When the typed topic isn't a Quick
-    Pick and the player has 0 tickets (or isn't signed in), an inline
-    banner appears offering a one-tap swap to a random free topic instead
-    of silently letting them hit Start and eat the server error.
+  LOBBY — choose a topic and start.
+    Solo:   covers and a search box fill the page.
+    Room:   code, mode, players. "Change" opens the same topic picker as a sheet.
+    Teams:  red and blue columns. Each team's first player picks that team's
+            topic in the sheet, and the randomizer plays one of the two.
+  Quick Picks are always free. Any other topic is written by AI, so it needs
+  sign-in and a free generation or a ticket; the picker says so while typing.
 -->
 <style>
-  .lobby-wrap {
-    width: 100%; min-height: 100%;
-    display: flex; flex-direction: column;
-    align-items: center; padding: 0 24px 40px;
-  }
+  /* ── TOPIC PICKER (on the page for solo, in a sheet for rooms) ── */
+  .topic-picker { display: flex; flex-direction: column; gap: 10px; }
+  .topic-hint { font-size: 13px; line-height: 1.4; color: var(--muted); padding: 0 4px; }
+  .topic-hint:empty { display: none; }
+  .topic-swap { display: none; background: var(--yellow-soft); flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; }
+  .topic-swap.visible { display: flex; }
+  .topic-swap button { align-self: flex-start; min-height: 40px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .topic-picker h2 { margin-top: 6px; }
+  .topic-covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; padding: 5px; margin: 0 -5px; }
+  .topic-chip { border-radius: 7px; }
+  .topic-chip.selected { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .topic-chip:active { transform: scale(0.96); }
+  .topic-chip.pulse { animation: chip-pulse 0.5s ease-in-out 2; }
+  @keyframes chip-pulse { 50% { transform: scale(1.08); } }
+  #topic-sheet .sheet { padding-top: 22px; }
+  #topic-sheet .topic-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 2px 6px; }
 
-  /* ── TOP BAR ── */
-  .lobby-topbar {
-    width: 100%; display: flex;
-    align-items: center; justify-content: space-between;
-    padding: 20px 0 0;
-  }
-  .lobby-back-btn {
-    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
-    border-radius: var(--radius-pill); color: var(--white);
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; padding: 8px 14px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.15s;
-  }
-  .lobby-back-btn:active { background: rgba(255,255,255,0.18); }
-  .lobby-screen-label {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: rgba(255,255,255,0.6); letter-spacing: 1px;
-  }
+  /* ── ROOM ── */
+  .room-code { background: var(--green); color: #fff; border-radius: 18px; padding: 16px 18px; text-align: center; }
+  .teams .room-code { display: none; } /* a team room is locked: the code is no use */
+  .room-code p { font-size: 14px; }
+  .room-code .big { font-size: 52px; line-height: 1.1; letter-spacing: 7px; padding-left: 7px; min-height: 57px; }
+  .room-code .row { gap: 10px; margin-top: 12px; }
+  .room-code .btn { min-height: 46px; font-size: 16px; --fill: #fff; margin-bottom: 5px; box-shadow: 0 5px 0 var(--edge); }
+  .room-code .btn:active { box-shadow: 0 1px 0 var(--edge); }
+  .room-side { display: flex; flex-direction: column; gap: 14px; }
+  .room-lock { justify-content: space-between; gap: 12px; padding: 0 4px; }
+  .room-lock button { min-height: 44px; font-weight: 700; flex-shrink: 0; }
+  #lobby-players-card h2 { margin: 10px 0; }
+  .room-topic { display: flex; align-items: center; gap: 14px; padding: 10px 14px; width: 100%; text-align: left; }
+  .room-topic .cover { width: 42px; }
+  .room-wait { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0; font-weight: 700; }
 
-  /* ── ROOM CODE ── */
-  .lobby-code-section {
-    width: 100%; text-align: center; padding: 28px 0 20px;
-    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  /* ── TEAMS ── */
+  .team-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .team-col { border-radius: 22px; padding: 14px 12px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 0; }
+  .team-col.col-a { background: var(--red); }
+  .team-col.col-b { background: var(--blue); }
+  .team-col-name { width: 100%; text-align: center; font: 800 18px/1.2 var(--font); letter-spacing: -0.4px; min-height: 36px; display: flex; align-items: center; justify-content: center; }
+  input.team-col-name { background: rgba(255,255,255,0.16); border: none; border-radius: 12px; padding: 0 8px; outline: none; color: #fff; }
+  input.team-col-name:focus { box-shadow: inset 0 0 0 2px #fff; }
+  .team-topic { width: 76%; max-width: 150px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 700; line-height: 1.2; text-align: center; }
+  .team-topic .no-topic {
+    width: 100%; aspect-ratio: 150 / 206; border-radius: 9px; border: 3px dashed rgba(255,255,255,0.6);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 6px; font-size: 14px;
   }
-  .lobby-code-label {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 2px;
-  }
-  .lobby-code-box { display: flex; align-items: center; gap: 6px; }
-  .lobby-code-digit {
-    width: 56px; height: 64px; background: rgba(255,255,255,0.1);
-    border: 2px solid rgba(255,255,255,0.25); border-radius: var(--radius-md);
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--font-pixel); font-size: 26px; color: var(--yellow);
-    box-shadow: 0 4px 0 rgba(0,0,0,0.25);
-    animation: digit-pop 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  .lobby-code-digit:nth-child(2) { animation-delay: 0.05s; }
-  .lobby-code-digit:nth-child(3) { animation-delay: 0.10s; }
-  .lobby-code-digit:nth-child(4) { animation-delay: 0.15s; }
-  @keyframes digit-pop {
-    from { transform: scale(0.5) translateY(10px); opacity: 0; }
-    to   { transform: scale(1)   translateY(0);    opacity: 1; }
-  }
-  .lobby-invite-btn {
-    margin-top: 4px; padding: 14px 26px; border: none;
-    border-radius: var(--radius-pill); background: var(--yellow); color: var(--text-dark);
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    box-shadow: 0 4px 0 var(--yellow-dark);
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-  }
-  .lobby-invite-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--yellow-dark); }
-  .lobby-copy-btn {
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
-    border-radius: var(--radius-pill); color: rgba(255,255,255,0.7);
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; padding: 7px 16px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: color 0.15s, border-color 0.15s;
-  }
-  .lobby-copy-btn:active { color: var(--yellow); border-color: var(--yellow); }
+  .team-topic .no-topic .ico { font-size: 30px; }
+  .team-member { align-self: stretch; display: flex; align-items: center; gap: 9px; background: rgba(255,255,255,0.18); border-radius: 14px; padding: 7px 9px; font-weight: 700; }
+  .team-member small { font-size: 12px; font-weight: 500; display: block; }
+  .team-join-btn { width: 100%; min-height: 44px; border-radius: 15px; background: #fff; color: var(--ink); font-weight: 700; --edge: rgba(0,0,0,0.28); margin-top: auto; }
 
-  /* ── MODE TOGGLE (host only, non-solo) ── */
-  .mode-toggle-wrap {
-    width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
+  /* ── RANDOMIZER ── */
+  #topic-randomizer-overlay, #lobby-making {
+    position: fixed; inset: 0; z-index: 800; color: #fff; text-align: center;
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 20px;
   }
-  .mode-toggle-header {
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .mode-toggle-label {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--yellow); letter-spacing: 0.5px;
-  }
-  .lock-status-badge {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    padding: 4px 8px; border-radius: var(--radius-pill);
-    background: rgba(239,35,60,0.15); border: 1px solid rgba(239,35,60,0.4);
-    color: var(--red);
-  }
-  .lock-status-badge.is-locked {
-    background: rgba(6,214,160,0.15); border: 1px solid rgba(6,214,160,0.4);
-    color: var(--green);
-  }
-  .mode-toggle {
-    display: grid; grid-template-columns: 1fr 1fr;
-    background: rgba(0,0,0,0.25); border-radius: var(--radius-pill);
-    padding: 4px; gap: 4px;
-    border: 1px solid rgba(255,255,255,0.1);
-  }
-  .mode-toggle-btn {
-    height: 44px; border-radius: var(--radius-pill);
-    border: none; cursor: pointer; font-family: var(--font-pixel);
-    font-size: 10px; line-height: 1.4; letter-spacing: 0.3px;
-    background: transparent; color: rgba(255,255,255,0.7);
-    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .mode-toggle-btn.active-classic {
-    background: var(--yellow); color: var(--text-dark);
-    box-shadow: 0 2px 8px rgba(255,217,61,0.35);
-  }
-  .mode-toggle-btn.active-team {
-    background: linear-gradient(135deg, #7B2FBE, #9B5DE5);
-    color: #fff; box-shadow: 0 2px 8px rgba(155,93,229,0.4);
-  }
-  .mode-toggle-btn:disabled {
-    opacity: 0.3; cursor: not-allowed;
-  }
+  #topic-randomizer-overlay { background: var(--navy); }
+  #topic-randomizer-overlay.visible, #lobby-making.visible { display: flex; }
+  .rng-window { width: 210px; height: 288px; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 5px #fff; }
+  .rng-window .cover { border-radius: 0; height: 288px; }
+  .rng-result { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 120px; }
+  .rng-result .big { font-size: 28px; line-height: 1.1; }
+  .rng-team-winner { padding: 7px 18px; border-radius: 20px; font-weight: 700; }
+  .rng-team-winner.team-a { background: var(--red); }
+  .rng-team-winner.team-b { background: var(--blue); }
 
-  .z1 { position: relative; z-index: 10; pointer-events: auto; }
+  /* ── MAKING A QUIZ ── */
+  #lobby-making { background: #2B8A5A; }
+  .making-fan { position: relative; width: 220px; height: 302px; margin-bottom: 14px; }
+  .making-fan .cover { position: absolute; }
+  .making-fan .cover:nth-child(1) { width: 200px; left: -20px; top: 14px; rotate: -9deg; animation: fan-left 1.6s ease-in-out infinite alternate; }
+  .making-fan .cover:nth-child(2) { width: 200px; left: 40px; top: 14px; rotate: 9deg; animation: fan-right 1.6s ease-in-out infinite alternate; }
+  .making-fan .cover:nth-child(3) { box-shadow: 0 0 0 4px #fff; }
+  @keyframes fan-left { to { rotate: -14deg; translate: -14px 0; } }
+  @keyframes fan-right { to { rotate: 14deg; translate: 14px 0; } }
+  #lobby-making h1 { font-size: 30px; }
+  #lobby-making p { font-size: 17px; margin-top: 8px; }
 
-  .btn-lock {
-    margin-top: 8px; height: 36px;
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
-    color: var(--white); font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    border-radius: var(--radius-pill); cursor: pointer;
-    pointer-events: auto !important;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .btn-lock:hover {
-    background: rgba(255,255,255,0.12);
-  }
-  .btn-lock.is-locked {
-    background: rgba(6,214,160,0.12); border-color: var(--green);
-    color: var(--green);
-  }
-  .btn-lock.is-locked:hover {
-    background: rgba(6,214,160,0.2);
-  }
+  /* ── TUTORIAL (moved to <body> while it runs) ── */
+  #lobby-tutorial-overlay { position: fixed; inset: 0; z-index: 860; background: rgba(27,26,29,0.67); display: none; }
+  #lobby-tutorial-ring { position: fixed; z-index: 861; pointer-events: none; border-radius: 16px; box-shadow: 0 0 0 4px var(--yellow); display: none; }
+  #lobby-tutorial-tip { z-index: 862; left: 16px; right: 16px; display: none; }
 
-  /* Guest mode badge */
-  .guest-mode-badge {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 16px; border-radius: var(--radius-pill);
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    margin-top: 8px;
+  @media (max-height: 700px) and (max-width: 699px) {
+    .room-code .big { font-size: 42px; min-height: 46px; }
+    .rng-window, .making-fan { zoom: 0.8; }
   }
-  .guest-mode-badge.classic {
-    background: rgba(255,217,61,0.12); border: 1px solid rgba(255,217,61,0.3);
-    color: var(--yellow);
+  @media (min-width: 700px) and (min-height: 700px) {
+    .topic-covers { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
   }
-  .guest-mode-badge.team {
-    background: rgba(155,93,229,0.15); border: 1px solid rgba(155,93,229,0.4);
-    color: #c4a0ff;
-  }
-
-  /* ── CLASSIC PLAYER LIST ── */
-  .lobby-players-card {
-    width: 100%; padding: 20px; border-radius: var(--radius-lg);
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
-    display: flex; flex-direction: column; gap: 14px;
-  }
-  .players-card-header { display: flex; align-items: center; justify-content: space-between; }
-  .players-card-title { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); }
-  .players-count-badge {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; padding: 4px 10px;
-    border-radius: var(--radius-pill); background: rgba(255,217,61,0.18);
-    border: 1px solid rgba(255,217,61,0.35); color: var(--yellow);
-  }
-  .player-list { display: flex; flex-direction: column; gap: 8px; }
-  .player-row {
-    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-    border-radius: var(--radius-md); background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,255,255,0.08);
-    animation: player-slide-in 0.3s ease both;
-  }
-  @keyframes player-slide-in {
-    from { opacity:0; transform:translateX(-12px); }
-    to   { opacity:1; transform:translateX(0); }
-  }
-  .player-avatar {
-    width: 36px; height: 36px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px; flex-shrink: 0;
-  }
-  .player-name { flex:1; font-family: var(--font-body); font-size: 16px; font-weight:700; color: var(--white); }
-  .player-you-tag  { font-family:var(--font-pixel); font-size:9px;line-height:1.4; color:var(--yellow); padding:3px 8px; border-radius:var(--radius-pill); background:rgba(255,217,61,0.15); border:1px solid rgba(255,217,61,0.3); }
-  .player-host-tag { font-family:var(--font-pixel); font-size:9px;line-height:1.4; color:#4FC3F7; padding:3px 8px; border-radius:var(--radius-pill); background:rgba(79,195,247,0.12); border:1px solid rgba(79,195,247,0.3); }
-  .player-empty    { text-align:center; padding:16px 0; font-family:var(--font-pixel); font-size:10px; color:rgba(255,255,255,0.6); line-height:2; }
-
-  /* ── HOST CLASSIC CONTROLS ── */
-  .lobby-host-controls { width:100%; display:flex; flex-direction:column; gap:24px; }
-  .topic-char-count    { font-family:var(--font-pixel); font-size:9px;line-height:1.4; color:rgba(255,255,255,0.6); text-align:right; margin-top:6px; }
-
-  /* Ticket cost hint under the topic input */
-  .topic-ticket-hint {
-    display: flex; align-items: flex-start; gap: 6px;
-    font-family: var(--font-body); font-size: 12px; font-weight: 700;
-    color: rgba(255,255,255,0.7); letter-spacing: 0.2px;
-    line-height: 1.5;
-    margin-top: 4px;
-  }
-  .topic-ticket-hint.is-free   { color: var(--green); }
-  .topic-ticket-hint.is-custom { color: #c4a0ff; }
-
-  /* Out-of-tickets / not-signed-in auto-suggest banner */
-  .ticket-suggest-banner {
-    display: none;
-    flex-direction: column; gap: 10px;
-    padding: 14px 16px; border-radius: var(--radius-md);
-    background: rgba(239,35,60,0.1); border: 1.5px solid rgba(239,35,60,0.3);
-    animation: fade-up 0.25s ease both;
-  }
-  .ticket-suggest-banner.visible { display: flex; }
-  .ticket-suggest-text {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.8); line-height: 1.5;
-  }
-  .ticket-suggest-btn {
-    align-self: flex-start;
-    padding: 8px 14px; border-radius: var(--radius-pill);
-    background: var(--yellow); color: var(--text-dark);
-    border: none; font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 3px 0 var(--yellow-dark);
-  }
-  .ticket-suggest-btn:active { transform: translateY(2px); box-shadow: none; }
-
-  .difficulty-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .mode-pill {
-    min-height:52px; border-radius:var(--radius-md);
-    border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.08);
-    color:rgba(255,255,255,0.75); font-family:var(--font-pixel); font-size:10px;
-    line-height:1.5; cursor:pointer;
-    transition:transform 0.15s, background 0.15s, border-color 0.15s, color 0.15s;
-    -webkit-tap-highlight-color:transparent;
-  }
-  .mode-pill:active { transform:scale(0.98); }
-  .mode-pill.selected { background:rgba(255,217,61,0.18); border-color:rgba(255,217,61,0.45); color:var(--yellow); }
-  .start-hint { font-family:var(--font-pixel); font-size:9px; color:rgba(255,255,255,0.6); text-align:center; line-height:2; }
-  .btn-start:disabled { opacity:0.45 !important; pointer-events:none !important; }
-  .btn-loading        { opacity:0.65 !important; pointer-events:none !important; }
-  .topic-suggestions  { display:flex; flex-wrap:wrap; gap:10px; }
-  .topic-chip {
-    padding:9px 14px; border-radius:var(--radius-pill);
-    background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14);
-    font-family:var(--font-body); font-size:13px; font-weight:700;
-    color:rgba(255,255,255,0.7); cursor:pointer; transition:background 0.15s, color 0.15s;
-    -webkit-tap-highlight-color:transparent;
-  }
-  .topic-chip:active, .topic-chip.selected {
-    background:rgba(255,217,61,0.2); border-color:rgba(255,217,61,0.5); color:var(--yellow);
-  }
-  .topic-chip.pulse {
-    animation: chip-pulse 1s ease-in-out 2;
-  }
-  @keyframes chip-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(255,217,61,0.5); }
-    50%       { box-shadow: 0 0 0 6px rgba(255,217,61,0); }
-  }
-
-  /* ── TEAM PANEL ── */
-  .team-panel { width:100%; display:flex; flex-direction:column; gap:16px; }
-
-  /* Team name inputs */
-  .team-names-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .team-name-group { display:flex; flex-direction:column; gap:5px; }
-  .team-name-label-a { font-family:var(--font-pixel); font-size:9px;line-height:1.4; color:#ff8a90; }
-  .team-name-label-b { font-family:var(--font-pixel); font-size:9px;line-height:1.4; color:#90caff; }
-  .team-name-input {
-    height:44px; padding:0 12px; border-radius:var(--radius-md);
-    background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.15);
-    color:var(--white); font-family:var(--font-body); font-size:15px; font-weight:900;
-    outline:none; transition:border-color 0.15s; width:100%;
-  }
-  .team-name-input:focus { border-color:rgba(255,217,61,0.5); }
-
-  /* Two team columns */
-  .team-columns { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .team-col {
-    border-radius:var(--radius-lg); padding:16px 12px;
-    display:flex; flex-direction:column; gap:10px;
-    border:2px solid transparent; transition:border-color 0.2s, box-shadow 0.2s;
-  }
-  .team-col.col-a { background:rgba(230,57,70,0.1);  border-color:rgba(230,57,70,0.35); }
-  .team-col.col-b { background:rgba(33,150,243,0.1); border-color:rgba(33,150,243,0.35); }
-  .team-col.my-team.col-a { border-color:rgba(230,57,70,0.8);  box-shadow:0 0 16px rgba(230,57,70,0.2); }
-  .team-col.my-team.col-b { border-color:rgba(33,150,243,0.8); box-shadow:0 0 16px rgba(33,150,243,0.2); }
-
-  .team-col-header { text-align:center; }
-  .team-col-emoji  { font-size:22px; }
-  .team-col-name   { font-family:var(--font-pixel); font-size:9px;line-height:1.4; margin-top:4px; letter-spacing:0.3px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .col-a .team-col-name { color:#ff8a90; }
-  .col-b .team-col-name { color:#90caff; }
-
-  /* Member list */
-  .team-member-list { display:flex; flex-direction:column; gap:3px; min-height:24px; }
-  .team-member-chip { font-family:var(--font-body); font-size:13px; font-weight:800; color:rgba(255,255,255,0.8); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .team-member-chip.is-you { color:var(--yellow); }
-  .team-empty-note  { font-family:var(--font-body);font-weight:800; font-size:12px; color:rgba(255,255,255,0.6); text-align:center; line-height:1.5; }
-
-  /* Join button inside col */
-  .team-join-btn {
-    width:100%; height:36px; border-radius:var(--radius-pill); border:none;
-    cursor:pointer; font-family:var(--font-pixel); font-size:9px;line-height:1.4;
-    -webkit-tap-highlight-color:transparent; transition:transform 0.1s, opacity 0.15s;
-  }
-  .team-join-btn:active:not([disabled]) { transform:scale(0.97); }
-  .team-join-btn.btn-a { background:var(--red); color:#fff; box-shadow:0 3px 0 #8b0011; }
-  .team-join-btn.btn-b { background:var(--opt-b); color:#fff; box-shadow:0 3px 0 #0d5fa3; }
-  .team-join-btn.joined { opacity:0.55; pointer-events:none; cursor:default; }
-
-  /* Topic input inside team col */
-  .team-topic-wrap { display:flex; flex-direction:column; gap:4px; }
-  .team-topic-sublabel { font-family:var(--font-body);font-weight:800; font-size:12px; color:rgba(255,255,255,0.6); }
-  .team-topic-input {
-    width:100%; height:40px; padding:0 8px;
-    background:rgba(0,0,0,0.2); border-radius:var(--radius-md);
-    border:1px solid rgba(255,255,255,0.12);
-    color:var(--white); font-family:var(--font-body); font-size:12px; font-weight:700;
-    outline:none; transition:border-color 0.15s;
-  }
-  .team-topic-input::placeholder { color:rgba(255,255,255,0.6); font-size:11px; font-weight:400; }
-  .col-a .team-topic-input:focus { border-color:rgba(230,57,70,0.6); }
-  .col-b .team-topic-input:focus { border-color:rgba(33,150,243,0.6); }
-  .team-topic-ticket-note {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(239,35,60,0.85); line-height: 1.5; text-align: center;
-  }
-
-  /* ── GUEST WAITING ── */
-  .lobby-waiting { display:flex; flex-direction:column; align-items:center; gap:10px; padding:20px 0 4px; }
-  .lobby-waiting-text { font-family:var(--font-pixel); font-size:10px; color:rgba(255,255,255,0.7); text-align:center; line-height:2; }
-
-  /* ══════════════════════════════════════════════════════════
-     TOPIC RANDOMIZER OVERLAY
-  ══════════════════════════════════════════════════════════ */
-  #topic-randomizer-overlay {
-    position: fixed; inset: 0; z-index: 800;
-    background: rgba(9,15,80,0.97);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 28px;
-    opacity: 0; pointer-events: none; visibility: hidden;
-    transition: opacity 0.3s ease, visibility 0.3s;
-  }
-  #topic-randomizer-overlay.visible {
-    opacity: 1; pointer-events: auto; visibility: visible;
-  }
-  .rng-title {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    color: rgba(255,255,255,0.7); letter-spacing: 1px; text-align: center;
-  }
-  /* Slot machine */
-  .rng-slot-outer {
-    width: min(320px, 88vw); position: relative;
-    border-radius: var(--radius-md); overflow: hidden;
-    border: 2px solid rgba(255,217,61,0.35);
-    background: rgba(0,0,0,0.35);
-  }
-  /* fade edges */
-  .rng-slot-outer::before, .rng-slot-outer::after {
-    content:''; position:absolute; left:0; right:0; height:24px; z-index:2; pointer-events:none;
-  }
-  .rng-slot-outer::before { top:0; background:linear-gradient(rgba(9,15,80,0.85),transparent); }
-  .rng-slot-outer::after  { bottom:0; background:linear-gradient(transparent,rgba(9,15,80,0.85)); }
-  /* centre highlight line */
-  .rng-slot-highlight {
-    position:absolute; top:50%; left:0; right:0; height:80px;
-    transform:translateY(-50%);
-    border-top:2px solid rgba(255,217,61,0.5);
-    border-bottom:2px solid rgba(255,217,61,0.5);
-    z-index:1; pointer-events:none;
-  }
-  .rng-slot-viewport { height:80px; overflow:hidden; }
-  .rng-slot-track { display:flex; flex-direction:column; }
-  .rng-slot-item {
-    height:80px; display:flex; align-items:center; justify-content:center;
-    font-family:var(--font-body); font-size:17px; font-weight:900;
-    color:var(--white); padding:0 16px; text-align:center;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;
-    flex-shrink:0;
-  }
-  /* Result section */
-  .rng-result {
-    display:flex; flex-direction:column; align-items:center; gap:12px;
-    text-align:center;
-  }
-  .rng-chosen-label  { font-family:var(--font-pixel); font-size:10px;line-height:1.4; color:rgba(255,255,255,0.7); letter-spacing:1px; }
-  .rng-chosen-topic  {
-    font-family:var(--font-pixel); font-size:13px; color:var(--yellow);
-    letter-spacing:1px; line-height:1.6; max-width:min(320px,88vw);
-    animation:rng-pop 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  @keyframes rng-pop {
-    from { transform:scale(0.5); opacity:0; }
-    to   { transform:scale(1); opacity:1; }
-  }
-  .rng-team-winner {
-    font-family:var(--font-pixel); font-size:10px;line-height:1.4; padding:7px 18px;
-    border-radius:var(--radius-pill);
-    animation:rng-pop 0.5s cubic-bezier(0.34,1.56,0.64,1) 0.15s both;
-  }
-  .rng-team-winner.team-a { background:rgba(230,57,70,0.25); color:#ff8a90; border:1px solid rgba(230,57,70,0.6); }
-  .rng-team-winner.team-b { background:rgba(33,150,243,0.25); color:#90caff; border:1px solid rgba(33,150,243,0.6); }
-  .rng-countdown { font-family:var(--font-pixel); font-size:10px;line-height:1.4; color:rgba(255,255,255,0.6); letter-spacing:0.5px; }
-
-  /* ══════════════════════════════════════════════════════════
-     LOBBY TUTORIAL OVERLAY (solo tutorial flow)
-  ══════════════════════════════════════════════════════════ */
+  /* Tablet landscape: code and mode on the left, players or teams on the right */
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    /* Two columns: code | mode, then players | game setup */
-    .lobby-wrap { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-content: start; }
-    .lobby-topbar, #classic-panel, #team-panel { grid-column: 1 / -1; }
-    #classic-panel:not([style*="display: none"]) { display: flex !important; gap: 28px; align-items: flex-start; }
-    #classic-panel > * { flex: 1 1 0; min-width: 0; }
-  }
-  #lobby-tutorial-overlay {
-    position: fixed; inset: 0; z-index: 860;
-    background: rgba(9,15,80,0.72);
-    display: none;
-  }
-  #lobby-tutorial-ring {
-    position: fixed; z-index: 861; pointer-events: none;
-    border-radius: 16px;
-    box-shadow: 0 0 0 4px var(--yellow), 0 0 24px rgba(255,217,61,0.5);
-    display: none;
-  }
-  #lobby-tutorial-tip {
-    position: fixed; z-index: 862; left: 16px; right: 16px;
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(255,217,61,0.42);
-    border-radius: var(--radius-md);
-    padding: 14px 16px;
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .lobby-tut-tip-text {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: #fff; line-height: 1.45;
-    flex: 1;
-  }
-  .lobby-tut-tip-btn {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: var(--text-dark);
-    background: var(--yellow); border: none; border-radius: var(--radius-pill);
-    padding: 8px 12px; cursor: pointer; flex-shrink: 0;
+    .topic-covers { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    #topic-sheet .topic-covers { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .room #lobby-body { display: grid; grid-template-columns: 1fr 1.2fr; column-gap: 28px; align-content: start; }
+    #lobby-players-card h2, .team-columns { margin-top: 0; }
+    .room.teams #lobby-body { display: flex; }
+    .teams #lobby-room, .teams .team-columns { width: 100%; max-width: 640px; align-self: center; margin-bottom: 10px; }
+    .teams .team-topic { width: 42%; }
+    .page-foot.lobby-foot { width: 100%; max-width: 640px; align-self: center; }
   }
 </style>
 
-<!-- RANDOMIZER OVERLAY (outside lobby-wrap so it covers full screen) -->
+<!-- THE RANDOMIZER -->
 <div id="topic-randomizer-overlay">
-  <p class="rng-title" id="rng-title">🎲 THE RANDOMIZER DECIDES...</p>
-
-  <!-- Slot machine (shown during spin) -->
-  <div class="rng-slot-outer" id="rng-slot-outer">
-    <div class="rng-slot-highlight"></div>
-    <div class="rng-slot-viewport">
-      <div class="rng-slot-track" id="rng-track"></div>
-    </div>
+  <h1 id="rng-title">Picking a topic</h1>
+  <div class="rng-window" id="rng-window"></div>
+  <div class="rng-result" id="rng-result">
+    <p class="big" id="rng-chosen-topic"></p>
+    <p class="rng-team-winner" id="rng-team-winner"></p>
+    <p id="rng-countdown"></p>
   </div>
+</div>
 
-  <!-- Result (shown after spin) -->
-  <div class="rng-result" id="rng-result" style="display:none;">
-    <p class="rng-chosen-label">TONIGHT'S TOPIC IS</p>
-    <p class="rng-chosen-topic" id="rng-chosen-topic">—</p>
-    <p class="rng-team-winner"  id="rng-team-winner"></p>
-    <p class="rng-countdown"    id="rng-countdown">STARTING IN 3...</p>
+<!-- MAKING A QUIZ -->
+<div id="lobby-making">
+  <div class="making-fan" id="making-fan"></div>
+  <div>
+    <h1>Writing ten questions</h1>
+    <p>on <span id="making-topic"></span></p>
   </div>
+  <button class="btn-text" onclick="lobbyGoHome()">Cancel</button>
 </div>
 
 <div id="lobby-tutorial-overlay"></div>
 <div id="lobby-tutorial-ring"></div>
-<div id="lobby-tutorial-tip"></div>
+<div id="lobby-tutorial-tip" class="tip"></div>
 
-<!-- LOBBY WRAP -->
-<div class="lobby-wrap">
-  <div class="stars-bg" id="lobby-stars"></div>
-
-  <!-- TOP BAR -->
-  <div class="lobby-topbar z1">
-    <button class="lobby-back-btn" onclick="lobbyGoHome()">← BACK</button>
-    <span class="lobby-screen-label" id="lobby-screen-label">LOBBY</span>
-    <div style="width:64px"></div>
+<div class="page" id="lobby-page">
+  <div class="page-head">
+    <button class="back-btn" aria-label="Back" onclick="lobbyGoHome()"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1 id="lobby-screen-label">Your room</h1>
+    <span class="amount" id="lobby-tickets"></span>
   </div>
 
-  <!-- ROOM CODE (hidden solo / team) -->
-  <div class="lobby-code-section z1" id="lobby-code-section">
-    <p class="lobby-code-label">ROOM CODE</p>
-    <div class="lobby-code-box" id="lobby-code-box"></div>
-    <button class="lobby-invite-btn" onclick="lobbyInvite()">INVITE FRIENDS</button>
-    <button class="lobby-copy-btn" onclick="lobbyCopyCode()">📋 &nbsp;COPY CODE</button>
-  </div>
+  <div class="page-body" id="lobby-body">
 
-  <!-- MODE TOGGLE — host only, non-solo -->
-  <div class="mode-toggle-wrap z1" id="mode-toggle-wrap" style="display:none;">
-    <div class="mode-toggle-header">
-      <p class="mode-toggle-label">GAME MODE</p>
-      <div id="lock-status" class="lock-status-badge">🔓 OPEN</div>
-    </div>
-    <div class="mode-toggle">
-      <button class="mode-toggle-btn active-classic" id="toggle-classic" onclick="lobbySetMode('classic')">
-        🎮 CLASSIC
-      </button>
-      <button class="mode-toggle-btn" id="toggle-team" onclick="lobbySetMode('team')" disabled>
-        ⚔️ TEAM
-      </button>
-    </div>
-    <button id="btn-lock-room" class="btn-lock" onclick="lobbyLockRoom()">🔒 LOCK ROOM TO ENABLE TEAMS</button>
-  </div>
-
-  <!-- Guest mode indicator -->
-  <div id="guest-mode-indicator" class="z1" style="display:none;margin-top:12px;">
-    <div class="guest-mode-badge classic" id="guest-mode-badge">🎮 CLASSIC MODE</div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════
-       CLASSIC PANEL (player list + topic + diff)
-  ═══════════════════════════════════════════ -->
-  <div id="classic-panel" class="z1" style="width:100%;">
-
-    <!-- Player list (hidden in solo) -->
-    <div class="lobby-players-card" id="lobby-players-card" style="margin-top:20px;">
-      <div class="players-card-header">
-        <span class="players-card-title">👥 PLAYERS</span>
-        <span class="players-count-badge" id="lobby-player-count">0 / ∞</span>
-      </div>
-      <div class="player-list" id="lobby-player-list">
-        <div class="player-empty">Waiting for players to join...<br>Invite your friends!</div>
+    <!-- SOLO: the topic picker lives here -->
+    <div id="solo-picker">
+      <div class="topic-picker" id="topic-picker">
+        <label class="field">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input id="input-topic" type="text" placeholder="Type any topic" aria-label="Quiz topic"
+            maxlength="60" autocomplete="off" autocorrect="off" enterkeyhint="done"
+            onkeydown="if(event.key==='Enter')this.blur()" oninput="lobbyOnTopicInput()" />
+        </label>
+        <p class="topic-hint" id="topic-ticket-hint"></p>
+        <!-- Out of tickets, or not signed in, on a typed topic -->
+        <div class="card topic-swap" id="ticket-suggest-banner">
+          <span id="ticket-suggest-text"></span>
+          <button onclick="lobbyUseRandomQuickPick()">Pick a free one for me</button>
+        </div>
+        <h2>Decks</h2>
+        <div class="topic-covers" id="topic-chips"></div>
       </div>
     </div>
 
-    <!-- Host controls -->
-    <div class="lobby-host-controls" id="lobby-host-controls" style="display:none;margin-top:20px;">
-      <div>
-        <label class="input-label" for="input-topic">QUIZ TOPIC</label>
-        <input id="input-topic" class="input-field" type="text"
-          placeholder="e.g. Movies, Space & Astronomy, Cricket..."
-          maxlength="60" autocomplete="off" autocorrect="off"
-          oninput="lobbyOnTopicInput()" />
-        <p class="topic-char-count"><span id="topic-char-count">0</span>/60</p>
-        <p class="topic-ticket-hint" id="topic-ticket-hint"></p>
-      </div>
-
-      <!-- Auto-suggest banner when out of tickets / not signed in on a custom topic -->
-      <div class="ticket-suggest-banner" id="ticket-suggest-banner">
-        <p class="ticket-suggest-text" id="ticket-suggest-text">—</p>
-        <button class="ticket-suggest-btn" onclick="lobbyUseRandomQuickPick()">
-          🎲 &nbsp;TRY A FREE TOPIC INSTEAD
-        </button>
-      </div>
-
-      <div>
-        <label class="input-label">DIFFICULTY</label>
-        <div class="difficulty-selector" id="difficulty-selector">
-          <button class="mode-pill" data-mode="easy"   onclick="lobbyPickDifficulty('easy',this)">EASY<br>30 SEC</button>
-          <button class="mode-pill selected" data-mode="medium" onclick="lobbyPickDifficulty('medium',this)">MEDIUM<br>20 SEC</button>
-          <button class="mode-pill" data-mode="hard"   onclick="lobbyPickDifficulty('hard',this)">HARD<br>10 SEC</button>
+    <!-- ROOM: code, mode and lock -->
+    <div class="room-side" id="lobby-room">
+      <div class="room-code">
+        <p>Room code</p>
+        <div class="big" id="lobby-code-box"></div>
+        <div class="row">
+          <button class="btn btn-secondary" onclick="lobbyInvite()"><svg class="ico"><use href="#i-share"/></svg>Invite</button>
+          <button class="btn btn-secondary" onclick="lobbyCopyCode()"><svg class="ico"><use href="#i-copy"/></svg>Copy</button>
         </div>
       </div>
-      <div>
-        <label class="input-label">QUICK PICKS <span style="color:var(--green);">· ALWAYS FREE</span></label>
-        <div class="topic-suggestions" id="topic-chips"></div>
+      <!-- Host only -->
+      <div id="mode-toggle-wrap" style="display:none;">
+        <div class="pick">
+          <button id="toggle-classic" onclick="lobbySetMode('classic')">Classic</button>
+          <button id="toggle-team" onclick="lobbySetMode('team')">Teams</button>
+        </div>
+        <div class="row room-lock small">
+          <span id="lock-status" class="muted"></span>
+          <button id="btn-lock-room" onclick="lobbyLockRoom()"></button>
+        </div>
       </div>
-      <button class="btn btn-primary btn-start" id="btn-start-classic"
-              onclick="lobbyStartClassic()" disabled>
-        ⚡ &nbsp;START GAME
-      </button>
-      <p class="start-hint" id="start-hint-classic">NEED AT LEAST 1 PLAYER · TOPIC REQUIRED</p>
     </div>
 
-    <!-- Guest waiting (classic) -->
-    <div class="lobby-waiting" id="lobby-guest-waiting" style="display:none;margin-top:24px;">
+    <!-- CLASSIC: who's here -->
+    <div id="lobby-players-card">
+      <h2 id="lobby-player-count"></h2>
+      <div class="list" id="lobby-player-list"></div>
+    </div>
+
+    <!-- TEAMS: filled by _renderTeamColumns() -->
+    <div class="team-columns" id="team-columns" style="display:none;"></div>
+  </div>
+
+  <div class="page-foot lobby-foot">
+    <div class="pick" id="difficulty-selector">
+      <button data-mode="easy"   onclick="lobbyPickDifficulty('easy')">Easy<small>30 sec</small></button>
+      <button data-mode="medium" onclick="lobbyPickDifficulty('medium')">Medium<small>20 sec</small></button>
+      <button data-mode="hard"   onclick="lobbyPickDifficulty('hard')">Hard<small>10 sec</small></button>
+    </div>
+    <button class="card room-topic" id="room-topic" onclick="lobbyOpenPicker('room')"></button>
+    <button class="btn" id="btn-start-classic" onclick="lobbyStartClassic()" disabled>Start game</button>
+    <button class="btn" id="btn-start-team" onclick="lobbyStartTeam()" disabled>Pick one and start</button>
+    <div class="room-wait" id="lobby-guest-waiting" style="display:none;">
       <div class="dot-loader"><span></span><span></span><span></span></div>
-      <p class="lobby-waiting-text">WAITING FOR HOST<br>TO START THE GAME...</p>
+      <span>Waiting for the host to start</span>
     </div>
   </div>
+</div>
 
-  <!-- ═══════════════════════════════════════════
-       TEAM PANEL
-  ═══════════════════════════════════════════ -->
-  <div id="team-panel" class="z1" style="display:none;width:100%;margin-top:20px;">
-
-    <!-- Team name inputs (host only) -->
-    <div id="team-name-editor" style="display:none;margin-bottom:16px;">
-      <label class="input-label">TEAM NAMES</label>
-      <div class="team-names-row">
-        <div class="team-name-group">
-          <span class="team-name-label-a">🔴 TEAM A</span>
-          <input id="team-name-a" class="team-name-input" type="text"
-            value="Red Dragons" maxlength="20" autocomplete="off"
-            oninput="lobbyPushTeamInfo()" />
-        </div>
-        <div class="team-name-group">
-          <span class="team-name-label-b">🔵 TEAM B</span>
-          <input id="team-name-b" class="team-name-input" type="text"
-            value="Blue Phoenix" maxlength="20" autocomplete="off"
-            oninput="lobbyPushTeamInfo()" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Difficulty for team mode (host only) -->
-    <div id="team-difficulty-wrap" style="display:none;margin-bottom:16px;">
-      <label class="input-label">DIFFICULTY</label>
-      <div class="difficulty-selector" id="team-difficulty-selector">
-        <button class="mode-pill" data-mode="easy"   onclick="lobbyPickDifficulty('easy',this)">EASY<br>30 SEC</button>
-        <button class="mode-pill selected" data-mode="medium" onclick="lobbyPickDifficulty('medium',this)">MEDIUM<br>20 SEC</button>
-        <button class="mode-pill" data-mode="hard"   onclick="lobbyPickDifficulty('hard',this)">HARD<br>10 SEC</button>
-      </div>
-    </div>
-
-    <!-- Team columns (all players see this) -->
-    <div class="team-columns" id="team-columns">
-      <!-- populated by _renderTeamColumns() -->
-    </div>
-
-    <!-- Host start button -->
-    <div id="team-host-footer" style="display:none;margin-top:16px;display:flex;flex-direction:column;gap:10px;">
-      <button class="btn btn-primary btn-start" id="btn-start-team"
-              onclick="lobbyStartTeam()" style="background:linear-gradient(135deg,#7B2FBE,#9B5DE5);box-shadow:0 6px 0 #4a1a82;" disabled>
-        🎲 &nbsp;RANDOMIZE &amp; START
-      </button>
-      <p class="start-hint">EACH TEAM PICKS A TOPIC · RANDOMIZER PICKS ONE</p>
-    </div>
-
-    <!-- Guest waiting in team mode -->
-    <div class="lobby-waiting" id="team-guest-waiting" style="display:none;margin-top:16px;">
-      <div class="dot-loader"><span></span><span></span><span></span></div>
-      <p class="lobby-waiting-text">WAITING FOR HOST<br>TO START THE GAME...</p>
-    </div>
+<!-- TOPIC SHEET (rooms and teams) -->
+<div class="sheet-back" id="topic-sheet" onclick="lobbyClosePicker(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="topic-scroll" id="sheet-picker"></div>
+    <div id="sheet-difficulty"></div>
+    <button class="btn" onclick="lobbyClosePicker()">Done</button>
   </div>
-
-</div><!-- end .lobby-wrap -->
+</div>
 
 <script>
 /* ═══════════════════════════════════════════════════════════
@@ -676,9 +253,6 @@ function isQuickPickTopic(topic) {
   return !!_QUICK_PICK_ALIASES[_normaliseTopicForQuickPick(topic)];
 }
 
-const AVATAR_COLOURS = ['#E63946','#2196F3','#06D6A0','#9B5DE5','#FF9F1C','#4FC3F7','#FFD93D','#FF6B9D'];
-const AVATARS        = ['😀','🤩','🧠','🦊','🐼','🦁','🐯','🤖','👾','🎩','🦄','🐸'];
-
 /* Local lobby state — kept in sync with server via PLAYER_JOINED broadcasts */
 let _teams      = State.teams || {};     // { name → 'A'|'B' }
 let _teamNames  = State.teamNames || { A:'Red Dragons', B:'Blue Phoenix' };
@@ -686,6 +260,9 @@ let _teamTopics = { A:'', B:'' };
 let _myTeamId   = (_teams[State.playerName]) || null;
 let _lobbyMode  = State.playMode || 'classic'; // 'classic' | 'team'
 let _isLocked   = false;  // Room lock state
+let _pickFor    = 'room'; // whose topic the picker sets: 'room' (classic and solo), 'A' or 'B'
+let _roomTopic  = '';     // the topic for classic and solo
+let _roomHint   = false;  // came in through Home's Teams button
 let _pushTimer  = null;   // Debounce for set_team_info
 let _lobbyTutFinalCleanup = null;
 let _lobbyTutStopSync = null;
@@ -693,19 +270,19 @@ let _lobbyTutStopSync = null;
 const LOBBY_TUTORIAL_STEPS = [
   {
     sel: '#input-topic',
-    label: 'Type a custom topic here. Example: Marvel Movies, World Capitals, or Space Facts.',
+    label: 'Type any topic you like, such as Marvel movies or world capitals.',
   },
   {
     sel: '#difficulty-selector',
-    label: 'Choose your time here. Use 30 sec (Easy) or 20 sec (Medium) per question.',
+    label: 'Choose how long you get for each question.',
   },
   {
     sel: '#topic-chips',
-    label: 'Quick Picks are ready-made free topics if you want to start instantly.',
+    label: 'These ten decks are always free and start right away.',
   },
   {
     sel: '#btn-start-classic',
-    label: 'When you are ready, tap START GAME to begin your tutorial match.',
+    label: 'Ready? Tap here to play your first game.',
     isFinal: true,
   },
 ];
@@ -723,8 +300,9 @@ function onLobbyShow() {
   document.getElementById('h-highlight-dim')?.remove();
   document.getElementById('h-highlight-ring')?.remove();
   document.getElementById('h-highlight-tooltip')?.remove();
-  const starsEl = document.getElementById('lobby-stars');
-  if (starsEl) { starsEl.innerHTML = ''; spawnStars(starsEl); }
+  document.getElementById('topic-randomizer-overlay').classList.remove('visible');
+  document.getElementById('topic-sheet').style.display = 'none';
+  _hideMaking();
 
   // Sync from global State (handles late joins correctly)
   _teams      = State.teams || {};
@@ -741,35 +319,25 @@ function onLobbyShow() {
     State.mode = 'easy';
   }
 
-  const startHintEl = document.getElementById('start-hint-classic');
-  if (startHintEl) {
-    startHintEl.textContent = isSolo
-      ? 'PICK A TOPIC TO START'
-      : 'NEED AT LEAST 1 PLAYER · TOPIC REQUIRED';
-  }
+  _pickFor   = 'room';
+  _roomTopic = State._lobbyTopic || '';
+  _roomHint  = !!State._lobbyWantsTeams;
+  State._lobbyTopic = '';
+  State._lobbyWantsTeams = false;
 
-  /* Labels & visibility */
-  const screenLabel = document.getElementById('lobby-screen-label');
-  if (screenLabel) screenLabel.textContent = isSolo ? 'SOLO SETUP' : 'LOBBY';
+  document.getElementById('lobby-code-box').textContent = State.roomCode || '';
+  document.getElementById('lobby-tickets').innerHTML = isSolo && State.user
+    ? `<svg class="ico c-ticket"><use href="#i-ticket"/></svg>${State.user.tickets_today ?? 0}` : '';
+  document.getElementById(isSolo ? 'solo-picker' : 'sheet-picker').appendChild(document.getElementById('topic-picker'));
 
-  // Room code — shown for multiplayer only
-  const codeSection = document.getElementById('lobby-code-section');
-  if (codeSection) codeSection.style.display = isSolo ? 'none' : 'flex';
-  _renderCodeBoxes(State.roomCode);
-
-  // Player list — hide for solo
-  const playersCard = document.getElementById('lobby-players-card');
-  if (playersCard) playersCard.style.display = isSolo ? 'none' : 'flex';
-
-  // Render initial classic view
   _applyModeUI();
-
-  // Topic chips + initial player list
   _renderTopicChips();
+  _fillPicker();
   _renderPlayerList(State.players);
   _syncDifficultyButtons();
-  _updateTicketHint();
   _resetStartBtns();
+  if (State._lobbyTyping) document.getElementById('input-topic').focus();
+  State._lobbyTyping = false;
 
   /* ── WebSocket subscriptions ── */
   WS.on('PLAYER_JOINED', (data) => {
@@ -817,16 +385,14 @@ function onLobbyShow() {
     if (State.playMode === 'solo' || data.is_host === State.isHost) return;
     State.isHost = data.is_host;
     if (State.isHost) {
-      const nameA = document.getElementById('team-name-a');
-      const nameB = document.getElementById('team-name-b');
-      if (nameA) nameA.value = _teamNames.A;
-      if (nameB) nameB.value = _teamNames.B;
       Toast.success("You're the host now. Start when everyone's ready!");
     } else {
       Toast.info(`${data.host} is the host now.`);
     }
     _resetStartBtns();
     _applyModeUI();
+    _renderPlayerList(State.players);
+    _renderTeamColumns();
   });
 
   WS.on('LOBBY_MODE_CHANGED', (data) => {
@@ -837,7 +403,6 @@ function onLobbyShow() {
     if (data.team_names) _teamNames = data.team_names;
     _applyModeUI();
     _renderTeamColumns();
-    _updateGuestModeBadge();
   });
 
   WS.on('GAME_STARTING', (data) => {
@@ -851,6 +416,7 @@ function onLobbyShow() {
     if (data.teams)      State.teams     = data.teams;
     if (data.team_names) State.teamNames = data.team_names;
 
+    if (State.playMode !== 'solo') lobbyClosePicker();
     if (_lobbyMode === 'team' && !State.isHost && data.chosen_team_id != null) {
       // Guests see randomizer reveal then navigate
       _showRandomizerResult(data.topic, data.chosen_team_id, data.team_names, () => goTo('game'));
@@ -861,6 +427,7 @@ function onLobbyShow() {
 
   WS.on('ERROR', (data) => {
     if (data.closed) { WS.turnedAway(data); return; }
+    _hideMaking();
     Toast.error(data.message || 'Something went wrong.');
     _resetStartBtns();  // e.g. not enough coins: let the host try again
   });
@@ -952,7 +519,7 @@ function _paintLobbyTutorialStep(step, target, index) {
   target._lobbyTutRaised = true;
 
   if (step.isFinal) {
-    tip.innerHTML = `<span class="lobby-tut-tip-text">👆 ${_escHtml(step.label)}</span>`;
+    tip.innerHTML = `<span>${_escHtml(step.label)}</span>`;
 
     const onFinalTap = () => {
       State._lobbyTutorialGuideDone = true;
@@ -964,8 +531,8 @@ function _paintLobbyTutorialStep(step, target, index) {
     target.addEventListener('click', onFinalTap, true);
   } else {
     tip.innerHTML = `
-      <span class="lobby-tut-tip-text">${_escHtml(step.label)}</span>
-      <button class="lobby-tut-tip-btn">NEXT</button>`;
+      <span>${_escHtml(step.label)}</span>
+      <button class="btn">Next</button>`;
     tip.querySelector('button')?.addEventListener('click', (e) => {
       Sound.click();
       e.stopPropagation();
@@ -1051,29 +618,18 @@ function _updateTicketHint() {
   if (!input || !hint) return;
 
   const topic = input.value.trim();
-  if (!topic) { hint.textContent = ''; hint.className = 'topic-ticket-hint'; return; }
+  if (!topic) { hint.textContent = ''; return; }
 
-  if (isQuickPickTopic(topic)) {
-    hint.textContent = '✨ Free Quick Pick topic — always unlimited, no sign-in needed';
-    hint.className   = 'topic-ticket-hint is-free';
-    return;
-  }
+  if (isQuickPickTopic(topic)) { hint.textContent = 'Always free.'; return; }
 
-  if (!State.user) {
-    hint.textContent = '🤖 AI writes this quiz and can make mistakes. Sign in to play it.';
-    hint.className = 'topic-ticket-hint is-custom';
-    return;
-  }
+  const note = 'AI writes this quiz and can make mistakes.';
+  if (!State.user) { hint.textContent = `${note} Sign in to play it.`; return; }
 
   const freeLeft = _freeGenerationsLeft();
-  const cap = Number(State.user.daily_free_generations ?? 2);
   if (freeLeft > 0) {
-    hint.textContent = `🤖 AI writes this quiz and can make mistakes. Uses 1 free generation (${freeLeft}/${cap} left today).`;
-    hint.className = 'topic-ticket-hint is-free';
+    hint.textContent = `${note} Uses 1 of your ${freeLeft} free ${freeLeft === 1 ? 'quiz' : 'quizzes'} left today.`;
   } else {
-    const left = _ticketsLeft();
-    hint.textContent = `🤖 AI writes this quiz and can make mistakes. Uses 1 ticket (${left ?? '?'} in your balance).`;
-    hint.className = 'topic-ticket-hint is-custom';
+    hint.textContent = `${note} Uses 1 ticket. You have ${_ticketsLeft() ?? 0}.`;
   }
 }
 
@@ -1097,36 +653,26 @@ function _checkTicketSuggestBanner() {
   const freeLeft = _freeGenerationsLeft();
   const left = _ticketsLeft();
   if (!State.user) {
-    text.textContent = "Sign in to play a custom AI topic — or try a free Quick Pick topic right now, no sign-in needed.";
+    text.textContent = "You need to sign in to play a topic you typed. The decks below are free without signing in.";
     banner.classList.add('visible');
   } else if (freeLeft === 0 && left === 0) {
-    text.textContent = "You're out of free generations and tickets for today. Quick Pick topics are always free — try one instead!";
+    text.textContent = "You've used today's free quizzes and have no tickets. The decks below are always free.";
     banner.classList.add('visible');
   } else {
     banner.classList.remove('visible');
   }
 }
 
-/** "Try a free topic instead" — fills the input with a random Quick Pick topic. */
+/** "Pick a free one for me" chooses a random Quick Pick. */
 function lobbyUseRandomQuickPick() {
-  Sound.click();
   const topic = TOPIC_SUGGESTIONS[Math.floor(Math.random() * TOPIC_SUGGESTIONS.length)];
-  const input = document.getElementById('input-topic');
-  if (input) {
-    input.value = topic;
-    const cnt = document.getElementById('topic-char-count');
-    if (cnt) cnt.textContent = topic.length;
+  lobbyPickTopic(topic);
+  const chip = [...document.querySelectorAll('.topic-chip')].find(c => c.dataset.topic === topic);
+  if (chip) {
+    chip.classList.add('pulse');
+    chip.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    setTimeout(() => chip.classList.remove('pulse'), 1000);
   }
-  document.querySelectorAll('.topic-chip').forEach(c => {
-    c.classList.toggle('selected', c.textContent.trim() === topic);
-  });
-  document.getElementById('ticket-suggest-banner')?.classList.remove('visible');
-  _updateTicketHint();
-  _updateStartBtns();
-
-  // Small pulse on the matching chip so it's clear what just happened
-  const chip = [...document.querySelectorAll('.topic-chip')].find(c => c.textContent.trim() === topic);
-  if (chip) { chip.classList.add('pulse'); setTimeout(() => chip.classList.remove('pulse'), 2000); }
 }
 
 /* ─────────────────────────────────────────────────────────── */
@@ -1134,32 +680,25 @@ function lobbyUseRandomQuickPick() {
 /* ─────────────────────────────────────────────────────────── */
 
 /**
- * Host taps Classic or Team button.
- * Sends set_team_info so server & guests know the mode changed.
+ * Host taps Classic or Teams. The server is told, and tells the guests.
+ * Teams need a locked room, so picking Teams locks it.
  */
 function lobbySetMode(mode) {
   if (_lobbyMode === mode) return;
+  Sound.click();
+  if (mode === 'team' && !_isLocked) {
+    WS.send({ action: 'lock_room' });
+    _isLocked = true;
+  }
   _lobbyMode = mode;
-
-  // Sync team name inputs into local state before pushing
-  const nameA = document.getElementById('team-name-a')?.value.trim() || 'Red Dragons';
-  const nameB = document.getElementById('team-name-b')?.value.trim() || 'Blue Phoenix';
-  _teamNames = { A: nameA, B: nameB };
-
-  // Tell server: this also acts as a lobby-mode broadcast to guests
-  WS.send({
-    action: 'set_lobby_mode',
-    mode,
-    name_a: _teamNames.A,
-    name_b: _teamNames.B,
-  });
+  WS.send({ action: 'set_lobby_mode', mode, name_a: _teamNames.A, name_b: _teamNames.B });
 
   _applyModeUI();
   _renderTeamColumns();
   _updateStartBtns();
 }
 
-/** Host toggles the room lock — prevents/allows further joins */
+/** Host locks or unlocks the room. Unlocking goes back to Classic. */
 function lobbyLockRoom() {
   try { Sound.click(); } catch(e){}
   if (_isLocked) {
@@ -1173,129 +712,69 @@ function lobbyLockRoom() {
   _applyModeUI();
 }
 
-/**
- * Show/hide the correct panel (classic vs team) based on _lobbyMode.
- * Also updates toggle button styles and lock state.
- */
+/** Show the parts that fit solo, a classic room or a team room, for the host or a guest. */
 function _applyModeUI() {
-  const classicPanel = document.getElementById('classic-panel');
-  const teamPanel    = document.getElementById('team-panel');
-  const hostControls = document.getElementById('lobby-host-controls');
-  const guestWaiting = document.getElementById('lobby-guest-waiting');
-  const teamNameEd   = document.getElementById('team-name-editor');
-  const teamDiff     = document.getElementById('team-difficulty-wrap');
-  const teamHostFoot = document.getElementById('team-host-footer');
-  const teamGuestWait= document.getElementById('team-guest-waiting');
   const isSolo = State.playMode === 'solo';
-
   if (isSolo) {
     _lobbyMode = 'classic';
     _teams = {};
     _teamTopics = { A:'', B:'' };
     _myTeamId = null;
   }
+  const isTeam = _lobbyMode === 'team';
+  const isHost = State.isHost || isSolo;
+  const show = (id, on, display = '') => { document.getElementById(id).style.display = on ? display : 'none'; };
 
-  // Mode toggle for the host, mode badge for everyone else; neither in solo
-  const toggleWrap = document.getElementById('mode-toggle-wrap');
-  if (toggleWrap) toggleWrap.style.display = (!isSolo && State.isHost) ? 'flex' : 'none';
-  const guestInd = document.getElementById('guest-mode-indicator');
-  if (guestInd) guestInd.style.display = (!isSolo && !State.isHost) ? 'block' : 'none';
+  document.getElementById('lobby-page').classList.toggle('room', !isSolo);
+  document.getElementById('lobby-page').classList.toggle('teams', isTeam);
+  document.getElementById('lobby-screen-label').textContent =
+    isSolo ? 'Play solo' : isTeam ? 'Team game' : State.isHost ? 'Your room' : "You're in";
 
-  // Lock status UI
-  const lockBadge = document.getElementById('lock-status');
-  if (lockBadge) {
-    lockBadge.className = 'lock-status-badge' + (_isLocked ? ' is-locked' : '');
-    lockBadge.textContent = _isLocked ? '🔒 LOCKED' : '🔓 OPEN';
-  }
-  const lockBtn = document.getElementById('btn-lock-room');
-  if (lockBtn) {
-    lockBtn.className = 'btn-lock' + (_isLocked ? ' is-locked' : '');
-    lockBtn.textContent = _isLocked ? '🔓 UNLOCK ROOM' : '🔒 LOCK ROOM TO ENABLE TEAMS';
-    lockBtn.disabled = false;
-  }
+  show('solo-picker', isSolo);
+  show('lobby-room', !isSolo);
+  show('lobby-players-card', !isSolo && !isTeam);
+  show('team-columns', isTeam);
+  show('mode-toggle-wrap', !isSolo && isHost);
+  show('room-topic', !isSolo && isHost && !isTeam);
+  show('btn-start-classic', isHost && !isTeam);
+  show('btn-start-team', isHost && isTeam);
+  show('lobby-guest-waiting', !isHost);
 
-  // Toggle button styles
-  const btnClassic = document.getElementById('toggle-classic');
-  const btnTeam    = document.getElementById('toggle-team');
-  if (btnClassic) {
-    btnClassic.className = 'mode-toggle-btn' + (_lobbyMode === 'classic' ? ' active-classic' : '');
-  }
-  if (btnTeam) {
-    btnTeam.className = 'mode-toggle-btn' + (_lobbyMode === 'team' ? ' active-team' : '');
-    // TEAM mode only clickable if room is locked
-    btnTeam.disabled = !_isLocked;
-  }
+  // Rooms choose the difficulty together with the topic; Teams and solo on the page
+  const difficulty = document.getElementById('difficulty-selector');
+  difficulty.style.display = isHost ? '' : 'none';
+  if (!isSolo && !isTeam) document.getElementById('sheet-difficulty').appendChild(difficulty);
+  else document.querySelector('.lobby-foot').prepend(difficulty);
 
-  if (isSolo || _lobbyMode === 'classic') {
-    classicPanel.style.display = 'block';
-    teamPanel.style.display    = 'none';
+  document.getElementById('toggle-classic').classList.toggle('selected', !isTeam);
+  document.getElementById('toggle-team').classList.toggle('selected', isTeam);
+  document.getElementById('lock-status').textContent = isTeam ? 'Each team picks a topic. One gets played.'
+    : _isLocked ? 'Locked. Nobody else can join.'
+    : _roomHint ? "When everyone's here, tap Teams." : 'Friends can join with the code.';
+  document.getElementById('btn-lock-room').textContent = _isLocked ? 'Unlock' : 'Lock';
 
-    if (State.isHost || isSolo) {
-      hostControls.style.display = 'flex';
-      guestWaiting.style.display = 'none';
-    } else {
-      hostControls.style.display = 'none';
-      guestWaiting.style.display = 'flex';
-    }
-  } else {
-    // Team mode
-    classicPanel.style.display = 'none';
-    teamPanel.style.display    = 'block';
-
-    if (State.isHost) {
-      teamNameEd.style.display  = 'block';
-      teamDiff.style.display    = 'block';
-      teamHostFoot.style.display= 'flex';
-      teamGuestWait.style.display='none';
-    } else {
-      teamNameEd.style.display  = 'none';
-      teamDiff.style.display    = 'none';
-      teamHostFoot.style.display= 'none';
-      teamGuestWait.style.display='flex';
-    }
-  }
-
-  _updateGuestModeBadge();
+  _renderRoomTopic();
 }
 
-function _updateGuestModeBadge() {
-  const badge = document.getElementById('guest-mode-badge');
-  if (!badge) return;
-  if (_lobbyMode === 'team') {
-    badge.className = 'guest-mode-badge team';
-    badge.textContent = '⚔️ TEAM MODE';
-  } else {
-    badge.className = 'guest-mode-badge classic';
-    badge.textContent = '🎮 CLASSIC MODE';
-  }
+/** The host's "what are we playing" row. */
+function _renderRoomTopic() {
+  const mode = { easy: 'Easy, 30 seconds', medium: 'Medium, 20 seconds', hard: 'Hard, 10 seconds' }[State.mode || 'medium'];
+  document.getElementById('room-topic').innerHTML = _roomTopic
+    ? `${Art.cover(_roomTopic)}<span class="grow"><b class="cut" style="display:block">${_escHtml(_roomTopic)}</b><span class="muted small">${mode}</span></span><b>Change</b>`
+    : `${Art.block('purple', 'think', 42)}<b class="grow">Choose a topic</b><svg class="ico" style="font-size:20px"><use href="#i-next"/></svg>`;
 }
 
 /* ─────────────────────────────────────────────────────────── */
 /* PLAYER LIST (classic)                                        */
 /* ─────────────────────────────────────────────────────────── */
 function _renderPlayerList(players) {
-  const listEl  = document.getElementById('lobby-player-list');
-  const countEl = document.getElementById('lobby-player-count');
-  if (!listEl) return;
-  if (!players || players.length === 0) {
-    listEl.innerHTML = `<div class="player-empty">Waiting for players to join...<br>Invite your friends!</div>`;
-    if (countEl) countEl.textContent = '0 / ∞';
-    _updateStartBtns(); return;
-  }
-  listEl.innerHTML = players.map((name, i) => {
-    const isYou  = name === State.playerName;
-    const isHost = i === 0;
-    const col    = AVATAR_COLOURS[i % AVATAR_COLOURS.length];
-    const emoji  = AVATARS[i % AVATARS.length];
-    const tag = isYou  ? '<span class="player-you-tag">YOU</span>'
-              : isHost ? '<span class="player-host-tag">HOST</span>' : '';
-    return `
-      <div class="player-row">
-        <div class="player-avatar" style="background:${col}22;border:2px solid ${col}66;">${emoji}</div>
-        <span class="player-name">${_escHtml(name)}</span>${tag}
-      </div>`;
-  }).join('');
-  if (countEl) countEl.textContent = `${players.length} JOINED`;
+  const names = players || [];
+  document.getElementById('lobby-player-count').textContent = `${names.length} ${names.length === 1 ? 'player' : 'players'}`;
+  document.getElementById('lobby-player-list').innerHTML = names.map((name, i) => {
+    const isYou = name === State.playerName;
+    const role  = [isYou && 'You', (isYou ? State.isHost : i === 0 && !State.isHost) && 'host'].filter(Boolean).join(', ');
+    return `<div>${Art.avatar(name, 36)}<b class="grow cut">${_escHtml(name)}</b><span class="muted small">${role ? role[0].toUpperCase() + role.slice(1) : 'Ready'}</span></div>`;
+  }).join('') || '<div class="muted">Waiting for players</div>';
   _updateStartBtns();
 }
 
@@ -1314,104 +793,49 @@ function _getTeamHost(tid) {
 
 function _renderTeamColumns() {
   const container = document.getElementById('team-columns');
-  if (!container) return;
 
-  // 1. Capture focused element state to prevent "typing glitch"
-  const focusedEl = document.activeElement;
-  const focusedId = focusedEl?.id;
-  const selectionStart = focusedEl?.selectionStart;
-  const selectionEnd = focusedEl?.selectionEnd;
-  const valBefore = focusedEl?.value;
+  // The host may be typing a team name: put the cursor back after redrawing
+  const typing = container.contains(document.activeElement) ? document.activeElement : null;
+  const typed  = typing && { id: typing.id, value: typing.value, start: typing.selectionStart, end: typing.selectionEnd };
 
-  let html = '';
+  container.innerHTML = ['A', 'B'].map(tid => {
+    const members  = Object.entries(_teams).filter(([, t]) => t === tid).map(([n]) => n);
+    const teamHost = _getTeamHost(tid);
+    const topic    = _teamTopics[tid] || '';
+    const isMine   = _myTeamId === tid;
 
-  ['A','B'].forEach(tid => {
-    const isA       = tid === 'A';
-    const colClass  = isA ? 'col-a' : 'col-b';
-    const myCol     = _myTeamId === tid;
-    const emoji     = isA ? '🔴' : '🔵';
-    const name      = _teamNames[tid] || `Team ${tid}`;
-    const btnClass  = isA ? 'btn-a' : 'btn-b';
-    const members   = Object.entries(_teams).filter(([,t]) => t === tid).map(([n]) => n);
-    
-    const teamHost  = _getTeamHost(tid);
-    const isTeamHost = (State.playerName === teamHost);
+    const name = State.isHost
+      ? `<input class="team-col-name" id="team-name-${tid}" value="${_escHtml(_teamNames[tid])}" maxlength="20"
+           aria-label="Name of team ${tid}" autocomplete="off" oninput="lobbyTeamNameInput('${tid}', this.value)">`
+      : `<div class="team-col-name">${_escHtml(_teamNames[tid] || `Team ${tid}`)}</div>`;
 
-    const memberHtml= members.length
-      ? members.map(n => {
-          const isYou = n === State.playerName;
-          const isTH  = n === teamHost;
-          return `<div class="team-member-chip ${isYou?'is-you':''}">${_escHtml(n)}${isTH?' <span style="font-size:9px;color:var(--yellow);vertical-align:middle;">(HOST)</span>':''}</div>`;
-        }).join('')
-      : `<p class="team-empty-note">NO PLAYERS YET</p>`;
+    // Each team's first player chooses its topic
+    const picks = State.playerName === teamHost;
+    const cover = topic ? `${Art.cover(topic)}<span>${picks ? 'Change' : _escHtml(topic)}</span>`
+      : `<span class="no-topic"><svg class="ico"><use href="#i-${picks ? 'search' : 'games'}"/></svg>${
+          picks ? 'Pick a topic' : teamHost ? `${_escHtml(teamHost)} picks a topic` : 'No topic yet'}</span>`;
+    const topicHtml = picks
+      ? `<button class="team-topic" onclick="lobbyOpenPicker('${tid}')">${cover}</button>`
+      : `<div class="team-topic">${cover}</div>`;
 
-    // Topic input: visible ONLY to that team's host
-    const canEditTopic = isTeamHost;
-    const topicVal  = _teamTopics[tid] || '';
-    const inputId   = `team-topic-input-${tid}`;
-    const topicIsQuickPick = topicVal ? isQuickPickTopic(topicVal) : true;
-    const ticketNote = (canEditTopic && topicVal && !topicIsQuickPick)
-      ? `<p class="team-topic-ticket-note">🤖 AI writes this quiz and can make mistakes. Uses a free generation or a ticket.</p>`
-      : '';
+    const canMove = !isMine && (_myTeamId === null || State.playerName !== _getTeamHost(_myTeamId));
+    const joinHtml = !canMove ? ''
+      : `<button class="press team-join-btn" onclick="${_myTeamId ? 'lobbySwapTeam' : 'lobbyJoinTeam'}('${tid}')">${_myTeamId ? 'Switch here' : 'Join team'}</button>`;
 
-    const topicHtml = canEditTopic ? `
-      <div class="team-topic-wrap">
-        <span class="team-topic-sublabel">TOPIC SUGGESTION</span>
-        <input id="${inputId}" class="team-topic-input ${colClass}" type="text"
-          placeholder="e.g. Movies, Cricket, Science..."
-          maxlength="60" value="${_escHtml(topicVal)}"
-          oninput="lobbyTeamTopicInput('${tid}',this.value)"
-          autocomplete="off" autocorrect="off"/>
-        ${ticketNote}
-        <div class="topic-suggestions">
-          ${TOPIC_SUGGESTIONS.map(t =>
-            `<div class="topic-chip ${topicVal === t ? 'selected' : ''}" onclick="lobbyPickTeamTopic('${tid}','${t}')">${t}</div>`
-          ).join('')}
-        </div>
-      </div>` : (topicVal
-        ? `<p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);text-align:center;">${_escHtml(topicVal)}</p>`
-        : (teamHost ? `<p class="team-empty-note">WAITING FOR ${_escHtml(teamHost.toUpperCase())}<br>TO PICK A TOPIC</p>` : ''));
-
-    // Join button: show if not yet in any team; show "✓ JOINED" if on this team
-    // SWAP TEAM button: show if joined other team AND NOT that team's host
-    let joinHtml = '';
-    if (_myTeamId === null) {
-      joinHtml = `<button class="team-join-btn ${btnClass}" onclick="lobbyJoinTeam('${tid}')">JOIN TEAM</button>`;
-    } else if (myCol) {
-      const label = isTeamHost ? '✓ TEAM HOST' : '✓ JOINED';
-      joinHtml = `<button class="team-join-btn ${btnClass} joined" disabled>${label}</button>`;
-    } else {
-      // We are in the other team. Can we swap?
-      // Only if we are NOT the host of our CURRENT team.
-      const currentTeamHost = _getTeamHost(_myTeamId);
-      const isHostOfCurrent = (State.playerName === currentTeamHost);
-      if (!isHostOfCurrent) {
-        joinHtml = `<button class="team-join-btn ${btnClass}" onclick="lobbySwapTeam('${tid}')">SWAP TEAM</button>`;
-      }
-    }
-
-    html += `
-      <div class="team-col ${colClass}${myCol?' my-team':''}">
-        <div class="team-col-header">
-          <span class="team-col-emoji">${emoji}</span>
-          <span class="team-col-name">${_escHtml(name)}</span>
-        </div>
-        <div class="team-member-list" id="team-members-${tid}">${memberHtml}</div>
-        ${joinHtml}
+    return `
+      <div class="team-col col-${tid.toLowerCase()}">
+        ${name}
         ${topicHtml}
+        ${members.map(n => `<div class="team-member">${Art.avatar(n, 32)}<span class="grow cut">${_escHtml(n)}${n === State.playerName ? '<small>You</small>' : ''}</span></div>`).join('')}
+        ${joinHtml}
       </div>`;
-  });
+  }).join('');
 
-  container.innerHTML = html;
-
-  // 2. Restore focus and cursor position
-  if (focusedId && focusedId.startsWith('team-topic-input')) {
-    const el = document.getElementById(focusedId);
-    if (el) {
-      el.focus();
-      el.value = valBefore; // Keep what the user was typing locally
-      if (selectionStart !== null) el.setSelectionRange(selectionStart, selectionEnd);
-    }
+  const field = typed && document.getElementById(typed.id);
+  if (field) {
+    field.value = typed.value;
+    field.focus();
+    field.setSelectionRange(typed.start, typed.end);
   }
 
   _updateStartBtns();
@@ -1421,7 +845,7 @@ function _renderTeamColumns() {
 /* TEAM ACTIONS                                                 */
 /* ─────────────────────────────────────────────────────────── */
 
-/** Player (or Host) taps "JOIN TEAM" */
+/** Player (or Host) taps "Join team" */
 function lobbyJoinTeam(teamId) {
   if (_myTeamId) return;
   Sound.click();
@@ -1440,29 +864,18 @@ function lobbySwapTeam(newTeamId) {
   _renderTeamColumns();
 }
 
-/** Host or joined guest edits their team's topic */
-function lobbyTeamTopicInput(teamId, value) {
-  _teamTopics[teamId] = value;
+/** Host renames a team */
+function lobbyTeamNameInput(teamId, value) {
+  _teamNames[teamId] = value;
   lobbyPushTeamInfo();
-  _updateStartBtns();
-  _renderTeamColumns();
-}
-
-/** Team host picks one of the no-cost Quick Pick topics */
-function lobbyPickTeamTopic(teamId, topic) {
-  Sound.click();
-  _teamTopics[teamId] = topic;
-  lobbyPushTeamInfo();
-  _renderTeamColumns();
 }
 
 /** Push team names + topics to server (debounced to avoid typing glitches) */
 function lobbyPushTeamInfo() {
   if (_pushTimer) clearTimeout(_pushTimer);
   _pushTimer = setTimeout(() => {
-    const nameA = document.getElementById('team-name-a')?.value.trim() || 'Red Dragons';
-    const nameB = document.getElementById('team-name-b')?.value.trim() || 'Blue Phoenix';
-    _teamNames = { A: nameA, B: nameB };
+    const nameA = _teamNames.A.trim() || 'Red Dragons';
+    const nameB = _teamNames.B.trim() || 'Blue Phoenix';
     WS.send({
       action: 'set_team_info',
       name_a: nameA, name_b: nameB,
@@ -1475,76 +888,93 @@ function lobbyPushTeamInfo() {
 /* ─────────────────────────────────────────────────────────── */
 /* DIFFICULTY                                                   */
 /* ─────────────────────────────────────────────────────────── */
-function lobbyPickDifficulty(mode, el) {
+function lobbyPickDifficulty(mode) {
+  Sound.click();
   State.mode = mode;
-  document.querySelectorAll('.mode-pill').forEach(b => b.classList.remove('selected'));
-  if (el) el.classList.add('selected');
+  _syncDifficultyButtons();
+  _renderRoomTopic();
 }
 function _syncDifficultyButtons() {
   const mode = State.mode || 'medium';
-  document.querySelectorAll('.mode-pill').forEach(b => {
-    b.classList.toggle('selected', b.dataset.mode === mode);
-  });
+  document.querySelectorAll('#difficulty-selector button').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
 }
 
 /* ─────────────────────────────────────────────────────────── */
-/* CLASSIC TOPIC CONTROLS                                       */
+/* TOPIC PICKER                                                 */
 /* ─────────────────────────────────────────────────────────── */
+
+/** The ten Quick Picks, then the last topics this player typed. */
 function _renderTopicChips() {
-  const c = document.getElementById('topic-chips');
-  if (!c) return;
-  c.innerHTML = TOPIC_SUGGESTIONS.map(t =>
-    `<div class="topic-chip" onclick="lobbyPickTopic(this,'${t}')">${t}</div>`
+  document.getElementById('topic-chips').innerHTML = [...TOPIC_SUGGESTIONS, ...Art.recentTopics()].map(t =>
+    `<button class="topic-chip" data-topic="${_escHtml(t)}" onclick="Sound.click();lobbyPickTopic(this.dataset.topic)">${Art.cover(t)}</button>`
   ).join('');
 }
-function lobbyOnTopicInput() {
-  const input = document.getElementById('input-topic');
-  const count = document.getElementById('topic-char-count');
-  if (count) count.textContent = (input?.value||'').length;
-  document.querySelectorAll('.topic-chip').forEach(c => c.classList.remove('selected'));
+
+/** Put the topic being edited into the box, and mark its cover. */
+function _fillPicker() {
+  document.getElementById('input-topic').value = _pickFor === 'room' ? _roomTopic : _teamTopics[_pickFor];
+  _afterTopicChange();
+}
+
+function _setTopic(topic) {
+  if (_pickFor === 'room') {
+    _roomTopic = topic;
+    _renderRoomTopic();
+  } else {
+    _teamTopics[_pickFor] = topic;
+    lobbyPushTeamInfo();
+    _renderTeamColumns();
+  }
+  _afterTopicChange();
+}
+
+function _afterTopicChange() {
+  const topic = document.getElementById('input-topic').value.trim();
+  document.querySelectorAll('.topic-chip').forEach(c => c.classList.toggle('selected', c.dataset.topic === topic));
   _updateTicketHint();
   _checkTicketSuggestBanner();
   _updateStartBtns();
 }
-function lobbyPickTopic(el, topic) {
-  const clean = topic.replace(/^[\u{1F300}-\u{1FFFF}\u{2600}-\u{27FF}]\s*/u, '');
-  const input = document.getElementById('input-topic');
-  if (input) { input.value = clean; const cnt = document.getElementById('topic-char-count'); if (cnt) cnt.textContent = clean.length; }
-  document.querySelectorAll('.topic-chip').forEach(c => c.classList.remove('selected'));
-  el.classList.add('selected');
-  document.getElementById('ticket-suggest-banner')?.classList.remove('visible');
-  _updateTicketHint();
-  _updateStartBtns();
+
+function lobbyOnTopicInput() { _setTopic(document.getElementById('input-topic').value); }
+
+function lobbyPickTopic(topic) {
+  document.getElementById('input-topic').value = topic;
+  _setTopic(topic);
+}
+
+function lobbyOpenPicker(pickFor) {
+  Sound.click();
+  _pickFor = pickFor;
+  _fillPicker();
+  document.getElementById('topic-sheet').style.display = 'flex';
+}
+
+function lobbyClosePicker(e) {
+  if (e && e.target !== document.getElementById('topic-sheet')) return;
+  document.getElementById('topic-sheet').style.display = 'none';
+  if (_pickFor !== 'room') { _pickFor = 'room'; _fillPicker(); }
 }
 
 /* ─────────────────────────────────────────────────────────── */
 /* START BUTTON STATE                                           */
 /* ─────────────────────────────────────────────────────────── */
-/** Undo the "GENERATING..." / "ROLLING..." state left by the last start. */
+/** Undo what the last start left on the buttons. */
 function _resetStartBtns() {
-  const classicBtn = document.getElementById('btn-start-classic');
-  if (classicBtn) classicBtn.textContent = '⚡ \u00a0START GAME';
-  const teamBtn = document.getElementById('btn-start-team');
-  if (teamBtn) teamBtn.textContent = '🎲 \u00a0RANDOMIZE & START';
+  document.getElementById('btn-start-team').textContent = 'Pick one and start';
   _updateStartBtns();
 }
 function _updateStartBtns() {
-  // Classic / solo
+  const isSolo = State.playMode === 'solo';
+  const hasPlayers = State.players.length >= 1;
+  const topic = _roomTopic.trim();
   const classicBtn = document.getElementById('btn-start-classic');
-  if (classicBtn) {
-    const topic   = document.getElementById('input-topic')?.value.trim();
-    const hasPlrs = State.players.length >= 1;
-    classicBtn.disabled = !(hasPlrs && topic);
-  }
-  // Team
-  const teamBtn = document.getElementById('btn-start-team');
-  if (teamBtn) {
-    const hasAny = _teamTopics.A.trim() || _teamTopics.B.trim();
-    const hasPlrs= State.players.length >= 1;
-    // Host MUST have joined a team to start
-    const hostJoined = _myTeamId !== null;
-    teamBtn.disabled = !(hasAny && hasPlrs && hostJoined);
-  }
+  classicBtn.disabled = !(hasPlayers && topic);
+  classicBtn.innerHTML = `<span class="cut">${!isSolo ? 'Start game' : topic ? `Play ${_escHtml(topic)}` : 'Pick a deck to start'}</span>`;
+
+  // The host must be on a team to start
+  document.getElementById('btn-start-team').disabled =
+    !((_teamTopics.A.trim() || _teamTopics.B.trim()) && hasPlayers && _myTeamId !== null);
 }
 
 /* ─────────────────────────────────────────────────────────── */
@@ -1553,15 +983,15 @@ function _updateStartBtns() {
 
 /** Classic / Solo start */
 function lobbyStartClassic() {
-  const topic = document.getElementById('input-topic')?.value.trim();
-  if (!topic) { Toast.error('Enter a topic first!'); return; }
+  const topic = _roomTopic.trim();
+  if (!topic) { Toast.error('Pick a topic first.'); return; }
   if (State._inTutorial) {
     State._lobbyTutorialGuideDone = true;
     State.mode = 'easy';
     _clearLobbyTutorialGuide();
   }
   const btn = document.getElementById('btn-start-classic');
-  if (btn) { btn.textContent = '⏳ GENERATING...'; btn.disabled = true; }
+  if (btn) { btn.textContent = 'Starting…'; btn.disabled = true; }
   Sound.gameStart();
   const playMode = State.playMode === 'solo' ? 'solo' : 'classic';
   const isQuickPick = isQuickPickTopic(topic);
@@ -1569,7 +999,24 @@ function lobbyStartClassic() {
     Analytics.track('game_started', { play_mode: playMode, is_quick_pick: isQuickPick, difficulty: State.mode || 'medium' });
   }
   WS.send({ action:'start_game', topic, mode: State.mode||'medium', play_mode: playMode });
-  Toast.info(isQuickPick ? 'Loading Quick Pick questions...' : 'Generating your quiz...');
+  if (!isQuickPick) {
+    Art.rememberTopic(topic);
+    _showMaking(topic);
+  }
+}
+
+/** The wait while AI writes a typed topic's questions. */
+function _showMaking(topic) {
+  document.getElementById('making-fan').innerHTML = Art.cover('Mountains of India') + Art.cover('Coffee') + Art.cover(topic);
+  document.getElementById('making-topic').textContent = topic;
+  document.getElementById('lobby-making').classList.add('visible');
+  setStatusBar(true);
+}
+function _hideMaking() {
+  const making = document.getElementById('lobby-making');
+  if (!making.classList.contains('visible')) return;
+  making.classList.remove('visible');
+  if (State.currentScreen === 'lobby') setStatusBar(false);
 }
 
 /** Team start — run randomizer animation then fire start_game */
@@ -1578,10 +1025,10 @@ function lobbyStartTeam() {
     _teamTopics.A.trim() && { topic:_teamTopics.A.trim(), teamId:'A' },
     _teamTopics.B.trim() && { topic:_teamTopics.B.trim(), teamId:'B' },
   ].filter(Boolean);
-  if (!candidates.length) { Toast.error('At least one team needs a topic!'); return; }
+  if (!candidates.length) { Toast.error('At least one team needs a topic.'); return; }
 
   const btn = document.getElementById('btn-start-team');
-  if (btn) { btn.textContent='🎲 ROLLING...'; btn.disabled=true; }
+  if (btn) { btn.textContent='Picking…'; btn.disabled=true; }
 
   Sound.gameStart();
 
@@ -1595,6 +1042,7 @@ function lobbyStartTeam() {
     _teamNames,
     () => {
       WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team' });
+      if (!isQuickPickTopic(winner.topic)) _showMaking(winner.topic);
     }
   );
 }
@@ -1604,116 +1052,67 @@ function lobbyStartTeam() {
 /* ─────────────────────────────────────────────────────────── */
 
 /**
- * Slot-machine spin → result reveal → countdown → onDone().
- * @param {string[]} allTopics  - All candidate topic strings (for spin items)
- * @param {string}   chosen     - The winning topic (last item in spin)
+ * Flick between the teams' covers, slow down on the chosen one, then count down.
+ * @param {string[]} allTopics  - All candidate topics
+ * @param {string}   chosen     - The winning topic
  * @param {string}   winTeamId  - 'A' | 'B' | null
  * @param {object}   teamNames  - { A: string, B: string }
- * @param {function} onDone     - Called when countdown reaches 0
+ * @param {function} onDone     - Called when the countdown ends
  */
 function _runRandomizerSpin(allTopics, chosen, winTeamId, teamNames, onDone) {
-  const overlay  = document.getElementById('topic-randomizer-overlay');
-  const track    = document.getElementById('rng-track');
-  const slotOuter= document.getElementById('rng-slot-outer');
-  const resultEl = document.getElementById('rng-result');
-  const chosenEl = document.getElementById('rng-chosen-topic');
-  const winnerEl = document.getElementById('rng-team-winner');
-  const cntEl    = document.getElementById('rng-countdown');
-  if (!overlay || !track) { onDone && onDone(); return; }
+  const covers = allTopics.map(t => Art.cover(t));
+  const box = document.getElementById('rng-window');
+  document.getElementById('rng-title').textContent = 'Picking a topic';
+  document.getElementById('rng-result').style.visibility = 'hidden';
+  document.getElementById('topic-randomizer-overlay').classList.add('visible');
+  setStatusBar(true);
 
-  // Build spin list: repeat topics many times, end on chosen
-  const items = [];
-  for (let i = 0; i < 28; i++) items.push(allTopics[i % allTopics.length]);
-  items.push(chosen);
-
-  track.innerHTML = items.map(t =>
-    `<div class="rng-slot-item">${_escHtml(t)}</div>`
-  ).join('');
-  slotOuter.style.display = 'block';
-  resultEl.style.display  = 'none';
-  overlay.classList.add('visible');
-
-  // Animate
-  let idx = 0; let speed = 55;
-  const ITEM_H = 80;
-
-  function spin() {
-    if (idx >= items.length - 1) {
-      track.style.transform = `translateY(-${(items.length-1)*ITEM_H}px)`;
-      setTimeout(showResult, 250);
-      return;
-    }
-    idx++;
+  const FLIPS = 28;
+  let flip = 0, speed = 55;
+  (function spin() {
+    if (flip === FLIPS) { _showRandomizerResult(chosen, winTeamId, teamNames, onDone); return; }
+    box.innerHTML = covers[flip % covers.length];
+    flip++;
     Sound.peg();
-    track.style.transform = `translateY(-${idx * ITEM_H}px)`;
-    // Slow down in last 10 items
-    if (idx > items.length - 11) speed = Math.min(speed + 20, 300);
+    if (flip > FLIPS - 10) speed = Math.min(speed + 20, 300);
     setTimeout(spin, speed);
-  }
-  spin();
-
-  function showResult() {
-    slotOuter.style.display = 'none';
-    resultEl.style.display  = 'flex';
-    if (chosenEl) chosenEl.textContent = chosen;
-    if (winnerEl && winTeamId) {
-      const wName = (teamNames && teamNames[winTeamId]) || `Team ${winTeamId}`;
-      winnerEl.className   = `rng-team-winner team-${winTeamId.toLowerCase()}`;
-      winnerEl.textContent = `${winTeamId==='A'?'🔴':'🔵'} ${wName}'S TOPIC WINS!`;
-      winnerEl.style.display = 'block';
-    } else if (winnerEl) {
-      winnerEl.style.display = 'none';
-    }
-    let secs = 3;
-    const tick = () => {
-      if (cntEl) cntEl.textContent = `STARTING IN ${secs}...`;
-      if (secs <= 0) { overlay.classList.remove('visible'); onDone && onDone(); return; }
-      secs--; setTimeout(tick, 1000);
-    };
-    tick();
-  }
+  })();
 }
 
-/**
- * Guests: server already picked the topic; just show the result card.
- */
+/** Show the chosen topic and count down. Guests start here: the server has already picked. */
 function _showRandomizerResult(topic, winTeamId, teamNames, onDone) {
-  const overlay  = document.getElementById('topic-randomizer-overlay');
-  const slotOuter= document.getElementById('rng-slot-outer');
-  const resultEl = document.getElementById('rng-result');
-  const chosenEl = document.getElementById('rng-chosen-topic');
-  const winnerEl = document.getElementById('rng-team-winner');
-  const cntEl    = document.getElementById('rng-countdown');
-  if (!overlay) { onDone && onDone(); return; }
-
-  if (slotOuter) slotOuter.style.display = 'none';
-  if (resultEl)  resultEl.style.display  = 'flex';
-  if (chosenEl)  chosenEl.textContent    = topic;
-  if (winnerEl && winTeamId && teamNames) {
-    const wName = teamNames[winTeamId] || `Team ${winTeamId}`;
-    winnerEl.className   = `rng-team-winner team-${winTeamId.toLowerCase()}`;
-    winnerEl.textContent = `${winTeamId==='A'?'🔴':'🔵'} ${wName}'S TOPIC WINS!`;
-    winnerEl.style.display = 'block';
-  } else if (winnerEl) { winnerEl.style.display = 'none'; }
-
+  const overlay = document.getElementById('topic-randomizer-overlay');
+  const winner  = document.getElementById('rng-team-winner');
+  const count   = document.getElementById('rng-countdown');
+  document.getElementById('rng-title').textContent = "You're playing";
+  document.getElementById('rng-window').innerHTML = Art.cover(topic);
+  document.getElementById('rng-chosen-topic').textContent = topic;
+  document.getElementById('rng-result').style.visibility = 'visible';
+  winner.style.display = winTeamId ? '' : 'none';
+  if (winTeamId) {
+    winner.className   = `rng-team-winner team-${winTeamId.toLowerCase()}`;
+    winner.textContent = `Picked by ${teamNames?.[winTeamId] || `Team ${winTeamId}`}`;
+  }
   overlay.classList.add('visible');
+  setStatusBar(true);
+
   let secs = 3;
-  const tick = () => {
-    if (cntEl) cntEl.textContent = `STARTING IN ${secs}...`;
-    if (secs <= 0) { overlay.classList.remove('visible'); onDone && onDone(); return; }
-    secs--; setTimeout(tick, 1000);
-  };
-  tick();
+  (function tick() {
+    count.textContent = `Starting in ${secs}`;
+    if (secs <= 0) {
+      overlay.classList.remove('visible');
+      if (State.currentScreen === 'lobby') setStatusBar(false);
+      onDone && onDone();
+      return;
+    }
+    secs--;
+    setTimeout(tick, 1000);
+  })();
 }
 
 /* ─────────────────────────────────────────────────────────── */
 /* SHARED UTILS                                                 */
 /* ─────────────────────────────────────────────────────────── */
-function _renderCodeBoxes(code) {
-  const box = document.getElementById('lobby-code-box');
-  if (!box || !code) return;
-  box.innerHTML = code.split('').map(ch => `<div class="lobby-code-digit">${ch}</div>`).join('');
-}
 function lobbyInvite() {
   Sound.click();
   if (_isLocked) { Toast.info('This room is locked. The host can unlock it to let friends in.'); return; }
@@ -1722,12 +1121,13 @@ function lobbyInvite() {
 function lobbyCopyCode() {
   Sound.click();
   navigator.clipboard?.writeText(State.roomCode)
-    .then(() => Toast.success(`Code ${State.roomCode} copied!`))
+    .then(() => Toast.success(`Code ${State.roomCode} copied.`))
     .catch(() => Toast.info(`Room code: ${State.roomCode}`));
 }
 function lobbyGoHome() {
   Sound.click();
   _clearLobbyTutorialGuide();
+  _hideMaking();
   if (State.ws) { State.ws.close(); State.ws = null; }
   State.roomCode=''; State.isHost=false; State.playMode='classic'; State.players=[];
   WS.off('PLAYER_JOINED'); WS.off('LOBBY_ROLE'); WS.off('GAME_STARTING'); WS.off('ERROR'); WS.off('LOBBY_MODE_CHANGED');
