@@ -14,7 +14,8 @@
 const LOOP_PAD = 0.5;
 
 /**
- * Loops for each place, played in turn. `seconds` is the exact loop length in
+ * Loops for each place. Every game moves both places on to their next loop, in
+ * a cycle, so Home sounds different after each one. `seconds` is the exact loop length in
  * make_audio.py. `level` evens out their loudness: all of them sit well under
  * the effects, and the game ones are quieter still.
  */
@@ -32,8 +33,8 @@ const MUSIC = {
 };
 const MUSIC_FADE_S = 0.6;
 
-/** Menus move on to the next loop after this many repeats. A game keeps one. */
-const MENU_REPEATS = 3;
+/** How many games have started, so the cycle carries on after a restart. */
+const MUSIC_TURN_KEY = 'forge_music_turn';
 
 /** Answers in a row that get the streak sound instead of the usual chime. */
 const STREAK_SOUND_AT = [3, 5];
@@ -65,8 +66,7 @@ const Sound = {
   _buffers    : {},     // name → AudioBuffer
   _place      : null,   // whose music should be playing: 'menu' | 'game' | null
   _playing    : null,   // { place, source, gain } that is playing
-  _turn       : { menu: 0, game: 0 },  // which loop of each place comes next
-  _nextTimer  : null,
+  _turn       : 0,      // games started, see MUSIC_TURN_KEY
   _music      : null,   // { name, buffer } last decoded loop
   _paused     : false,  // app in background
   _adShowing  : false,
@@ -91,6 +91,7 @@ const Sound = {
       if (s.volume != null) volume = s.volume / 100;
       this.sfxEnabled = s.sfx !== false;
       this.bgmEnabled = s.bgm !== false;
+      this._turn = parseInt(localStorage.getItem(MUSIC_TURN_KEY), 10) || 0;
     } catch (_) {}
     this.muted = volume === 0;
     this._masterGain = this._ctx.createGain();
@@ -284,8 +285,21 @@ const Sound = {
   /* ── Music ─────────────────────────────────────────────── */
 
   startBgMusic()   { this._setPlace('menu'); },
-  startGameMusic() { this._setPlace('game'); },
   stopBgMusic()    { this._setPlace(null); },
+
+  startGameMusic() {
+    if (this._place !== 'game') {
+      this._turn += 1;
+      try { localStorage.setItem(MUSIC_TURN_KEY, String(this._turn)); } catch (_) {}
+    }
+    this._setPlace('game');
+  },
+
+  /** The first game plays the first game loop; Home then plays its second. */
+  _loopFor(place) {
+    const turn = place === 'game' ? Math.max(0, this._turn - 1) : this._turn;
+    return MUSIC[place][turn % MUSIC[place].length];
+  },
 
   /** For the Settings toggle: the music that belongs here comes back when on. */
   setMusicEnabled(on) {
@@ -308,7 +322,7 @@ const Sound = {
 
     const place = wanted();
     if (!place) return;
-    const loop = MUSIC[place][this._turn[place]];
+    const loop = this._loopFor(place);
     const buffer = await this._loadMusic(loop.name);
     // The player may have moved on while it loaded.
     if (!buffer || this._playing || wanted() !== place) return;
@@ -327,19 +341,9 @@ const Sound = {
     gain.connect(this._musicBus);
     source.start(0, LOOP_PAD);
     this._playing = { place, source, gain };
-    this._turn[place] = (this._turn[place] + 1) % MUSIC[place].length;
-    if (place === 'menu') {
-      this._nextTimer = setTimeout(() => this._nextLoop(), loop.seconds * MENU_REPEATS * 1000);
-    }
-  },
-
-  _nextLoop() {
-    this._fadeOutMusic();
-    this._syncMusic();
   },
 
   _fadeOutMusic() {
-    clearTimeout(this._nextTimer);
     if (!this._playing) return;
     const { source, gain } = this._playing;
     this._playing = null;
