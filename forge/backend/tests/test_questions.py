@@ -1,4 +1,4 @@
-"""Question sourcing, the backup model, and reporting a wrong question."""
+"""Question sourcing, the second try, and reporting a wrong question."""
 
 import asyncio
 import json
@@ -36,12 +36,12 @@ def quiz(count=12):
 
 @pytest.fixture
 def gemini(monkeypatch):
-    """Fake Gemini: replies[model] is a reply, an exception or a delay in seconds."""
-    asked, replies = [], {}
+    """Fake Gemini: each reply in turn is text, an exception or a delay in seconds."""
+    asked, replies = [], []
 
     async def ask(_client, model, *_args, **_kwargs):
         asked.append(model)
-        reply = replies[model]
+        reply = replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         if isinstance(reply, (int, float)):
@@ -52,34 +52,34 @@ def gemini(monkeypatch):
     monkeypatch.setattr(ai, "ATTEMPT_TIMEOUTS", (0.05, 0.05))
     monkeypatch.setattr(ai.settings, "GEMINI_API_KEY", "test")
     monkeypatch.setattr(ai.settings, "GEMINI_MODEL", "main")
-    monkeypatch.setattr(ai.settings, "GEMINI_BACKUP_MODEL", "backup")
     return asked, replies
 
 
-def test_a_good_reply_never_asks_the_backup(gemini):
+def test_a_good_reply_is_not_paid_for_twice(gemini):
     asked, replies = gemini
-    replies["main"] = quiz()
+    replies.append(quiz())
     qs = asyncio.run(ai.generate_questions("Anything"))
     assert asked == ["main"] and len(qs) == 10
     assert all(q.options[q.correct_index].startswith("right") and q.source == "main" for q in qs)
 
 
 @pytest.mark.parametrize("failure", [
-    RuntimeError("HTTP 404: model retired"), httpx.ConnectError("down"), 5, quiz()[:200], quiz(9), "{}",
-], ids=["retired", "network", "slow", "cut off", "too few", "wrong shape"])
-def test_backup_model_takes_over(gemini, failure):
+    RuntimeError("HTTP 503: busy"), httpx.ConnectError("down"), 5, quiz()[:200], quiz(9), "{}",
+], ids=["busy", "network", "slow", "cut off", "too few", "wrong shape"])
+def test_a_failed_try_is_repeated(gemini, failure):
     asked, replies = gemini
-    replies.update(main=failure, backup=quiz())
+    replies.extend([failure, quiz()])
     qs = asyncio.run(ai.generate_questions("Anything"))
-    assert asked == ["main", "backup"]
-    assert len(qs) == 10 and qs[0].source == "backup"
+    assert asked == ["main", "main"]
+    assert len(qs) == 10 and qs[0].source == "main"
 
 
-def test_both_models_failing_is_an_error(gemini):
-    _, replies = gemini
-    replies.update(main=RuntimeError("no"), backup=RuntimeError("no"))
+def test_two_failed_tries_are_an_error(gemini):
+    asked, replies = gemini
+    replies.extend([RuntimeError("no"), RuntimeError("no")])
     with pytest.raises(RuntimeError):
         asyncio.run(ai.generate_questions("Anything"))
+    assert asked == ["main", "main"]
 
 
 def test_both_attempts_fit_in_the_start_timeout():

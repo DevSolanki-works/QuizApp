@@ -192,7 +192,7 @@ Frontend dir rule, router caching gotcha, USB debug testing flow, AdMob test-dev
 
 ## 🏗️ Technical Stack (unchanged, now includes analytics + update layers)
 
-HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 3.5 Flash-Lite (backup: 3.8 Flash), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
+HTML/CSS/Vanilla JS frontend, FastAPI backend, Supabase mirror, Capacitor→Android, Gemini 2.5 Flash-Lite (chosen for its price; ask Dev before using a dearer model or any paid test), FastAPI WebSockets, Docker→Cloud Run, AdMob (LIVE), Firebase Analytics (LIVE, linked to AdMob), Google Play In-App Update API (LIVE).
 
 ---
 

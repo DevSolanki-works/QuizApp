@@ -8,10 +8,11 @@ the flagged questions yourself: the checker makes mistakes too, and misses some.
     GEMINI_API_KEY=... python scripts/compare_question_models.py gemini-3.5-flash-lite gemini-3.8-flash
 
 Costs roughly $0.01 of Gemini credit per model and topic, mostly for checking.
+This spends real money: ask the owner before every run.
 
 December 2026, questions with a clear problem according to the checker:
     gemini-2.5-flash-lite, old prompt    25 of 100
-    gemini-2.5-flash-lite, this prompt    6 of 90
+    gemini-2.5-flash-lite, this prompt    6 of 90    (3 seconds, $0.0005 a quiz)
     gemini-3.5-flash-lite, this prompt    2 of 200   (3 seconds, $0.0026 a quiz)
     gemini-3.8-flash, this prompt         0 of 100   (8 seconds, $0.0040 a quiz)
 """
