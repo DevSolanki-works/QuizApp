@@ -18,6 +18,7 @@ Only the topic is sent to the AI, never a player's name or id.
 """
 
 import asyncio
+import importlib
 import json
 import logging
 import random
@@ -27,8 +28,6 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any
-
-import anthropic
 
 from app.core.config import settings
 from app.models.quiz import Question
@@ -49,6 +48,16 @@ NEXT_QUESTION_SECONDS = 4
 QUIZ_SECONDS = 25
 # Hindi and other scripts need several times as many as English.
 MAX_OUTPUT_TOKENS = 6000
+
+
+async def load_sdk() -> Any:
+    """
+    Import the Anthropic library without holding up anyone else.
+
+    It is thousands of files, more than the rest of the server together. Loading
+    it at startup made players wait over 30 seconds for a sleeping server.
+    """
+    return await asyncio.to_thread(importlib.import_module, "anthropic")
 
 
 class UnsuitableTopic(Exception):
@@ -242,6 +251,7 @@ async def write_questions(topic: str, known: list[str] | None = None) -> AsyncIt
             yield Question(**item)
         return
 
+    anthropic = await load_sdk()
     model = settings.ANTHROPIC_MODEL
     known = known or []
     asked: list[str] = []
