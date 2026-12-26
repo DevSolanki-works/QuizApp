@@ -79,7 +79,7 @@ workflows:
           import json, sys
           runtimes = json.load(sys.stdin)['devices']
           newest = max((r for r in runtimes if '.iOS-' in r and any('iPhone' in d['name'] for d in runtimes[r])),
-                       key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-')])
+                       key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-') if n.isdigit()][:2])
           phone = next(d for d in runtimes[newest] if 'iPhone' in d['name'])
           print(phone['udid'])
           print(newest, phone['name'], file=sys.stderr)")
