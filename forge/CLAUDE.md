@@ -44,7 +44,7 @@ A real-time multiplayer mobile quiz game. Players enter **ANY** topic → AI gen
 
 - **Coins:** 200 starter, standard win/ad/pot sources, standard sinks. Pure balance, no reset logic.
 - **Trophies:** 50 starter, never spent, standard tier/floor system. **LIVE (July 2026):** Trophies are now exclusively earned/lost through Duel Mode (+8 win / −5 loss, floored at 0) — `solo_rewards()` grants coins only. Solo trophy grants removed.
-- **Generation Tickets:** Pure persistent balance (architecturally identical to coins, redesigned July 2026). 2 free custom-topic generations/day (isolated counter, only date-sensitive logic in the whole system), then spends from ticket balance. Earned via coins (25/ticket), ads (5/day cap + 2-min cooldown), Daily Reward.
+- **Generation Tickets:** Pure persistent balance (architecturally identical to coins, redesigned July 2026). 1 free custom-topic generation/day, resetting at midnight UTC (5:30 AM in India; Dev cut it from 2 in Dec 2026; isolated counter, only date-sensitive logic in the whole system), then spends from ticket balance. Earned via coins (25/ticket), ads (5/day cap + 2-min cooldown), Daily Reward.
 - **Daily Reward:** 7-day cycle, terminates permanently after first Day-7 completion (`reward_cycle_completed` flag).
 
 Full mechanics unchanged from prior versions — see Supabase schema below for the authoritative field list.

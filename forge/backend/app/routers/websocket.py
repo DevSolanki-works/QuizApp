@@ -2140,7 +2140,7 @@ async def websocket_endpoint(
                             "type": "ERROR",
                             "data": {
                                 "message": str(exc) if isinstance(exc, WalletError) else
-                                           "Out of free generations and tickets today. Play a Quick "
+                                           "You've used today's free quiz and have no tickets. Play a Quick "
                                            "Pick topic for free, buy tickets in the Shop, or come "
                                            "back tomorrow."
                             },
