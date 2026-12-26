@@ -107,15 +107,32 @@ const Sound = {
     EFFECTS.forEach(name => this._fetch(name));
   },
 
-  /** Call from a real tap: phones keep audio off until then, and again after a call. */
+  /**
+   * Start the music as the app opens. Both app shells allow sound without a
+   * tap; where it isn't allowed (a browser), unlock() starts it instead.
+   */
+  async autoStart() {
+    if (this._unlocked || document.hidden) return;
+    this.init();
+    if (!this._ctx) return;
+    // Where a tap is needed, this stays pending until unlock() has run.
+    try { await this._ctx.resume(); } catch (_) { return; }
+    if (this._ctx.state === 'running' && !this._paused && !this._adShowing) this._begin();
+  },
+
+  /** Call from a real tap: starts audio if it is still off, and again after a call. */
   unlock() {
     this.init();
     if (!this._ctx || this._paused) return;
     this._adShowing = false; // a tap can't reach the page through an ad
     if (this._ctx.state !== 'running') this._ctx.resume().catch(() => {});
+    this._begin();
+  },
+
+  _begin() {
     if (this._unlocked) return;
     this._unlocked = true;
-    // The first tap can land on a screen that never asks for music itself.
+    // The app can open on a screen that never asks for music itself.
     if (!this._place) this._place = 'menu';
     this._syncMusic();
   },
@@ -154,7 +171,9 @@ const Sound = {
 
   resume() {
     this._paused = false;
-    if (this._ctx && this._unlocked && !this._adShowing) this._ctx.resume().catch(() => {});
+    if (this._adShowing) return;
+    if (this._unlocked) this._ctx.resume().catch(() => {});
+    else this.autoStart(); // the app opened in the background
   },
 
   /** An ad has its own sound, and on iPhone it doesn't put the app in the background. */

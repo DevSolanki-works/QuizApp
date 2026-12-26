@@ -1834,6 +1834,7 @@ async function checkAndShowDailyReward() {
 (function () {
   Sound.preload();
   Sound.watchAds();
+  Sound.autoStart();
 
   const _unlock = () => Sound.unlock();
   document.addEventListener('touchend', _unlock, false);
