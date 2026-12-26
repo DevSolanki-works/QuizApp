@@ -1,6 +1,7 @@
 """
-Builds Forge's music and most of its sound effects from scratch. The button
-tap, correct, reward and game start sounds are played live by sound.js.
+Builds most of Forge's sound effects from scratch. The music is made by
+make_music.py. The button tap, correct, reward and game start sounds are
+played live by sound.js.
 
 Nothing here is sampled or downloaded: each note is calculated below, so the
 app owns its audio outright and there is no licence to track.
@@ -23,11 +24,6 @@ from scipy.signal import butter, sosfilt
 
 SR = 44100
 OUT = Path(__file__).resolve().parents[2] / "frontend" / "app" / "audio"
-
-# Music files carry this much of the loop's end before it and of its start
-# after it, so sound.js can loop inside the file and MP3 padding never shows.
-# Must match LOOP_PAD in sound.js.
-LOOP_PAD = 0.5
 
 rng = np.random.default_rng(7)
 
@@ -128,15 +124,6 @@ def pad(f, seconds):
     return x * np.sin(np.pi / 2 * rise) ** 2 * np.sin(np.pi / 2 * fall) ** 2
 
 
-def kalimba(f, seconds=1.6):
-    """Thumb piano: soft, round, with a short metallic edge."""
-    t = t_axis(seconds)
-    x = np.sin(2 * np.pi * f * t) * np.exp(-t * 3.2)
-    x += 0.25 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 6)
-    x += 0.10 * np.sin(2 * np.pi * f * 5.8 * t) * np.exp(-t * 22)
-    return edges(x, 0.003, 0.1)
-
-
 def bass(f, seconds):
     t = t_axis(seconds)
     x = np.sin(2 * np.pi * f * t) + 0.5 * np.sin(4 * np.pi * f * t) * np.exp(-t * 4)
@@ -148,19 +135,6 @@ def kick(level=1.0):
     t = t_axis(0.28)
     phase = 2 * np.pi * np.cumsum(48 + 85 * np.exp(-t * 38)) / SR
     return level * edges(np.sin(phase) * np.exp(-t * 13), 0.002, 0.04)
-
-
-def rim(level=1.0):
-    t = t_axis(0.12)
-    x = np.sin(2 * np.pi * 820 * t) * np.exp(-t * 70)
-    x += 0.5 * bandpass(rng.standard_normal(len(t)), 1200, 5000) * np.exp(-t * 55)
-    return level * edges(x, 0.001, 0.02)
-
-
-def shaker(level=1.0, seconds=0.07):
-    t = t_axis(seconds)
-    x = bandpass(rng.standard_normal(len(t)), 5000, 11000)
-    return level * edges(x * np.sin(np.pi * t / seconds) ** 1.5, 0.004, 0.01)
 
 
 def whoosh(seconds, low, high, rising=True):
@@ -196,43 +170,6 @@ def room(x, wet=0.12, size=0.35):
     tail = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)
     dry = np.pad(x, (0, len(ir)))
     return edges(dry + wet * tail, 0.0005, 0.06)
-
-
-class Loop:
-    """A stereo bar grid that wraps, so tails ring over the loop point."""
-
-    def __init__(self, bpm, bars, beats=4):
-        self.beat = 60 / bpm
-        self.beats = beats
-        self.n = int(round(bars * beats * self.beat * SR))
-        self.dry = np.zeros((2, self.n))
-        self.send = np.zeros((2, self.n))
-
-    def add(self, x, bar, beat, level, pan=0.0, send=0.2):
-        start = int(round((bar * self.beats + beat) * self.beat * SR))
-        idx = (start + np.arange(len(x))) % self.n
-        angle = (pan + 1) * np.pi / 4
-        for ch, gain in enumerate((np.cos(angle), np.sin(angle))):
-            np.add.at(self.dry[ch], idx, gain * level * x)
-            np.add.at(self.send[ch], idx, gain * level * send * x)
-
-    def render(self, size=1.6):
-        t = t_axis(size)
-        out = np.zeros_like(self.dry)
-        for ch in range(2):
-            ir = highpass(lowpass(rng.standard_normal(len(t)), 4200), 250) * np.exp(-t * 6.9 / size)
-            ir /= np.sqrt(np.sum(ir**2))
-            # Circular convolution: the reverb wraps round the loop too.
-            wet = np.fft.irfft(np.fft.rfft(self.send[ch]) * np.fft.rfft(ir, self.n), self.n)
-            out[ch] = self.dry[ch] + wet
-        spec = np.fft.rfft(out)
-        f = np.fft.rfftfreq(self.n, 1 / SR)
-        # Phones have tiny speakers: trim the lows they can't play, which only
-        # eat headroom, and lift the range they can.
-        low = 1 / (1 + (f / 170) ** 4)
-        high = (f / 1100) ** 2 / (1 + (f / 1100) ** 2)
-        spec *= (f / 45) ** 2 / (1 + (f / 45) ** 2) * (1 - 0.45 * low) * (1 + 1.2 * high)
-        return np.tanh(np.fft.irfft(spec, self.n) * 0.9)
 
 
 # ── Effects ─────────────────────────────────────────────────────────────
@@ -375,192 +312,6 @@ def steal():
     ), 0.12, 0.25)
 
 
-# ── Music ───────────────────────────────────────────────────────────────
-
-def music_menu():
-    """Home, lobby and menus: warm, unhurried, easy to leave running."""
-    song = Loop(bpm=96, bars=16)
-    chords = [  # bass, voicing
-        ("D3", "F#4 A4 C#5 E5"), ("B2", "D4 F#4 A4 D5"), ("G2", "B3 D4 F#4 A4"), ("A2", "D4 G4 B4 E5"),
-        ("D3", "F#4 A4 C#5 E5"), ("F#2", "C#4 E4 A4 C#5"), ("G2", "B3 D4 F#4 A4"), ("A2", "D4 E4 G4 B4"),
-        ("B2", "D4 F#4 A4 D5"), ("F#2", "C#4 E4 A4 C#5"), ("G2", "B3 D4 F#4 A4"), ("F#2", "D4 F#4 A4 D5"),
-        ("E3", "G4 B4 D5 F#5"), ("F#2", "C#4 E4 A4 C#5"), ("G2", "B3 D4 F#4 A4"), ("A2", "D4 E4 G4 B4"),
-    ]
-    tune = [  # (beat, note) per bar
-        [(0, "F#5"), (1.5, "E5"), (2, "D5"), (3, "A4")], [(0.5, "B4"), (1.5, "D5"), (2.5, "F#5")],
-        [(0, "E5"), (1.5, "D5"), (2, "B4"), (3, "D5")], [(0, "E5"), (2.5, "A4"), (3.5, "D5")],
-        [(0, "F#5"), (1.5, "E5"), (2, "D5"), (3, "A4")], [(0.5, "C#5"), (1.5, "E5"), (2.5, "A5")],
-        [(0, "F#5"), (1.5, "E5"), (2, "D5"), (3, "B4")], [(0, "A4"), (1.5, "B4"), (2.5, "D5")],
-        [(0, "D5"), (0.5, "F#5"), (1.5, "A5"), (3, "F#5")], [(0, "E5"), (1.5, "C#5"), (2.5, "A4")],
-        [(0, "B4"), (0.5, "D5"), (1.5, "F#5"), (3, "D5")], [(0, "E5"), (1.5, "D5"), (2.5, "A4")],
-        [(0, "G5"), (1.5, "F#5"), (2.5, "E5")], [(0, "E5"), (1.5, "C#5"), (2.5, "E5")],
-        [(0, "D5"), (1, "E5"), (2, "F#5"), (3, "A5")], [(0, "B5"), (1.5, "A5"), (2.5, "E5")],
-    ]
-
-    def swing(beat):
-        return beat + 0.08 if beat % 1 == 0.5 else beat
-
-    for bar, (root, voicing) in enumerate(chords):
-        second_half = bar >= 8
-        notes = voicing.split()
-        for i, n in enumerate(notes):
-            pan = (i - 1.5) * 0.22
-            song.add(keys(hz(n), 2.0), bar, 0.012 * i, 0.085, pan, 0.35)
-            song.add(keys(hz(n), 1.1, 0.7), bar, swing(2.5) + 0.01 * i, 0.055, pan, 0.35)
-        song.add(bass(hz(root), 0.95), bar, 0, 0.30, 0, 0.02)
-        song.add(bass(hz(root), 0.4), bar, swing(1.5), 0.17, 0, 0.02)
-        song.add(bass(hz(root), 0.8), bar, swing(2.5), 0.24, 0, 0.02)
-
-        for beat, n in tune[bar]:
-            level = 0.20 if beat == 0 else 0.165
-            song.add(marimba(hz(n), 1.0, 0.8), bar, swing(beat), level, 0.12, 0.45)
-            if second_half:
-                song.add(bell(hz(n), 1.1, 0.3), bar, swing(beat), 0.06, -0.3, 0.6)
-
-        song.add(kick(), bar, 0, 0.36, 0, 0.02)
-        song.add(kick(), bar, swing(2.5), 0.25, 0, 0.02)
-        for beat in (1, 3):
-            song.add(rim(), bar, beat, 0.12, 0.05, 0.4)
-        for step in range(8):
-            level = 0.065 if step % 2 else 0.04
-            song.add(shaker(level * rng.uniform(0.85, 1.1)), bar, swing(step / 2), 1, 0.35, 0.15)
-        if bar % 8 == 7:
-            for i, n in enumerate(("D5", "E5", "A5")):
-                song.add(pluck(hz(n), 0.4), bar, 3 + i / 3, 0.07, 0.4 - 0.4 * i, 0.5)
-    return song.render(1.8)
-
-
-def music_game():
-    """Under the questions: pulse and pressure, no tune to pull focus."""
-    song = Loop(bpm=120, bars=16)
-    chords = [
-        ("B2", "B3 D4 F#4 A4"), ("B2", "B3 D4 F#4 A4"), ("G2", "B3 D4 F#4 G4"), ("A2", "A3 C#4 E4 A4"),
-        ("B2", "B3 D4 F#4 A4"), ("D3", "A3 D4 F#4 A4"), ("E3", "B3 E4 G4 B4"), ("F#2", "A3 C#4 E4 A4"),
-    ] * 2
-    order = (0, 2, 1, 3, 2, 1, 3, 2)
-    for bar, (root, voicing) in enumerate(chords):
-        notes = voicing.split()
-        lift = np.sin(np.pi * bar / 16)  # opens up mid-loop, closes for the seam
-        for step in range(8):
-            n = notes[order[step]]
-            level = 0.13 if step % 4 == 0 else 0.095
-            song.add(pluck(hz(n), 0.32, 2400 + 2400 * lift), bar, step / 2, 1.5 * level, -0.35 if step % 2 else 0.35, 0.3)
-            song.add(shaker(0.06 if step % 2 else 0.03), bar, step / 2, 1, -0.2, 0.1)
-        for beat in (0, 0.5, 1.5, 2, 2.5, 3.5):
-            song.add(bass(hz(root), 0.22), bar, beat, 0.17 if beat in (0, 2) else 0.11, 0, 0.02)
-        song.add(kick(), bar, 0, 0.28, 0, 0.02)
-        song.add(kick(), bar, 2, 0.24, 0, 0.02)
-        song.add(rim(), bar, 1, 0.05, 0.1, 0.3)
-        song.add(rim(), bar, 3, 0.06, 0.1, 0.3)
-        for i, n in enumerate(notes[1:]):
-            song.add(keys(hz(n), 1.9, 0.5), bar, 0, 0.035 + 0.02 * lift, (i - 1) * 0.5, 0.6)
-        if bar >= 8 and bar % 2 == 0:
-            song.add(bell(hz(notes[3]) * 2, 1.4, 0.3), bar, 3, 0.03, 0.5, 0.8)
-    return song.render(1.4)
-
-
-def music_dawn():
-    """Menus: slow and open. Held chords, a few piano notes, no drums."""
-    song = Loop(bpm=72, bars=12)
-    chords = [
-        ("D3", "A3 D4 F#4 A4"), ("D3", "A3 C#4 F#4 A4"), ("G2", "B3 D4 F#4 A4"), ("G2", "B3 D4 E4 A4"),
-        ("B2", "A3 D4 F#4 B4"), ("F#2", "A3 C#4 E4 A4"), ("G2", "B3 D4 F#4 B4"), ("A2", "B3 D4 E4 A4"),
-        ("G2", "B3 D4 F#4 A4"), ("F#2", "A3 C#4 E4 A4"), ("E3", "B3 D4 G4 B4"), ("A2", "B3 D4 E4 A4"),
-    ]
-    tune = [
-        [(0, "F#5"), (2, "A5")], [(1, "E5"), (2.5, "C#5")], [(0, "D5"), (2, "F#5")], [(1, "E5")],
-        [(0, "D5"), (1.5, "F#5"), (3, "B5")], [(1, "A5"), (2.5, "E5")], [(0, "F#5"), (2, "D5")], [(1, "E5")],
-        [(0, "B4"), (1.5, "D5"), (3, "F#5")], [(1, "E5"), (2.5, "C#5")], [(0, "D5"), (2, "G5")], [(0, "E5"), (2.5, "A4")],
-    ]
-    bar_s = 4 * song.beat
-    for bar, (root, voicing) in enumerate(chords):
-        notes = voicing.split()
-        song.add(bass(hz(root), 2.4), bar, 0, 0.17, 0, 0.05)
-        for i, n in enumerate(notes):
-            pan = (i - 1.5) * 0.4
-            song.add(pad(hz(n), bar_s * 1.6), bar, -0.8, 0.075, pan, 0.5)
-            song.add(keys(hz(n), 2.4, 0.5), bar, 0.5 * i, 0.07, -pan, 0.5)
-        for beat, n in tune[bar]:
-            song.add(keys(hz(n), 2.6, 0.8), bar, beat, 0.12, 0.15, 0.7)
-            song.add(bell(hz(n), 1.6, 0.25), bar, beat, 0.035, -0.35, 0.9)
-    return song.render(2.6)
-
-
-def music_drift():
-    """Menus: a gentle thumb-piano waltz."""
-    song = Loop(bpm=96, bars=24, beats=3)
-    chords = [
-        ("D3", "D4 A4 D5 F#5"), ("A2", "C#4 A4 C#5 E5"), ("B2", "D4 F#4 B4 D5"), ("F#2", "C#4 F#4 A4 C#5"),
-        ("G2", "D4 G4 B4 D5"), ("D3", "D4 F#4 A4 D5"), ("G2", "D4 G4 B4 E5"), ("A2", "E4 A4 B4 E5"),
-    ]
-    tune = [  # the middle eight bars only, so the tune comes and goes
-        [(0, "A5")], [(0, "E5"), (2, "F#5")], [(0, "D5")], [(0, "E5"), (2, "C#5")],
-        [(0, "B4"), (2, "D5")], [(0, "F#5")], [(0, "E5"), (1, "D5"), (2, "B4")], [(0, "A4")],
-    ]
-    picking = (0, 1, 2, 3, 2, 1)
-    for bar in range(24):
-        root, voicing = chords[bar % 8]
-        notes = voicing.split()
-        song.add(bass(hz(root), 1.5), bar, 0, 0.17, 0, 0.05)
-        for step, which in enumerate(picking):
-            level = 0.13 if step == 0 else 0.085
-            song.add(kalimba(hz(notes[which])), bar, step / 2, level * rng.uniform(0.9, 1.05), 0.3 - 0.12 * step, 0.4)
-        if bar >= 16:
-            for n in notes[1:]:
-                song.add(pad(hz(n), 3.2), bar, -0.6, 0.045, 0, 0.6)
-        if 8 <= bar < 16:
-            for beat, n in tune[bar - 8]:
-                song.add(keys(hz(n), 2.2, 0.8), bar, beat, 0.13, -0.15, 0.6)
-        for beat in (1, 2):
-            song.add(shaker(0.025), bar, beat, 1, 0.3, 0.3)
-    return song.render(2.0)
-
-
-def music_focus():
-    """Questions: barely there. Held chords and a slow heartbeat."""
-    song = Loop(bpm=84, bars=14)
-    chords = [
-        ("B2", "B3 D4 F#4 A4"), ("B2", "B3 D4 E4 A4"), ("G2", "B3 D4 F#4 G4"), ("G2", "B3 D4 E4 A4"),
-        ("D3", "A3 D4 F#4 A4"), ("A2", "A3 C#4 E4 B4"), ("E3", "B3 E4 G4 B4"),
-    ] * 2
-    bar_s = 4 * song.beat
-    for bar, (root, voicing) in enumerate(chords):
-        notes = voicing.split()
-        for i, n in enumerate(notes):
-            song.add(pad(hz(n), bar_s * 1.6), bar, -0.8, 0.09, (i - 1.5) * 0.45, 0.5)
-        song.add(bass(hz(root), 1.6), bar, 0, 0.16, 0, 0.05)
-        song.add(bass(hz(root), 0.8), bar, 2.5, 0.10, 0, 0.05)
-        song.add(kick(), bar, 0, 0.14, 0, 0.05)
-        song.add(kick(), bar, 0.5, 0.08, 0, 0.05)
-        for i, beat in enumerate((1, 2, 3.5)):
-            n = notes[(bar + 2 * i) % 4]
-            song.add(kalimba(hz(n) * 2), bar, beat, 0.05, 0.4 - 0.4 * i, 0.8)
-    return song.render(2.4)
-
-
-def music_glow():
-    """Questions: soft piano chords on the beat, steady but easy."""
-    song = Loop(bpm=96, bars=16)
-    chords = [
-        ("G2", "B3 D4 F#4 A4"), ("A2", "A3 C#4 E4 A4"), ("B2", "A3 D4 F#4 B4"), ("B2", "A3 D4 F#4 A4"),
-        ("G2", "B3 D4 F#4 A4"), ("A2", "A3 C#4 E4 A4"), ("D3", "A3 D4 F#4 A4"), ("F#2", "A3 C#4 E4 A4"),
-    ] * 2
-    for bar, (root, voicing) in enumerate(chords):
-        notes = voicing.split()
-        song.add(bass(hz(root), 1.3), bar, 0, 0.17, 0, 0.03)
-        song.add(bass(hz(root), 0.6), bar, 2.5, 0.11, 0, 0.03)
-        for beat in range(4):
-            level = 0.075 if beat == 0 else 0.05
-            for i, n in enumerate(notes):
-                song.add(keys(hz(n), 0.9, 0.5), bar, beat, level, (i - 1.5) * 0.3, 0.35)
-            song.add(shaker(0.03), bar, beat + 0.5, 1, -0.25, 0.2)
-        song.add(kick(), bar, 0, 0.16, 0, 0.03)
-        if bar >= 8:
-            for i, n in enumerate(notes[1:]):
-                song.add(kalimba(hz(n) * 2, 1.2), bar, 1.5 + 0.5 * i, 0.045, 0.45 - 0.3 * i, 0.7)
-    return song.render(1.8)
-
-
 # ── Output ──────────────────────────────────────────────────────────────
 
 # Peak level in dB. This is the effects' balance against each other.
@@ -569,10 +320,6 @@ EFFECTS = {
     wrong: -7, timeup: -8, streak: -5, join: -9,
     alert: -4, buy: -8, win: -3, finish: -5, lose: -6,
     fifty: -8, freeze: -8, double: -7, steal: -7,
-}
-MUSIC = {
-    music_menu: "128k", music_dawn: "96k", music_drift: "96k",
-    music_game: "128k", music_focus: "96k", music_glow: "96k",
 }
 
 
@@ -594,13 +341,6 @@ def main(only):
             continue
         x = make()
         write(make.__name__, x / np.max(np.abs(x)) * 10 ** (peak / 20), "80k")
-    for make, bitrate in MUSIC.items():
-        if only and make.__name__ not in only:
-            continue
-        x = make()
-        x *= 0.7 / np.max(np.abs(x))
-        pad = int(LOOP_PAD * SR)
-        write(make.__name__, np.hstack([x[:, -pad:], x, x[:, :pad]]), bitrate)
 
 
 if __name__ == "__main__":
