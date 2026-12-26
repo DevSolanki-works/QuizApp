@@ -88,8 +88,8 @@ def test_daily_limits(client, signed_in):
 
 
 def test_free_games_run_out_then_tickets_are_used():
-    sources = [tickets.use_generation("u1")["source"] for _ in range(5)]
-    assert sources == ["free", "free", "ticket", "ticket", "ticket"]
+    sources = [tickets.use_generation("u1")["source"] for _ in range(4)]
+    assert sources == ["free", "ticket", "ticket", "ticket"]
     with pytest.raises(tickets.TicketError):
         tickets.use_generation("u1")
     tickets.refund_generation("u1", "ticket")

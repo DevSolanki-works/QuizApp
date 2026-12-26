@@ -1,979 +1,204 @@
 <!--
-  HOME SCREEN (POST-LOGIN) — Forge App Track
-  Milestone 34 — updated:
-    - Bottom nav reordered: RANKS · SHOP · HOME(center) · PROFILE · SETTINGS
-    - PROFILE nav item = Sign In trigger when logged out, profile info when logged in
-    - 🔥 stat shows daily streak (Supabase-backed, resets if day skipped)
-    - Join room overlay
-  Milestone 39 — added:
-    - 🎟️ Generation ticket pill in topbar next to coins/trophies
+  HOME — pick a topic by its cover, or play with friends.
+  Pop-ups that live here: join a room, sign in, tickets, streak saver.
 -->
 <style>
-  .home-wrap {
-    width: 100%;
-    min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--bg);
-  }
+  .h-money { display: flex; align-items: center; gap: 14px; font-size: 16px; }
+  .h-money > * { min-height: 44px; }
+  #screen-home .page-head { padding-left: var(--pad); }
+  #screen-home .page-body { padding-top: 0; }
+  .h-title { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .h-title h1 { font-size: 31px; letter-spacing: -1px; }
+  .h-title button { min-height: 44px; font-weight: 700; }
 
-  /* ── TOP BAR ───────────────────────────────────────────── */
-  .h-topbar {
-    background: var(--bg-mid);
-    border-bottom: 2px solid rgba(0,0,0,0.3);
-    padding: 12px 16px 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-  }
+  .h-covers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .h-covers button { transition: transform 0.1s; }
+  .h-covers button:active { transform: scale(0.96); }
+  .h-covers button:nth-child(n+7) { display: none; }
 
-  #h-topbar-user { flex: 1; min-width: 0; }
-  .h-profile { display: flex; align-items: center; gap: 10px; min-width: 0; }
-
-  .h-avatar {
-    width: 38px; height: 38px;
-    border-radius: 10px;
-    border: 2px solid rgba(255,255,255,0.15);
-    background: var(--bg-light);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px; flex-shrink: 0; overflow: hidden;
-  }
-
-  .h-avatar img {
-    width: 100%; height: 100%;
-    object-fit: cover; border-radius: 8px;
-  }
-
-  .h-profile-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
-  .h-profile-name {
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px;
-  }
-
-  .h-profile-level {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: var(--green); letter-spacing: 0.3px;
-  }
-
-  .h-topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 8px; }
-
-  .h-currency-pill {
-    display: flex; align-items: center; gap: 5px;
-    background: rgba(255,255,255,0.09);
-    border: 1.5px solid rgba(255,255,255,0.15);
-    border-radius: 8px; padding: 5px 8px;
-  }
-
-  .h-currency-val {
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4; color: var(--yellow);
-  }
-
-  /* Ticket pill — distinct tint so it reads as a separate resource from coins/trophies */
-  .h-currency-pill.h-ticket-pill {
-    background: rgba(155,93,229,0.14);
-    border-color: rgba(155,93,229,0.35);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .h-currency-pill.h-ticket-pill .h-currency-val { color: #c4a0ff; }
-  .h-currency-pill.h-ticket-pill.h-ticket-empty {
-    background: rgba(239,35,60,0.12);
-    border-color: rgba(239,35,60,0.35);
-  }
-  .h-currency-pill.h-ticket-pill.h-ticket-empty .h-currency-val { color: var(--red); }
-
-  /* Sign-in prompt in top bar (shown when logged out) */
-  .h-signin-topbar {
-    display: flex; align-items: center; gap: 8px;
-    background: rgba(255,217,61,0.12);
-    border: 1.5px solid rgba(255,217,61,0.3);
-    border-radius: 8px; padding: 8px 12px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-signin-topbar:active { background: rgba(255,217,61,0.2); }
-  .h-signin-topbar-text {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: var(--yellow); letter-spacing: 0.3px;
-  }
-
-  /* ── MAIN ──────────────────────────────────────────────── */
-  .h-main {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    display: flex; flex-direction: column;
-    padding: 20px 16px 12px; gap: 14px;
-  }
-
-  /* ── WORDMARK ──────────────────────────────────────────── */
-  .h-hero {
-    display: flex; flex-direction: column;
-    align-items: center; gap: 6px; flex-shrink: 0;
-  }
-
-  .h-forge-title {
-    font-family: var(--font-pixel);
-    font-size: 30px; color: var(--yellow);
-    letter-spacing: 8px; line-height: 1;
-  }
-
-  .h-forge-sub {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
-  }
-
-  /* ── STATS ROW ─────────────────────────────────────────── */
-  .h-stats {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px; flex-shrink: 0;
-  }
-
-  .h-stat {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.11);
-    border-radius: 10px; padding: 10px 6px;
-    display: flex; flex-direction: column;
-    align-items: center; gap: 4px;
-  }
-
-  .h-stat-icon { font-size: 15px; line-height: 1; }
-  .h-stat-val  { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
-  .h-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
-
-  /* ── SECTION LABEL ─────────────────────────────────────── */
-  .h-section-label {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px; color: rgba(255,255,255,0.6);
-    letter-spacing: 0.5px; flex-shrink: 0;
-  }
-
-  /* ── SOLO HERO CARD ────────────────────────────────────── */
-  .h-solo-card {
-    background: rgba(255,217,61,0.12);
-    border: 1.5px solid rgba(255,217,61,0.35);
-    border-radius: 12px; padding: 16px;
-    display: flex; align-items: center; gap: 14px;
-    cursor: pointer; flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-solo-card:active { background: rgba(255,217,61,0.18); }
-
-  .h-solo-icon { font-size: 28px; line-height: 1; flex-shrink: 0; }
-
-  .h-solo-info {
-    display: flex; flex-direction: column; gap: 5px; flex: 1;
-  }
-
-  .h-solo-name {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--yellow);
-  }
-
-  .h-solo-desc {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
-  }
-
-  /* ── LUCKY DRAW BANNER ─────────────────────────────────── */
-  .h-lucky-card {
-    background: rgba(155,93,229,0.12);
-    border: 1.5px solid rgba(155,93,229,0.35);
-    border-radius: 12px; padding: 13px 16px;
-    display: flex; align-items: center; gap: 14px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-lucky-card:active { background: rgba(155,93,229,0.2); }
-  .h-lucky-icon { font-size: 24px; line-height: 1; flex-shrink: 0; }
-  .h-lucky-info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-  .h-lucky-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: #c4a0ff; }
-  .h-lucky-desc {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px;
-  }
-
-  .h-solo-arrow {
-    width: 34px; height: 34px; background: var(--yellow);
-    border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; color: var(--text-dark); flex-shrink: 0;
-  }
-
-  /* ── MODE GRID ─────────────────────────────────────────── */
-  .h-modes-grid {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 9px; flex-shrink: 0;
-  }
-
+  .h-any { margin: 14px 0 16px; }
+  .h-play { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
   .h-mode-card {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.10);
-    border-radius: 12px; padding: 13px 11px;
-    display: flex; flex-direction: column; gap: 6px;
-    cursor: pointer; position: relative; overflow: hidden;
-    -webkit-tap-highlight-color: transparent;
-    transition: filter 0.15s;
+    height: 80px; border-radius: 16px; background: var(--fill); color: var(--on);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    font-weight: 700; font-size: 14px;
   }
-  .h-mode-card:active:not(.h-mode-locked) { filter: brightness(1.12); }
+  .h-mode-card .ico { font-size: 29px; }
+  .h-mode-duel   { --fill: var(--red);    --edge: var(--red-edge);    --on: #fff; }
+  .h-mode-team   { --fill: var(--pink);   --edge: var(--pink-edge);   --on: var(--ink); }
+  .h-mode-create { --fill: var(--green);  --edge: var(--green-edge);  --on: #fff; }
+  .h-mode-join   { --fill: var(--yellow); --edge: var(--yellow-edge); --on: var(--ink); }
 
-  .h-mode-card.h-mode-create { background: rgba(6,214,160,0.10);  border-color: rgba(6,214,160,0.22); }
-  .h-mode-card.h-mode-duel   { background: rgba(239,35,60,0.10);  border-color: rgba(239,35,60,0.25); }
-  .h-mode-card.h-mode-join   { background: rgba(79,195,247,0.09); border-color: rgba(79,195,247,0.20); }
-  .h-mode-card.h-mode-team   { background: rgba(155,93,229,0.10); border-color: rgba(155,93,229,0.25); }
-  .h-mode-card.h-mode-locked { opacity: 0.35; cursor: default; }
+  .h-once { display: flex; gap: 9px; margin-top: 12px; }
+  .h-once button { flex: 1; min-width: 0; min-height: 58px; padding: 8px 14px; display: flex; align-items: center; gap: 10px; font-weight: 700; text-align: left; line-height: 1.2; }
+  .h-once .ico { font-size: 25px; }
+  .h-once small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+  .h-streak { display: none; width: 100%; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; margin-bottom: 8px; background: var(--yellow-soft); font-weight: 700; text-align: left; }
+  .h-streak .ico:first-child { font-size: 24px; }
 
-  .h-mode-icon { font-size: 20px; line-height: 1; }
-  .h-mode-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); letter-spacing: 0.5px; }
-  .h-mode-desc { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); line-height: 1.5; letter-spacing: 0.3px; }
-
-  .h-mode-badge {
-    position: absolute; top: 8px; right: 8px;
-    border-radius: 4px; padding: 2px 5px;
-    font-family: var(--font-body); font-weight: 800; font-size: 11px; border: 1px solid;
+  /* Room code boxes: one real input under four drawn boxes */
+  .h-code { position: relative; display: flex; gap: 10px; }
+  .h-code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+  .h-code span {
+    flex: 1; height: 78px; border-radius: 18px; background: var(--soft);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 38px;
   }
-  .h-badge-live { background: rgba(6,214,160,0.15);   color: var(--green);  border-color: rgba(6,214,160,0.3); }
-  .h-badge-hot  { background: rgba(239,35,60,0.15);   color: var(--red);    border-color: rgba(239,35,60,0.3); }
-  .h-badge-soon { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.1); }
+  .h-code span.on:nth-of-type(1) { background: var(--yellow); }
+  .h-code span.on:nth-of-type(2) { background: var(--pink); }
+  .h-code span.on:nth-of-type(3) { background: var(--sky); }
+  .h-code span.on:nth-of-type(4) { background: #BFE3B0; }
+  .h-code span.next { box-shadow: inset 0 0 0 3px var(--blue); }
+  .h-code.error { animation: h-shake 0.35s; }
+  @keyframes h-shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
 
-  /* ── PAGE DOTS ─────────────────────────────────────────── */
-  .h-page-dots {
-    display: flex; gap: 5px; justify-content: center; flex-shrink: 0;
-  }
+  .h-login { border: 2px solid var(--soft-edge); box-shadow: 0 5px 0 var(--soft-edge); background: var(--paper); color: var(--ink); }
+  .h-login:active { box-shadow: 0 1px 0 var(--soft-edge); }
+  .h-login-apple { background: #000; border-color: #000; color: #fff; box-shadow: 0 5px 0 #55555c; }
+  #h-google-btn-container { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
-  .h-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.12); }
-  .h-dot.active { background: var(--yellow); width: 18px; border-radius: 3px; }
-
-  /* ── HOW TO PLAY LINK ──────────────────────────────────── */
-
- .h-section-row {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-shrink: 0;
+  /* Short screens: covers in one row that slides sideways */
+  @media (max-height: 735px) and (max-width: 699px) {
+    .h-covers { display: flex; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad); }
+    .h-covers button, .h-covers button:nth-child(n+7) { display: block; flex: 0 0 122px; }
   }
- .h-htp-btn {
-   display: inline-flex; align-items: center; gap: 5px;
-   padding: 6px 10px; border-radius: var(--radius-pill);
-   background: rgba(255,255,255,0.07);
-   border: 1.5px solid rgba(255,255,255,0.12);
-   cursor: pointer; -webkit-tap-highlight-color: transparent;
-   transition: background 0.15s, border-color 0.15s;
- }
- .h-htp-btn:active {
-   background: rgba(255,217,61,0.14);
-   border-color: rgba(255,217,61,0.35);
- }
- .h-htp-icon { font-size: 10px; line-height: 1; }
- .h-htp-label {
-   font-family: var(--font-body); font-weight: 800; font-size: 12px;
-   color: rgba(255,255,255,0.7); letter-spacing: 0.3px;
- }
- .h-htp-btn:active .h-htp-label { color: var(--yellow); }
-
-  /* ── STREAK ALERT BADGE (on Day Streak stat) ─────────────── */
-  .h-stat-alert {
-    position: absolute; top: -6px; right: -6px;
-    width: 18px; height: 18px; border-radius: 50%;
-    background: var(--red); color: #fff;
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    box-shadow: 0 0 0 2px var(--bg), 0 0 10px rgba(239,35,60,0.6);
-    animation: alert-pulse 1.4s ease-in-out infinite;
+  /* Tablets show all ten */
+  @media (min-width: 700px) and (min-height: 700px) {
+    .h-covers { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .h-covers button:nth-child(n+7) { display: block; }
+    #h-see-all { display: none; }
+    #screen-home .page-body { justify-content: center; }
+    .h-mode-card { height: 96px; font-size: 16px; }
+    .h-any { margin: 20px 0 22px; }
+    .h-once { margin-top: 18px; }
   }
-  @keyframes alert-pulse {
-    0%, 100% { transform: scale(1); }
-    50%       { transform: scale(1.15); }
-  }
-
-  /* ── STREAK SAVER MODAL ───────────────────────────────────── */
-  #h-streak-modal {
-    display: none; position: fixed; inset: 0; z-index: 700;
-    background: rgba(9,15,80,0.95); backdrop-filter: blur(8px);
-    align-items: flex-end; justify-content: center;
-  }
-  .h-streak-sheet {
-    width: 100%; max-width: var(--sheet-w);
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(239,35,60,0.3);
-    border-bottom: none; border-radius: 20px 20px 0 0;
-    padding: 28px 24px 40px;
-    display: flex; flex-direction: column; gap: 18px;
-    animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
-    text-align: center;
-  }
-  .h-streak-modal-icon { font-size: 44px; }
-  .h-streak-modal-title {
-    font-family: var(--font-pixel); font-size: 11px;
-    color: var(--red); letter-spacing: 0.5px; line-height: 1.6;
-  }
-  .h-streak-modal-desc {
-    font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.7); line-height: 1.6;
-  }
-
-  /* ── BOTTOM NAV ────────────────────────────────────────── */
-  .h-bottom-nav {
-    background: var(--bg-mid);
-    border-top: 2px solid rgba(0,0,0,0.3);
-    padding: 6px 4px max(8px, calc(var(--safe-bottom) / var(--ui-zoom)));
-    /* Equal columns: sizing tabs by their label made the gaps uneven */
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-    flex-shrink: 0;
-  }
-  .h-nav-item {
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 4px;
-    cursor: pointer; min-height: 52px; border-radius: 8px;
-    -webkit-tap-highlight-color: transparent;
-    position: relative;
-  }
-
-  .h-nav-icon {
-    width: 30px; height: 30px; border-radius: 8px;
-    border: 1.5px solid rgba(255,255,255,0.10);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; background: rgba(255,255,255,0.06);
-    transition: background 0.15s, border-color 0.15s;
-  }
-
-  .h-nav-item.active .h-nav-icon {
-    background: rgba(255,217,61,0.18);
-    border-color: rgba(255,217,61,0.45);
-  }
-
-  .h-nav-label {
-    font-family: var(--font-body); font-weight: 800; font-size: 11px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.3px;
-    line-height: 14px; white-space: nowrap;
-  }
-
-  .h-nav-item.active .h-nav-label { color: var(--yellow); }
-
-  /* Sign-in state on profile nav item */
-  .h-nav-item.h-nav-signin .h-nav-icon {
-    background: rgba(255,217,61,0.12);
-    border-color: rgba(255,217,61,0.3);
-  }
-  .h-nav-item.h-nav-signin .h-nav-label { color: var(--yellow); }
-
-  /* Streak fire glow when streak ≥ 3 */
-  .h-stat.streak-active {
-    background: rgba(239,35,60,0.1);
-    border-color: rgba(239,35,60,0.25);
-  }
-
-  /* ── SIGN-IN MODAL ─────────────────────────────────────── */
-  #h-signin-modal {
-    display: none; position: fixed; inset: 0; z-index: 700;
-    background: rgba(9,15,80,0.95); backdrop-filter: blur(8px);
-    align-items: flex-end; justify-content: center;
-    padding-bottom: 0;
-  }
-
-  .h-signin-sheet {
-    width: 100%; max-width: var(--sheet-w);
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(255,255,255,0.12);
-    border-bottom: none;
-    border-radius: 20px 20px 0 0;
-    padding: 28px 24px 40px;
-    display: flex; flex-direction: column; gap: 22px;
-    animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
-  }
-
-  @keyframes sheet-up {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-
-  .h-signin-title {
-    font-family: var(--font-pixel); font-size: 11px;
-    color: var(--white); text-align: center; letter-spacing: 1px; line-height: 1.6;
-  }
-
-  .h-signin-body {
-    font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.7;
-  }
-
-  .h-signin-perks {
-    display: flex; flex-direction: column; gap: 10px;
-  }
-
-  .h-signin-perk {
-    display: flex; align-items: center; gap: 12px;
-    padding: 10px 14px; border-radius: 10px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.08);
-  }
-
-  .h-signin-perk-icon { font-size: 18px; flex-shrink: 0; }
-
-  .h-signin-perk-text {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.75); line-height: 1.4;
-  }
-
-  /* Google Sign-In button wrapper */
-  .h-google-btn-wrap {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 12px;
-  }
-
-  /* Native app fallback button */
-  .h-native-google-btn {
-    width: 100%; height: 52px; border-radius: var(--radius-pill);
-    background: #FFFFFF; border: none; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-    font-family: var(--font-body); font-size: 15px; font-weight: 800;
-    color: #1A1A2E;
-    box-shadow: 0 4px 0 rgba(0,0,0,0.25);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, box-shadow 0.1s;
-  }
-  .h-native-google-btn:active {
-    transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.25);
-  }
-
-  /* Sign in with Apple — Guideline 4.8, native iOS only */
-  .h-native-apple-btn {
-    width: 100%; height: 52px; border-radius: var(--radius-pill);
-    background: #000000; border: none; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
-    font-family: var(--font-body); font-size: 15px; font-weight: 800; color: #FFFFFF;
-    box-shadow: 0 4px 0 rgba(0,0,0,0.55);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.1s, box-shadow 0.1s;
-  }
-  .h-native-apple-btn:active {
-    transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.55);
-  }
-
-  .h-signin-close {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: rgba(255,255,255,0.6); text-align: center;
-    cursor: pointer; padding: 4px;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .h-signin-close:active { color: rgba(255,255,255,0.7); }
-
-  /* Logged-in profile sheet */
-  .h-profile-sheet {
-    width: 100%; max-width: var(--sheet-w);
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(255,255,255,0.12);
-    border-bottom: none; border-radius: 20px 20px 0 0;
-    padding: 28px 24px 40px;
-    display: flex; flex-direction: column; gap: 18px;
-    animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
-  }
-
-  .h-profile-sheet-row {
-    display: flex; align-items: center; gap: 14px;
-  }
-
-  .h-profile-sheet-avatar {
-    width: 56px; height: 56px; border-radius: 14px;
-    border: 2px solid rgba(255,255,255,0.2);
-    background: var(--bg-light);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 26px; overflow: hidden; flex-shrink: 0;
-  }
-
-  .h-profile-sheet-avatar img {
-    width: 100%; height: 100%; object-fit: cover; border-radius: 12px;
-  }
-
-  .h-profile-sheet-info { display: flex; flex-direction: column; gap: 5px; flex: 1; }
-
-  .h-profile-sheet-name {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white);
-  }
-
-  .h-profile-sheet-email {
-    font-family: var(--font-body); font-size: 12px; font-weight: 700;
-    color: rgba(255,255,255,0.7);
-  }
-
-  .h-profile-sheet-level {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--green);
-  }
-
-  .h-profile-stat-row {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
-  }
-
-  .h-profile-stat {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.1);
-    border-radius: 10px; padding: 10px 6px;
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-  }
-
-  .h-profile-stat-val  { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
-  .h-profile-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
-
-  .h-signout-btn {
-    width: 100%; height: 48px; border-radius: var(--radius-pill);
-    background: rgba(239,35,60,0.12); border: 1.5px solid rgba(239,35,60,0.3);
-    color: var(--red); font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .h-signout-btn:active { background: rgba(239,35,60,0.2); }
-
-  /* ── TICKET DETAIL SHEET (tap the ticket pill) ──────────── */
-  #h-ticket-modal {
-    display: none; position: fixed; inset: 0; z-index: 700;
-    background: rgba(9,15,80,0.95); backdrop-filter: blur(8px);
-    align-items: flex-end; justify-content: center;
-  }
-  .h-ticket-sheet {
-    width: 100%; max-width: var(--sheet-w);
-    background: var(--bg-mid);
-    border: 1.5px solid rgba(255,255,255,0.12);
-    border-bottom: none; border-radius: 20px 20px 0 0;
-    padding: 28px 24px 40px;
-    display: flex; flex-direction: column; gap: 18px;
-    animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
-  }
-  .h-ticket-title {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    color: var(--white); text-align: center; letter-spacing: 1px;
-  }
-  .h-ticket-count-display {
-    text-align: center; display: flex; flex-direction: column; gap: 4px;
-  }
-  .h-ticket-count-big {
-    font-family: var(--font-pixel); font-size: 34px; color: #c4a0ff;
-    text-shadow: 0 0 20px rgba(155,93,229,0.4);
-  }
-  .h-ticket-count-label {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
-  }
-  .h-ticket-info-row {
-    display: flex; align-items: center; gap: 12px;
-    padding: 10px 14px; border-radius: 10px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.08);
-  }
-  .h-ticket-info-icon { font-size: 18px; flex-shrink: 0; }
-  .h-ticket-info-text {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.75); line-height: 1.4;
-  }
-
-  /* Narrow phones: only the top bar runs out of width */
-  @media (max-width: 390px) {
-    .h-topbar { padding: 10px 12px 8px; }
-    .h-profile { gap: 8px; }
-    .h-avatar { width: 34px; height: 34px; }
-    .h-topbar-right { gap: 4px; }
-    .h-currency-pill { padding: 4px 6px; }
-  }
-
-  /* Tall phones: spread the sections over the free height */
-  @media (max-width: 699px) and (min-height: 761px) {
-    .h-main { justify-content: space-between; }
-  }
-
-  /* Short screens: tighten everything so it fits */
-  @media (max-height: 760px) {
-    .h-main { padding: 14px 12px 10px; gap: 10px; }
-    .h-forge-title { font-size: 24px; letter-spacing: 5px; }
-    .h-forge-sub { letter-spacing: 0.5px; }
-
-    .h-stats { gap: 6px; }
-    .h-stat { padding: 8px 5px; }
-    .h-stat-icon { font-size: 13px; }
-    .h-stat-val { font-size: 9px; }
-
-    .h-section-row { gap: 8px; }
-    .h-htp-btn { padding: 5px 8px; }
-
-    .h-solo-card { padding: 12px; gap: 10px; }
-    .h-solo-icon { font-size: 24px; }
-    .h-solo-name { font-size: 9px; }
-    .h-solo-arrow { width: 30px; height: 30px; font-size: 12px; }
-
-    .h-modes-grid { gap: 7px; }
-    .h-mode-card { padding: 11px 9px; gap: 5px; }
-    .h-mode-icon { font-size: 18px; }
-
-    .h-lucky-card { padding: 11px 12px; gap: 10px; }
-    .h-lucky-icon { font-size: 22px; }
-
-    .h-page-dots { gap: 4px; }
-    .h-dot { width: 5px; height: 5px; }
-    .h-dot.active { width: 16px; }
-
-    .h-bottom-nav { padding-top: 4px; }
-    .h-nav-item { gap: 3px; min-height: 48px; }
-    .h-nav-icon { width: 28px; height: 28px; font-size: 13px; }
-  }
-
-  /* Tablet landscape: four across, so every mode fits without scrolling */
+  /* Tablet landscape: covers on the left, everything to press on the right */
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .h-modes-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  }
-
-  @media (max-width: 360px), (max-height: 700px) {
-    .h-forge-title { font-size: 22px; letter-spacing: 4px; }
-    .h-stats { gap: 5px; }
-    .h-stat { padding: 7px 4px; }
-    .h-solo-card, .h-lucky-card { padding-left: 10px; padding-right: 10px; }
+    .h-split { display: grid; grid-template-columns: 1.35fr 1fr; gap: 28px; align-items: center; }
+    .h-play { grid-template-columns: 1fr 1fr; }
+    .h-any { margin-top: 0; }
   }
 </style>
 
-<div class="home-wrap">
-  <div class="stars-bg" id="home-stars"></div>
-
-  <!-- TOP BAR -->
-  <div class="h-topbar z1">
-    <!-- Profile / guest state -->
-    <div id="h-topbar-user">
-      <!-- Populated by _hRenderProfile() -->
-    </div>
-
-    <!-- Right side: currency (hidden when logged out) -->
-    <div class="h-topbar-right" id="h-topbar-right" style="display:none;">
-      <div class="h-currency-pill">
-        <span style="font-size:12px;">🪙</span>
-        <span class="h-currency-val" id="h-coins">—</span>
-      </div>
-      <div class="h-currency-pill">
-        <span style="font-size:12px;">🏆</span>
-        <span class="h-currency-val" id="h-trophies">—</span>
-      </div>
-      <div class="h-currency-pill h-ticket-pill" id="h-ticket-pill" onclick="hOpenTicketSheet()">
-        <span style="font-size:12px;">🎟️</span>
-        <span class="h-currency-val" id="h-tickets">—</span>
-      </div>
-    </div>
+<div class="page">
+  <div class="page-head">
+    <h1 style="font-size:24px;">Forge</h1>
+    <div class="h-money" id="h-topbar-right"></div>
   </div>
 
-  <!-- MAIN CONTENT -->
-  <div class="h-main z1">
-
-    <!-- WORDMARK -->
-    <div class="h-hero">
-      <div class="h-forge-title">FORGE</div>
-      <div class="h-forge-sub">AI TRIVIA SHOWDOWN</div>
-    </div>
-
-    <!-- STATS -->
-    <div class="h-stats">
-      <div class="h-stat" id="h-stat-rank-block">
-        <span class="h-stat-icon">🌍</span>
-        <span class="h-stat-val" id="h-stat-rank">—</span>
-        <span class="h-stat-label">GLOBAL</span>
-      </div>
-      <div class="h-stat" id="h-stat-streak-block" onclick="hOpenStreakSaverModal()" style="cursor:pointer;position:relative;">
-        <span class="h-stat-alert" id="h-stat-streak-alert" style="display:none;">!</span>
-        <span class="h-stat-icon">🔥</span>
-        <span class="h-stat-val" id="h-stat-streak">0</span>
-        <span class="h-stat-label">DAY STREAK</span>
-      </div>
-      <div class="h-stat">
-        <span class="h-stat-icon">⚡</span>
-        <span class="h-stat-val" id="h-stat-wins">—</span>
-        <span class="h-stat-label">WIN RATE</span>
-      </div>
-    </div>
-
-    <!-- SECTION LABEL + HOW TO PLAY, same row -->
-    <div class="h-section-row z1">
-      <span class="h-section-label">PLAY MODES</span>
-      <div class="h-htp-btn" onclick="hGoHowToPlay()">
-        <span class="h-htp-icon">❓</span>
-        <span class="h-htp-label">HOW TO PLAY</span>
-      </div>
-    </div>
-
-    <!-- SOLO HERO -->
-    <div class="h-solo-card" onclick="hStartSolo()">
-      <span class="h-solo-icon">🎯</span>
-      <div class="h-solo-info">
-        <span class="h-solo-name">SOLO PLAY</span>
-        <span class="h-solo-desc">ANY TOPIC · CHASE YOUR BEST</span>
-      </div>
-      <div class="h-solo-arrow">▶︎</div>
-    </div>
-
-    <!-- 2×2 GRID -->
-    <div class="h-modes-grid">
-      <div class="h-mode-card h-mode-create" onclick="hCreateRoom()">
-        <span class="h-mode-badge h-badge-live">LIVE</span>
-        <span class="h-mode-icon">🎮</span>
-        <span class="h-mode-name">CREATE</span>
-        <span class="h-mode-desc">HOST A ROOM<br>INVITE FRIENDS</span>
-      </div>
-      <div class="h-mode-card h-mode-join" onclick="hJoinRoom()">
-        <span class="h-mode-icon">🚀</span>
-        <span class="h-mode-name">JOIN</span>
-        <span class="h-mode-desc">ENTER CODE<br>JOIN BATTLE</span>
-      </div>
-      <div class="h-mode-card h-mode-team" onclick="hCreateTeamRoom()">
-        <span class="h-mode-badge h-badge-hot">HOT</span>
-        <span class="h-mode-icon">⚔️</span>
-        <span class="h-mode-name">TEAM</span>
-        <span class="h-mode-desc">2 TEAMS<br>1 WINNER</span>
-      </div>
-      <div class="h-mode-card h-mode-duel" onclick="hEnterDuel()">
-        <span class="h-mode-badge h-badge-live">NEW</span>
-        <span class="h-mode-icon">⚔️</span>
-        <span class="h-mode-name">DUEL</span>
-        <span class="h-mode-desc">RANKED 1V1<br>WINNER TAKES POT</span>
-      </div>
-    </div>
-
-    <!-- LUCKY DRAW BANNER -->
-    <div class="h-lucky-card z1" onclick="hEnterLuckyDraw()">
-      <span class="h-lucky-icon">🎡</span>
-      <div class="h-lucky-info">
-        <span class="h-lucky-name">DAILY LUCKY DRAW</span>
-        <span class="h-lucky-desc">FREE SPIN EVERY DAY · WIN COINS & TICKETS</span>
-      </div>
-      <div class="h-solo-arrow">▶︎</div>
-    </div>
-
-    <!-- PAGE DOTS -->
-    <div class="h-page-dots">
-      <div class="h-dot active"></div>
-      <div class="h-dot"></div>
-      <div class="h-dot"></div>
-    </div>
-
-  </div>
-
-  <!-- BOTTOM NAV — order: RANKS · SHOP · HOME(center) · PROFILE · SETTINGS -->
-  <div class="h-bottom-nav z1">
-
-    <div class="h-nav-item" id="hnav-ranks" onclick="hGoLeaderboard()">
-      <div class="h-nav-icon">🏆</div>
-      <span class="h-nav-label">RANKS</span>
-    </div>
-
-    <div class="h-nav-item" id="hnav-shop" onclick="hGoShop()">
-      <div class="h-nav-icon">🛒</div>
-      <span class="h-nav-label">SHOP</span>
-    </div>
-
-    <!-- CENTER HOME BUTTON -->
-    <div class="h-nav-item h-nav-center active" id="hnav-home">
-      <div class="h-nav-icon">🏠</div>
-      <span class="h-nav-label">HOME</span>
-    </div>
-
-    <!-- PROFILE — sign-in when logged out -->
-    <div class="h-nav-item" id="hnav-profile" onclick="hOpenProfileSheet()">
-      <div class="h-nav-icon" id="h-nav-profile-icon">👤</div>
-      <span class="h-nav-label" id="h-nav-profile-label">SIGN IN</span>
-    </div>
-
-    <div class="h-nav-item" id="hnav-settings" onclick="hGoSettings()">
-      <div class="h-nav-icon">⚙️</div>
-      <span class="h-nav-label">SETTINGS</span>
-    </div>
-
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════
-     SIGN-IN BOTTOM SHEET (logged out)
-════════════════════════════════════════════ -->
-<div id="h-signin-modal" onclick="hCloseSigninModal(event)">
-  <div class="h-signin-sheet" onclick="event.stopPropagation()">
-
-    <p class="h-signin-title">SIGN IN TO FORGE</p>
-
-    <div class="h-signin-perks">
-      <div class="h-signin-perk">
-        <span class="h-signin-perk-icon">🪙</span>
-        <span class="h-signin-perk-text">Coins and trophies saved across all your devices</span>
-      </div>
-      <div class="h-signin-perk">
-        <span class="h-signin-perk-icon">🎟️</span>
-        <span class="h-signin-perk-text">2 free AI quiz generations every day, plus bonus tickets from your daily login streak</span>
-      </div>
-      <div class="h-signin-perk">
-        <span class="h-signin-perk-icon">🔥</span>
-        <span class="h-signin-perk-text">Daily streak tracking — don't break your chain!</span>
-      </div>
-      <div class="h-signin-perk">
-        <span class="h-signin-perk-icon">🌍</span>
-        <span class="h-signin-perk-text">Appear on the global leaderboard</span>
-      </div>
-    </div>
-
-    <!-- Google Sign-In button -->
-    <!-- Web: rendered by Google Identity Services SDK -->
-    <!-- Native app: falls back to nativeGoogleSignIn() -->
-    <div class="h-google-btn-wrap" id="h-google-btn-container">
-      <!-- Populated by _hRenderSigninButton() -->
-    </div>
-
-    <div class="h-signin-close" onclick="hCloseSigninModal()">MAYBE LATER</div>
-
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════
-     PROFILE BOTTOM SHEET (logged in)
-════════════════════════════════════════════ -->
-<div id="h-profile-modal" onclick="hCloseProfileModal(event)" style="
-  display:none; position:fixed; inset:0; z-index:700;
-  background:rgba(9,15,80,0.95); backdrop-filter:blur(8px);
-  align-items:flex-end; justify-content:center;
-">
-  <div class="h-profile-sheet" onclick="event.stopPropagation()">
-
-    <div class="h-profile-sheet-row">
-      <div class="h-profile-sheet-avatar" id="h-sheet-avatar">👾</div>
-      <div class="h-profile-sheet-info">
-        <span class="h-profile-sheet-name"  id="h-sheet-name">—</span>
-        <span class="h-profile-sheet-email" id="h-sheet-email">—</span>
-        <span class="h-profile-sheet-level" id="h-sheet-level">—</span>
-      </div>
-    </div>
-
-    <div class="h-profile-stat-row">
-      <div class="h-profile-stat">
-        <span style="font-size:15px;">🪙</span>
-        <span class="h-profile-stat-val"   id="h-sheet-coins">—</span>
-        <span class="h-profile-stat-label">COINS</span>
-      </div>
-      <div class="h-profile-stat">
-        <span style="font-size:15px;">🏆</span>
-        <span class="h-profile-stat-val"   id="h-sheet-trophies">—</span>
-        <span class="h-profile-stat-label">TROPHIES</span>
-      </div>
-      <div class="h-profile-stat">
-        <span style="font-size:15px;">🔥</span>
-        <span class="h-profile-stat-val"   id="h-sheet-streak">—</span>
-        <span class="h-profile-stat-label">DAY STREAK</span>
-      </div>
-    </div>
-    <!-- ADD inside .h-signin-sheet, just before the close button -->
-    <div id="h-fireos-note" style="display:none;
-      background:rgba(255,255,255,0.05); border:1.5px solid rgba(255,255,255,0.1);
-      border-radius:10px; padding:12px 14px;
-      font-family:var(--font-body);font-weight:800; font-size:12px;
-      color:rgba(255,255,255,0.6); line-height:1.5; text-align:center; letter-spacing:0.3px;">
-      RUNNING ON AMAZON FIRE OS<br>GOOGLE SERVICES NOT AVAILABLE
-    </div>
-
-    <button class="h-signout-btn" onclick="hSignOut()">SIGN OUT</button>
-    <div class="h-signin-close" onclick="hCloseProfileModal()">CLOSE</div>
-
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════
-     STREAK SAVER MODAL (tap the Day Streak stat)
-════════════════════════════════════════════ -->
-<div id="h-streak-modal" onclick="hCloseStreakSaverModal(event)">
-  <div class="h-streak-sheet" onclick="event.stopPropagation()">
-    <span class="h-streak-modal-icon">🔥</span>
-    <p class="h-streak-modal-title">YOUR STREAK IS AT RISK!</p>
-    <p class="h-streak-modal-desc">Watch a quick ad to save your <span id="h-streak-modal-count">0</span>-day streak — no game needed today.</p>
-    <button class="btn btn-primary" id="h-ss-btn" onclick="hSaveStreak()">🎥 &nbsp;WATCH AD TO SAVE STREAK</button>
-    <div class="h-signin-close" onclick="hCloseStreakSaverModal()">MAYBE LATER</div>
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════
-     TICKET DETAIL SHEET (tap the ticket pill)
-════════════════════════════════════════════ -->
-<div id="h-ticket-modal" onclick="hCloseTicketSheet(event)">
-  <div class="h-ticket-sheet" onclick="event.stopPropagation()">
-
-    <p class="h-ticket-title">🎟️ GENERATION TICKETS</p>
-
-    <div class="h-ticket-count-display">
-      <span class="h-ticket-count-big" id="h-ticket-sheet-count">0</span>
-      <span class="h-ticket-count-label">TICKETS LEFT TODAY</span>
-    </div>
-
-    <div class="h-ticket-info-row">
-      <span class="h-ticket-info-icon">✨</span>
-      <span class="h-ticket-info-text">Quick Pick topics are always free — no ticket needed, ever.</span>
-    </div>
-    <div class="h-ticket-info-row">
-      <span class="h-ticket-info-icon">🤖</span>
-      <span class="h-ticket-info-text">A custom AI-generated topic uses 1 free generation first — you get 2 free per day. After that, it spends 1 ticket from your balance.</span>
-    </div>
-    <div class="h-ticket-info-row">
-      <span class="h-ticket-info-icon">🎁</span>
-      <span class="h-ticket-info-text">The Daily Reward login streak also hands out bonus tickets — up to +5 on Day 7.</span>
-    </div>
-    <div class="h-ticket-info-row">
-      <span class="h-ticket-info-icon">🔄</span>
-      <span class="h-ticket-info-text">Your 2 free generations reset every day at midnight. Your ticket balance never expires — it only changes when you spend, buy, or earn one.</span>
-    </div>
-
-    <button class="btn btn-primary" onclick="hCloseTicketSheet(); hGoShop();">
-      🛒 &nbsp;GET MORE IN THE SHOP
+  <div class="page-body">
+    <button class="card h-streak" id="h-streak-alert" onclick="hOpenStreakSaverModal()">
+      <svg class="ico c-fire"><use href="#i-fire"/></svg>
+      <span class="grow">Your <span id="h-streak-alert-count">0</span>-day streak ends tonight</span>
+      <svg class="ico"><use href="#i-next"/></svg>
     </button>
 
-    <div class="h-signin-close" onclick="hCloseTicketSheet()">CLOSE</div>
+    <div class="h-title">
+      <h1>Pick a deck</h1>
+      <button id="h-see-all" onclick="hStartSolo()">See all 10</button>
+    </div>
+    <div class="h-split">
+      <div class="h-covers" id="h-covers"></div>
+      <div>
+        <button class="btn h-any h-solo-card" onclick="hStartSolo('', true)">Or name any topic</button>
+        <div class="h-play">
+          <button class="press h-mode-card h-mode-duel" onclick="hEnterDuel()"><svg class="ico"><use href="#i-duel"/></svg>Duel</button>
+          <button class="press h-mode-card h-mode-team" onclick="hCreateTeamRoom()"><svg class="ico"><use href="#i-team"/></svg>Teams</button>
+          <button class="press h-mode-card h-mode-create" onclick="hCreateRoom()"><svg class="ico"><use href="#i-host"/></svg>Host</button>
+          <button class="press h-mode-card h-mode-join" onclick="hJoinRoom()"><svg class="ico"><use href="#i-join"/></svg>Join</button>
+        </div>
+        <div class="h-once">
+          <!-- Hidden until the server says there is a challenge today -->
+          <button class="card" id="h-daily-card" style="display:none;" onclick="hEnterDaily()">
+            <svg class="ico c-trophy"><use href="#i-daily"/></svg><span>Daily<small id="h-daily-desc"></small></span>
+          </button>
+          <button class="card" onclick="hEnterLuckyDraw()">
+            <svg class="ico c-ticket"><use href="#i-gift"/></svg><span>Lucky draw</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
+  <nav class="tabbar"></nav>
+</div>
+
+<!-- JOIN A ROOM -->
+<div class="sheet-back" id="h-join-overlay" onclick="hJoinOverlayClose(event)">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="h-join-block"></span>
+    <h1>Join a room</h1>
+    <p class="sheet-text">Type the 4-character code from your friend.</p>
+    <label class="h-code" id="h-code-boxes">
+      <span></span><span></span><span></span><span></span>
+      <input id="h-join-code" type="text" maxlength="4" aria-label="Room code" enterkeyhint="go"
+        autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"
+        oninput="hJoinCodeInput()" onfocus="hJoinCodeInput()" onblur="hJoinCodeInput()"
+        onkeydown="if(event.key==='Enter')hJoinRoomConfirm()" />
+    </label>
+    <button class="btn" id="h-join-btn" onclick="hJoinRoomConfirm()">Join</button>
+    <button class="btn-text" onclick="hJoinOverlayClose()">Cancel</button>
   </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     JOIN ROOM OVERLAY
-════════════════════════════════════════════ -->
-<div id="h-join-overlay" onclick="hJoinOverlayClose()" style="
-  display:none; position:fixed; inset:0; z-index:600;
-  background:rgba(9,15,80,0.94); backdrop-filter:blur(8px);
-  align-items:center; justify-content:center; padding:24px;
-">
-  <div onclick="event.stopPropagation()" style="
-    width:100%; max-width:320px;
-    background:var(--bg-mid); border:1.5px solid rgba(255,255,255,0.15);
-    border-radius:16px; padding:28px 22px;
-    display:flex; flex-direction:column; gap:20px;
-  ">
-    <p style="font-family:var(--font-pixel);font-size:11px;line-height:1.4;color:var(--white);text-align:center;letter-spacing:1px;">
-      JOIN A ROOM
-    </p>
-    <div>
-      <label class="input-label" for="h-join-code">ROOM CODE</label>
-      <input id="h-join-code" class="input-field" type="text"
-        placeholder="XXXX" maxlength="4"
-        autocomplete="off" autocorrect="off" spellcheck="false"
-        style="text-align:center;text-transform:uppercase;letter-spacing:10px;font-size:24px;font-weight:900;color:var(--yellow);"
-        oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
-        onkeydown="if(event.key==='Enter')hJoinRoomConfirm()" />
+<!-- SIGN IN -->
+<div class="sheet-back" id="h-signin-modal" onclick="hCloseSigninModal(event)">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="h-signin-block"></span>
+    <h1>Sign in to Forge</h1>
+    <div class="list sheet-list">
+      <div><svg class="ico c-coin"><use href="#i-coin"/></svg><span>Keep your coins and trophies on all your devices</span></div>
+      <div><svg class="ico c-ticket"><use href="#i-ticket"/></svg><span>Make a quiz on any topic, free once a day</span></div>
+      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Build a daily streak and collect daily rewards</span></div>
+      <div><svg class="ico c-green"><use href="#i-globe"/></svg><span>Play ranked duels and climb the world ranks</span></div>
     </div>
-    <div style="display:flex;gap:10px;">
-      <button class="btn btn-secondary" style="flex:1;" onclick="hJoinOverlayClose()">CANCEL</button>
-      <button class="btn btn-primary"   style="flex:1;" id="h-join-btn" onclick="hJoinRoomConfirm()">JOIN ▶︎</button>
+    <!-- Web: Google's own button. App: our buttons, see _hRenderSigninButton() -->
+    <div id="h-google-btn-container"></div>
+    <button class="btn-text" onclick="hCloseSigninModal()">Maybe later</button>
+  </div>
+</div>
+
+<!-- STREAK SAVER -->
+<div class="sheet-back" id="h-streak-modal" onclick="hCloseStreakSaverModal(event)">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="h-streak-block"></span>
+    <h1>Save your streak</h1>
+    <p class="sheet-text">Watch a short ad to keep your <span id="h-streak-modal-count">0</span>-day streak. You don't need to play today.</p>
+    <button class="btn" id="h-ss-btn" onclick="hSaveStreak()"></button>
+    <button class="btn-text" onclick="hCloseStreakSaverModal()">Maybe later</button>
+  </div>
+</div>
+
+<!-- TICKETS -->
+<div class="sheet-back" id="h-ticket-modal" onclick="hCloseTicketSheet(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <h1><span id="h-ticket-sheet-count">0</span></h1>
+    <div class="list sheet-list">
+      <div><svg class="ico c-green"><use href="#i-done"/></svg><span>The ten decks never need a ticket.</span></div>
+      <div><svg class="ico c-coin"><use href="#i-pencil"/></svg><span>You get 1 free quiz a day on a topic you type. After that, each one uses 1 ticket.</span></div>
+      <div><svg class="ico c-trophy"><use href="#i-gift"/></svg><span>Daily rewards include tickets, up to 5 on day 7.</span></div>
+      <div><svg class="ico c-ticket"><use href="#i-clock"/></svg><span>Your free quiz comes back every day. Tickets never expire.</span></div>
     </div>
+    <button class="btn" onclick="hCloseTicketSheet(); hGoShop();">Get more tickets</button>
+    <button class="btn-text" onclick="hCloseTicketSheet()">Close</button>
   </div>
 </div>
 
 <script>
 /* ══════════════════════════════════════════════════════════
-   HOME SCREEN LOGIC — Milestone 34, ticket pill added Milestone 39
+   HOME SCREEN LOGIC
    ══════════════════════════════════════════════════════════ */
+
+const HOME_COVERS = ['Space & Astronomy', 'Cricket', 'Movies', 'Video Games', 'World Geography', 'General Knowledge',
+  'Science', 'Football', 'AI & Tech', 'Biology'];
+document.getElementById('h-covers').innerHTML = HOME_COVERS.map((topic) =>
+  `<button data-topic="${_escHtml(topic)}" onclick="hStartSolo(this.dataset.topic)">${Art.cover(topic)}</button>`).join('');
+document.getElementById('h-join-block').innerHTML   = Art.block('yellow', 'wink', 72);
+document.getElementById('h-signin-block').innerHTML = Art.block('green', 'happy', 72);
+document.getElementById('h-streak-block').innerHTML = Art.block('orange', 'wow', 72);
+const STREAK_SAVE_LABEL = '<svg class="ico"><use href="#i-video"/></svg>Watch an ad to save it';
 
 function onHomeShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
-  const starsEl = document.getElementById('home-stars');
-  if (starsEl) { starsEl.innerHTML = ''; spawnStars(starsEl); }
-
   _hRenderProfile();
   _hRenderNavProfile();
   _hRenderCurrency();
@@ -1001,14 +226,14 @@ function onHomeShow() {
    a short label each. Runs exactly once — set by tutorial-summary.html,
    cleared here the moment it starts. */
 const HOME_HIGHLIGHT_STEPS = [
-  { sel: '#hnav-ranks',                   label: 'Leaderboards — see how you rank globally' },
-  { sel: '#hnav-shop',                    label: 'Shop — buy tickets and power-ups with coins' },
-  { sel: '.h-mode-card.h-mode-create',    label: 'Create — host a room and invite friends' },
-  { sel: '.h-mode-card.h-mode-team',      label: 'Team — split into two teams and battle' },
-  { sel: '.h-mode-card.h-mode-duel',      label: 'Duel — ranked 1v1, winner takes the pot' },
+  { sel: '#screen-home [data-tab="leaderboard"]', label: 'Ranks shows how you compare with the world.' },
+  { sel: '#screen-home [data-tab="shop"]', label: 'Spend coins on tickets and power-ups in the Shop.' },
+  { sel: '.h-mode-card.h-mode-create',    label: 'Host a room and invite your friends.' },
+  { sel: '.h-mode-card.h-mode-team',      label: 'Split into two teams and play each other.' },
+  { sel: '.h-mode-card.h-mode-duel',      label: 'Duel one rival. The winner takes the coins.' },
   {
     sel: '.h-solo-card',
-    label: 'Solo — let\'s try it! Tap here to play a quick round.',
+    label: 'Name any topic and play it. Tap here to try one.',
     isFinal: true,
   },
 ];
@@ -1079,14 +304,7 @@ function _hGetHighlightMetrics(rect) {
   const tooltipMargin = Math.round(_hClamp(viewportWidth * 0.035, 10, 18));
   const tooltipGap = Math.round(_hClamp(viewportWidth * 0.03, 10, 16));
   const tooltipMaxWidth = Math.round(Math.min(420, viewportWidth - (tooltipMargin * 2)));
-  const styles = window.getComputedStyle(rect.target);
-  const targetRadius = Math.max(
-    parseFloat(styles.borderTopLeftRadius) || 0,
-    parseFloat(styles.borderTopRightRadius) || 0,
-    parseFloat(styles.borderBottomLeftRadius) || 0,
-    parseFloat(styles.borderBottomRightRadius) || 0
-  );
-  const rectRadius = Math.max(14, Math.round(targetRadius + ringInset));
+  const rectRadius = tutorialRingRadius(rect.target, ringInset);
   return { ringInset, tooltipMargin, tooltipGap, tooltipMaxWidth, rectRadius };
 }
 
@@ -1118,7 +336,7 @@ function _hSyncHighlightLayout(target, ring, tooltip) {
 
   const { ringInset, tooltipMargin, tooltipMaxWidth, rectRadius } = _hGetHighlightMetrics(rect);
   const dim = document.getElementById('h-highlight-dim');
-  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset);
+  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset, rectRadius);
   ring.style.top = `${Math.round(rect.top - ringInset)}px`;
   ring.style.left = `${Math.round(rect.left - ringInset)}px`;
   ring.style.width = `${Math.round(rect.width + (ringInset * 2))}px`;
@@ -1166,9 +384,7 @@ function _hPaintHighlightStep(step, target, index) {
 
   const dim = document.createElement('div');
   dim.id = 'h-highlight-dim';
-  dim.style.cssText = `
-    position:fixed; inset:0; z-index:850; background:rgba(9,15,80,0.72);
-  `;
+  dim.style.cssText = 'position:fixed; inset:0; z-index:850; background:rgba(27,26,29,0.67);';
   dim.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1185,35 +401,19 @@ function _hPaintHighlightStep(step, target, index) {
     position:fixed; z-index:851; pointer-events:none;
     top:${Math.round(rect.top - ringInset)}px; left:${Math.round(rect.left - ringInset)}px;
     width:${Math.round(rect.width + (ringInset * 2))}px; height:${Math.round(rect.height + (ringInset * 2))}px;
-    border-radius:${rectRadius}px; box-shadow:0 0 0 4px var(--yellow), 0 0 24px rgba(255,217,61,0.5);
+    border-radius:${rectRadius}px; box-shadow:0 0 0 4px var(--yellow);
   `;
 
   const tooltip = document.createElement('div');
   tooltip.id = 'h-highlight-tooltip';
-  tooltip.style.cssText = `
-    position:fixed; z-index:852; left:${tooltipMargin}px; right:${tooltipMargin}px;
-    max-width:${tooltipMaxWidth}px; margin:0 auto;
-    background:var(--bg-mid); border:1.5px solid rgba(255,217,61,0.4);
-    border-radius:var(--radius-md); padding:clamp(12px, 3.6vw, 14px) clamp(14px, 4.2vw, 16px);
-    display:flex; align-items:center; justify-content:space-between; gap:12px;
-  `;
-  if (step.isFinal) {
-    // Final step: no Next/Done button at all — the real Solo card
-    // itself (left clickable via a cutout) is the primary way forward,
-    // keeping the tour feeling like "now go do it".
-    tooltip.innerHTML = `
-      <span style="font-family:var(--font-body);font-size:13px;font-weight:700;color:var(--yellow);flex:1;">👆 ${step.label}</span>
-    `;
-  } else {
-    tooltip.innerHTML = `
-      <span style="font-family:var(--font-body);font-size:13px;font-weight:700;color:#fff;flex:1;">${step.label}</span>
-      <button style="
-        font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:var(--text-dark);
-        background:var(--yellow);border:none;border-radius:var(--radius-pill);
-        padding:8px 12px;cursor:pointer;flex-shrink:0;
-      ">NEXT</button>
-    `;
-    tooltip.querySelector('button').onclick = (e) => {
+  tooltip.className = 'tip';
+  tooltip.style.left = tooltip.style.right = `${tooltipMargin}px`;
+  tooltip.style.maxWidth = `${tooltipMaxWidth}px`;
+  // Last step: no Next button. Tapping the real thing is the way forward.
+  tooltip.innerHTML = `<span>${step.label}</span>${step.isFinal ? '' : '<button class="btn">Next</button>'}`;
+  const nextBtn = tooltip.querySelector('button');
+  if (nextBtn) {
+    nextBtn.onclick = (e) => {
       Sound.click();
       e.stopPropagation();
       _hRunHighlightStep(index + 1);
@@ -1289,131 +489,49 @@ function _hClearHighlight() {
   });
 }
 
-/* ── PROFILE RENDERING ────────────────────────────────────── */
+/* ── TOP BAR AND TABS ─────────────────────────────────────── */
 
 function _hRenderProfile() {
-  const container = document.getElementById('h-topbar-user');
-  const rightEl   = document.getElementById('h-topbar-right');
-  if (!container) return;
-
-  if (State.user) {
-    // Logged in — show avatar + name
-    const picHtml = State.user.picture
-      ? `<img src="${State.user.picture}" alt="avatar" />`
-      : '👾';
-    container.innerHTML = `
-      <div class="h-profile" onclick="hOpenProfileSheet()" style="cursor:pointer;">
-        <div class="h-avatar">${picHtml}</div>
-        <div class="h-profile-info">
-          <span class="h-profile-name">${_hEsc((State.user.name || 'PLAYER').toUpperCase().slice(0,12))}</span>
-          <span class="h-profile-level">${_hRankLabel(Number(State.user.trophies || 0))}</span>
-        </div>
-      </div>`;
-    if (rightEl) rightEl.style.display = 'flex';
-  } else {
-    // Logged out — sign-in prompt
-    container.innerHTML = `
-      <div class="h-signin-topbar" onclick="hOpenSigninModal()">
-        <span style="font-size:16px;">👤</span>
-        <span class="h-signin-topbar-text">SIGN IN</span>
-      </div>`;
-    if (rightEl) rightEl.style.display = 'none';
-  }
+  document.getElementById('h-topbar-right').innerHTML = State.user ? `
+    <span class="amount"><svg class="ico c-coin"><use href="#i-coin"/></svg><span id="h-coins">—</span></span>
+    <span class="amount"><svg class="ico c-trophy"><use href="#i-trophy"/></svg><span id="h-trophies">—</span></span>
+    <button class="amount" onclick="hOpenTicketSheet()"><svg class="ico c-ticket"><use href="#i-ticket"/></svg><span id="h-tickets">—</span></button>`
+    : '<button class="amount" onclick="hOpenSigninModal()"><svg class="ico"><use href="#i-user-on"/></svg>Sign in</button>';
 }
 
-function _hRenderNavProfile() {
-  const iconEl  = document.getElementById('h-nav-profile-icon');
-  const labelEl = document.getElementById('h-nav-profile-label');
-  const navEl   = document.getElementById('hnav-profile');
-  if (!iconEl || !labelEl || !navEl) return;
-
-  if (State.user) {
-    iconEl.textContent  = State.user.picture ? '🧑' : '👤';
-    labelEl.textContent = 'PROFILE';
-    navEl.classList.remove('h-nav-signin');
-  } else {
-    iconEl.textContent  = '🔑';
-    labelEl.textContent = 'SIGN IN';
-    navEl.classList.add('h-nav-signin');
-  }
-}
-
-function _hRankLabel(trophies) {
-  if (trophies >= 500) return 'GRANDMASTER';
-  if (trophies >= 200) return 'CHAMPION';
-  if (trophies >= 100) return 'EXPERT';
-  if (trophies >= 50)  return 'SKILLED';
-  if (trophies >= 20)  return 'APPRENTICE';
-  return 'ROOKIE';
-}
-
-/* ── CURRENCY ─────────────────────────────────────────────── */
+function _hRenderNavProfile() { renderTabs('home'); }
 
 function _hRenderCurrency() {
-  const coinsEl    = document.getElementById('h-coins');
-  const trophiesEl = document.getElementById('h-trophies');
-  const ticketsEl  = document.getElementById('h-tickets');
-  const ticketPill = document.getElementById('h-ticket-pill');
   if (!State.user) return;
-  if (coinsEl)    coinsEl.textContent    = State.user.coins    != null ? Number(State.user.coins).toLocaleString()    : '—';
-  if (trophiesEl) trophiesEl.textContent = State.user.trophies != null ? Number(State.user.trophies).toLocaleString() : '—';
-  if (ticketsEl) {
-    const t = State.user.tickets_today;
-    ticketsEl.textContent = t != null ? String(t) : '—';
-    if (ticketPill) ticketPill.classList.toggle('h-ticket-empty', t === 0);
-  }
+  const show = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value != null ? Number(value).toLocaleString() : '—';
+  };
+  show('h-coins', State.user.coins);
+  show('h-trophies', State.user.trophies);
+  show('h-tickets', State.user.tickets_today);
 }
 
-/* ── STATS (async) ────────────────────────────────────────── */
+/* ── DAILY CHALLENGE, STREAK AND BALANCES (async) ─────────── */
 
 async function _hLoadStats() {
-  // Win rate from localStorage
-  try {
-    const wins   = Number(localStorage.getItem('forge_stat_wins')   || 0);
-    const played = Number(localStorage.getItem('forge_stat_played') || 0);
-    const winEl  = document.getElementById('h-stat-wins');
-    if (winEl) winEl.textContent = played > 0 ? Math.round((wins / played) * 100) + '%' : '—';
-  } catch (_) {}
+  _hLoadDaily();
+  document.getElementById('h-streak-alert').style.display = 'none';
+  if (!State.user?.id) return;
 
-  if (!State.user?.id) {
-    // Not logged in — zero out streak, hide rank
-    const streakEl = document.getElementById('h-stat-streak');
-    if (streakEl) streakEl.textContent = '0';
-    const rankEl = document.getElementById('h-stat-rank');
-    if (rankEl) rankEl.textContent = '—';
-    return;
-  }
-
-  // Daily streak from Supabase
   if (typeof lbGetDailyStreak === 'function') {
     try {
       const { streak, lastPlayedDate } = await lbGetDailyStreak(State.user.id);
       State._homeStreak = streak;
       State._homeLastPlayedDate = lastPlayedDate;
-      const streakEl    = document.getElementById('h-stat-streak');
-      const blockEl     = document.getElementById('h-stat-streak-block');
-      if (streakEl) streakEl.textContent = streak;
-      if (blockEl)  blockEl.classList.toggle('streak-active', streak >= 3);
       _hCheckStreakSaver();
     } catch (_) {}
   }
 
-  // Global rank — uses the shared, de-duplicated profile refresh so this
-  // never races against the daily-reward check's or boot's own profile
-  // reads. State.user.trophies is guaranteed current after this resolves.
+  // The shared, de-duplicated profile refresh, so this never races the
+  // daily-reward check's or boot's own profile reads.
   if (typeof refreshUserProfile === 'function') {
-    try {
-      await refreshUserProfile();
-      const db = window._forgeSupabase;
-      if (db) {
-        const { data } = await db
-          .from('leaderboard')
-          .select('google_id', { count: 'exact' })
-          .gt('trophies', Number(State.user.trophies || 0));
-          const rankEl = document.getElementById('h-stat-rank');
-          if (rankEl) rankEl.textContent = '#' + ((data ? data.length : 0) + 1);
-      }
-    } catch (_) {}
+    try { await refreshUserProfile(); } catch (_) {}
   }
 }
 
@@ -1423,8 +541,8 @@ function hOpenTicketSheet() {
   Sound.click();
   if (!State.user) { hOpenSigninModal(); return; }
 
-  const countEl = document.getElementById('h-ticket-sheet-count');
-  if (countEl) countEl.textContent = State.user.tickets_today != null ? String(State.user.tickets_today) : '0';
+  const left = State.user.tickets_today ?? 0;
+  document.getElementById('h-ticket-sheet-count').textContent = `${left} ${left === 1 ? 'ticket' : 'tickets'}`;
 
   const modal = document.getElementById('h-ticket-modal');
   if (modal) modal.style.display = 'flex';
@@ -1440,10 +558,8 @@ function hCloseTicketSheet(e) {
 
 function hOpenSigninModal() {
   Sound.click();
-  const modal   = document.getElementById('h-signin-modal');
-  const fireNote = document.getElementById('h-fireos-note');
+  const modal = document.getElementById('h-signin-modal');
   if (!modal) return;
-  if (fireNote) fireNote.style.display = IS_FIRE_OS ? 'block' : 'none';
   modal.style.display = 'flex';
   _hRenderSigninButton();
 }
@@ -1465,36 +581,22 @@ function _hRenderSigninButton() {
   // Fire OS — no GMS, Google Sign-In is not possible
   if (IS_FIRE_OS) {
     container.innerHTML = `
-      <div style="
-        padding:16px; border-radius:12px;
-        background:rgba(255,255,255,0.06);
-        border:1.5px solid rgba(255,255,255,0.1);
-        text-align:center; display:flex; flex-direction:column; gap:10px;
-      ">
-        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.7);line-height:1.5;letter-spacing:0.5px;">
-          GOOGLE SIGN-IN IS NOT AVAILABLE<br>ON AMAZON FIRE DEVICES
-        </p>
-        <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.7);line-height:1.6;">
-          Your coins and trophies won't be saved across devices, but you can still play every mode!
-        </p>
-        <button class="btn btn-secondary" style="height:44px;" onclick="_hDismissSigninModal()">
-          PLAY AS GUEST
-        </button>
-      </div>`;
+      <p class="sheet-text">Google sign-in doesn't work on Amazon Fire devices. You can still play as a guest, but coins and trophies won't be saved.</p>
+      <button class="btn btn-secondary" onclick="_hDismissSigninModal()">Play as a guest</button>`;
     return;
   }
 
   if (IS_NATIVE_APP) {
     const appleBtnHtml = (typeof _isNativeIOS === 'function' && _isNativeIOS())
-      ? `<button class="h-native-apple-btn" onclick="nativeAppleSignIn()">
+      ? `<button class="btn h-login h-login-apple" onclick="nativeAppleSignIn()">
            <span style="font-size:20px;line-height:1;">&#63743;</span>
            Sign in with Apple
          </button>`
       : '';
     container.innerHTML = `
       ${appleBtnHtml}
-      <button class="h-native-google-btn" onclick="nativeGoogleSignIn()">
-        <img src="https://developers.google.com/identity/images/g-logo.png"
+      <button class="btn h-login" onclick="nativeGoogleSignIn()">
+        <img src="google-g.svg"
              alt="Google" style="width:22px;height:22px;" />
         Continue with Google
       </button>`;
@@ -1517,31 +619,12 @@ function _hRenderSigninButton() {
         { theme: 'outline', size: 'large', width: 280 }
       );
     } else {
-      container.innerHTML = `
-        <p style="font-family:var(--font-body);font-weight:800;font-size:12px;color:rgba(255,255,255,0.6);text-align:center;line-height:1.5;">
-          GOOGLE SIGN-IN UNAVAILABLE<br>CHECK YOUR CONNECTION
-        </p>`;
+      container.innerHTML = '<p class="sheet-text">Google sign-in isn\'t available. Check your connection.</p>';
     }
   }
 }
 
-/* ── PROFILE SHEET (logged in) ────────────────────────────── */
-
-function hOpenProfileSheet() {
-  Sound.click();
-  if (!State.user) {
-    hOpenSigninModal();
-    return;
-  }
-  // Signed in → full Profile screen (superseded the old bottom sheet).
-  goTo('profile');
-}
-
-function hCloseProfileModal(e) {
-  if (e && e.target !== document.getElementById('h-profile-modal')) return;
-  const modal = document.getElementById('h-profile-modal');
-  if (modal) modal.style.display = 'none';
-}
+/* ── PROFILE AND SIGN-OUT ─────────────────────────────────── */
 
 function hSignOut() {
   Sound.click();
@@ -1550,7 +633,6 @@ function hSignOut() {
   State.user = null;
   State._dailyRewardCheckedThisSession = false;
   Session.save();
-  hCloseProfileModal();
   // Revoke Google session silently
   try {
     if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
@@ -1564,8 +646,11 @@ function hSignOut() {
 
 /* ── MODE ACTIONS ─────────────────────────────────────────── */
 
-async function hStartSolo() {
+/** Set up a solo game. `topic` starts chosen; `typing` puts the cursor in the topic box. */
+async function hStartSolo(topic = '', typing = false) {
   Sound.click();
+  State._lobbyTopic = topic;
+  State._lobbyTyping = typing && !State._inTutorial;
   const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'solo');
@@ -1589,16 +674,31 @@ async function hCreateRoom() {
 function hEnterLuckyDraw() {
   Sound.click();
   if (!State.user?.id) {
-    Toast.error('Sign in with Google to spin the Lucky Draw.');
+    hOpenSigninModal();
     return;
   }
   goTo('lucky-draw');
 }
 
+function hEnterDaily() {
+  Sound.click();
+  goTo('daily');
+}
+
+async function _hLoadDaily() {
+  const card = document.getElementById('h-daily-card');
+  const desc = document.getElementById('h-daily-desc');
+  const today = await Daily.load();
+  card.style.display = today ? 'flex' : 'none';
+  if (!today) return;
+  if (!today.played) desc.textContent = 'One try a day';
+  else desc.textContent = `Next in ${Daily.timeLeft(today.seconds_left)}`;
+}
+
 function hEnterDuel() {
   Sound.click();
   if (!State.user?.id) {
-    Toast.error('Sign in with Google to enter the Duel Arena.');
+    hOpenSigninModal();
     return;
   }
   goTo('duel');
@@ -1606,6 +706,7 @@ function hEnterDuel() {
 
 async function hCreateTeamRoom() {
   Sound.click();
+  State._lobbyWantsTeams = true;
   const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'classic');
@@ -1635,11 +736,25 @@ function hJoinRoom() {
   const overlay = document.getElementById('h-join-overlay');
   if (overlay) {
     overlay.style.display = 'flex';
+    hJoinCodeInput();
     setTimeout(() => document.getElementById('h-join-code')?.focus(), 100);
   }
 }
 
-function hJoinOverlayClose() {
+/** Keep the four boxes showing what's in the hidden input. */
+function hJoinCodeInput() {
+  const input = document.getElementById('h-join-code');
+  input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const typing = document.activeElement === input;
+  document.querySelectorAll('#h-code-boxes span').forEach((box, i) => {
+    box.textContent = input.value[i] || '';
+    box.classList.toggle('on', i < input.value.length);
+    box.classList.toggle('next', typing && i === input.value.length);
+  });
+}
+
+function hJoinOverlayClose(e) {
+  if (e && e.target !== document.getElementById('h-join-overlay')) return;
   const overlay = document.getElementById('h-join-overlay');
   if (overlay) overlay.style.display = 'none';
   const input = document.getElementById('h-join-code');
@@ -1650,18 +765,19 @@ async function hJoinRoomConfirm() {
   const codeEl = document.getElementById('h-join-code');
   const code   = codeEl?.value.trim().toUpperCase();
   if (!code || code.length !== 4) {
-    codeEl?.classList.add('error');
-    setTimeout(() => codeEl?.classList.remove('error'), 800);
-    Toast.error('Enter a 4-character room code!');
+    const boxes = document.getElementById('h-code-boxes');
+    boxes.classList.add('error');
+    setTimeout(() => boxes.classList.remove('error'), 400);
+    Toast.error('The code has 4 characters.');
     return;
   }
 
   const btn = document.getElementById('h-join-btn');
-  if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
+  if (btn) { btn.textContent = 'Joining…'; btn.disabled = true; }
   try {
     if (await Invite.join(code)) hJoinOverlayClose();
   } finally {
-    if (btn) { btn.textContent = 'JOIN ▶︎'; btn.disabled = false; }
+    if (btn) { btn.textContent = 'Join'; btn.disabled = false; }
   }
 }
 
@@ -1670,9 +786,7 @@ async function hJoinRoomConfirm() {
 let _streakSaverUsed = false;
 
 function _hCheckStreakSaver() {
-  const badge = document.getElementById('h-stat-streak-alert');
-  if (!badge) return;
-
+  const alert = document.getElementById('h-streak-alert');
   const today = _todayDateString();
   const d = new Date();
   d.setDate(d.getDate() - 1);
@@ -1692,7 +806,8 @@ function _hCheckStreakSaver() {
     && isAfter6pm && !_streakSaverUsed
     && typeof RewardedAd !== 'undefined' && window.Capacitor?.isNativePlatform?.();
 
-  badge.style.display = canShow ? 'flex' : 'none';
+  document.getElementById('h-streak-alert-count').textContent = State._homeStreak || 0;
+  alert.style.display = canShow ? 'flex' : 'none';
   State._streakSaverEligible = canShow;
 }
 
@@ -1701,6 +816,9 @@ function hOpenStreakSaverModal() {
   Sound.click();
   const countEl = document.getElementById('h-streak-modal-count');
   if (countEl) countEl.textContent = State._homeStreak || 0;
+  const btn = document.getElementById('h-ss-btn');
+  btn.disabled = false;
+  btn.innerHTML = STREAK_SAVE_LABEL;
   const modal = document.getElementById('h-streak-modal');
   if (modal) modal.style.display = 'flex';
 }
@@ -1714,12 +832,12 @@ function hCloseStreakSaverModal(e) {
 async function hSaveStreak() {
   if (_streakSaverUsed || !State.user?.id) return;
   const btn = document.getElementById('h-ss-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Loading the ad…'; }
 
   const watched = await RewardedAd.show();
   if (!watched) {
-    Toast.error('Ad was not completed — streak not saved.');
-    if (btn) { btn.disabled = false; btn.textContent = '🎥 SAVE'; }
+    Toast.error('The ad did not finish, so your streak is not saved.');
+    if (btn) { btn.disabled = false; btn.innerHTML = STREAK_SAVE_LABEL; }
     return;
   }
 
@@ -1729,15 +847,12 @@ async function hSaveStreak() {
     if (newStreak !== null) {
       State._homeStreak = newStreak;
       State._homeLastPlayedDate = _todayDateString();
-      const streakEl = document.getElementById('h-stat-streak');
-      if (streakEl) streakEl.textContent = newStreak;
       hCloseStreakSaverModal();
-      const badge = document.getElementById('h-stat-streak-alert');
-      if (badge) badge.style.display = 'none';
+      document.getElementById('h-streak-alert').style.display = 'none';
       if (typeof Analytics !== 'undefined') {
         Analytics.track('ad_reward_granted', { trigger: 'streak_saver', amount: 1 });
       }
-      Toast.success(`Streak saved at ${newStreak} days! 🔥`);
+      Toast.success(`Your ${newStreak}-day streak is safe.`);
       Sound.reward();
     } else {
       throw new Error('Streak update returned null');
@@ -1746,7 +861,7 @@ async function hSaveStreak() {
     console.error('[StreakSaver] Update failed:', e);
     Toast.error('Ad completed, but saving your streak failed. Try again.');
     _streakSaverUsed = false;
-    if (btn) { btn.disabled = false; btn.textContent = '🎥 SAVE'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = STREAK_SAVE_LABEL; }
   }
 }
 
@@ -1755,15 +870,6 @@ function _todayDateString() {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
-/* ── NAV STUBS ────────────────────────────────────────────── */
-function hGoLeaderboard() { Sound.click(); goTo('leaderboard'); }
-function hGoShop()        { Sound.click(); goTo('shop'); }
-function hGoSettings()    { Sound.click(); goTo('settings'); }
-function hGoHowToPlay()   { Sound.click(); goTo('how-to-play'); }
+function hGoShop() { Sound.click(); goTo('shop'); }
 
-/* ── UTILS ────────────────────────────────────────────────── */
-
-function _hEsc(s) {
-  return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
-}
 </script>

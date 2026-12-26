@@ -20,11 +20,17 @@ from app.routers import websocket as ws
 @pytest.fixture(autouse=True)
 def _clean_state(monkeypatch):
     """Every test starts with no rooms, no rate limits and no saved profiles."""
+    from app.core.config import settings
+    from app.services import daily
     from app.services.duels import duel_queue
 
     state.rooms.clear()
     state.quiz_rate_limits.clear()
     duel_queue.clear()
+    daily._local_questions.clear()
+    daily._local_results.clear()
+    monkeypatch.setattr(daily, "_loaded", None)
+    monkeypatch.setattr(settings, "DAILY_CHALLENGE", True)
     store = os.environ["PROFILE_STORE_PATH"]
     if os.path.exists(store):
         os.remove(store)

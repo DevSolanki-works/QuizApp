@@ -1,237 +1,69 @@
 <!--
-  SHOP SCREEN — Forge App Track
-  Milestone 41 — first pass: generation ticket purchases only.
-
-  For now the only thing sold is generation tickets, priced in coins.
-  Price is intentionally temporary (25 coins/ticket) — revisit once Online
-  Duel entry fees and a broader economy pass land, per the Decisions Log.
-
-  "Watch an ad for a free ticket" is shown as a disabled preview row so the
-  layout doesn't have to be redesigned later — it activates automatically
-  once AdMob wiring lands (reuses the already-built /tickets/ad-grant
-  endpoint, same as the existing grant_ad_ticket() service function).
+  SHOP — tickets and power-ups for coins, and a free ticket for watching an ad.
+  Prices come from the server: tickets in the player's profile
+  (coins_per_ticket), power-ups from /powerups.
 -->
 <style>
-  .shop-wrap {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--bg);
-  }
-
-  /* ── TOP BAR ───────────────────────────────────────────── */
-  .shop-topbar {
-    background: var(--bg-mid);
-    border-bottom: 2px solid rgba(0,0,0,0.3);
-    padding: 14px 16px 12px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-  }
-  .shop-back-btn {
-    width: 34px; height: 34px;
-    background: rgba(255,255,255,0.09);
-    border: 1.5px solid rgba(255,255,255,0.15);
-    border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 16px; cursor: pointer; flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .shop-back-btn:active { background: rgba(255,255,255,0.18); }
-  .shop-title {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    color: var(--white); letter-spacing: 1px; flex: 1;
-  }
-  .shop-coin-pill {
-    display: flex; align-items: center; gap: 6px;
-    background: rgba(255,217,61,0.14); border: 1.5px solid rgba(255,217,61,0.3);
-    border-radius: 8px; padding: 6px 10px;
-  }
-  .shop-coin-val { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--yellow); }
-
-  /* ── SCROLLABLE CONTENT ───────────────────────────────────── */
-  .shop-scroll {
-    flex: 1; overflow-y: auto; overflow-x: hidden;
-    padding: 18px 16px calc(40px + var(--safe-bottom) / var(--ui-zoom));
-    display: flex; flex-direction: column; gap: 18px;
-  }
-  .shop-scroll::-webkit-scrollbar { width: 3px; }
-  .shop-scroll::-webkit-scrollbar-track { background: transparent; }
-  .shop-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
-
-  .shop-section-label {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); letter-spacing: 0.5px;
-  }
-
-  /* ── TICKET PRODUCT CARD ─────────────────────────────────── */
-  .shop-ticket-card {
-    background: rgba(155,93,229,0.1); border: 1.5px solid rgba(155,93,229,0.3);
-    border-radius: var(--radius-lg); padding: 22px 18px;
-    display: flex; flex-direction: column; align-items: center; gap: 16px;
-  }
-  .shop-ticket-icon { font-size: 40px; line-height: 1; }
-  .shop-ticket-name { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: #c4a0ff; text-align: center; }
-  .shop-ticket-desc {
-    font-family: var(--font-body); font-size: 13px; font-weight: 700;
-    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.6;
-  }
-
-  /* Quantity stepper */
-  .shop-qty-row {
-    display: flex; align-items: center; gap: 16px;
-  }
-  .shop-qty-btn {
-    width: 40px; height: 40px; border-radius: 10px;
-    background: rgba(255,255,255,0.09); border: 1.5px solid rgba(255,255,255,0.18);
-    color: var(--white); font-family: var(--font-pixel); font-size: 14px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    display: flex; align-items: center; justify-content: center;
-    transition: background 0.15s;
-  }
-  .shop-qty-btn:active { background: rgba(255,255,255,0.18); }
-  .shop-qty-val {
-    font-family: var(--font-pixel); font-size: 20px; color: var(--white);
-    min-width: 40px; text-align: center;
-  }
-
-  .shop-quick-qty-row { display: flex; gap: 8px; }
-  .shop-quick-qty-btn {
-    flex: 1; min-width: 56px; height: 36px; border-radius: var(--radius-pill);
-    background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.14);
-    color: rgba(255,255,255,0.7); font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s, border-color 0.15s, color 0.15s;
-  }
-  .shop-quick-qty-btn.selected {
-    background: rgba(155,93,229,0.2); border-color: rgba(155,93,229,0.55); color: #c4a0ff;
-  }
-
-  .shop-buy-btn {
-    width: 100%; height: 54px; border-radius: var(--radius-pill);
-    background: var(--yellow); color: var(--text-dark); border: none;
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; letter-spacing: 0.5px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 5px 0 var(--yellow-dark);
-    transition: transform 0.1s;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-  }
-  .shop-buy-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--yellow-dark); }
-  .shop-buy-btn:disabled { opacity: 0.4; pointer-events: none; }
-
-  /* ── AD ROW (disabled preview) ───────────────────────────── */
-  .shop-ad-row {
-    display: flex; align-items: center; gap: 14px;
-    padding: 16px; border-radius: var(--radius-md);
-    background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.1);
-    opacity: 0.55;
-  }
-  .shop-ad-icon { font-size: 24px; flex-shrink: 0; }
-  .shop-ad-info { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-  .shop-ad-name { font-family: var(--font-pixel); font-size: 10px; line-height: 1.4; color: var(--white); }
-  .shop-ad-desc { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); line-height: 1.5; }
-  .shop-ad-badge {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; padding: 4px 8px;
-    border-radius: var(--radius-pill); background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.6);
-    flex-shrink: 0; white-space: nowrap;
-  }
-
-  /* ── POWER-UP CARDS ──────────────────────────────────────── */
-  .shop-pu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .shop-pu-card {
-    background: rgba(33,150,243,0.08); border: 1.5px solid rgba(33,150,243,0.3);
-    border-radius: var(--radius-md); padding: 14px 10px;
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-    position: relative;
-  }
-  .shop-pu-icon  { font-size: 28px; line-height: 1; }
-  .shop-pu-name  { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: #8fc7ff; text-align: center; }
-  .shop-pu-desc  {
-    font-family: var(--font-body); font-size: 11px; font-weight: 700;
-    color: rgba(255,255,255,0.7); text-align: center; line-height: 1.5;
-    min-height: 33px;
-  }
-  .shop-pu-owned {
-    position: absolute; top: 8px; right: 8px;
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--yellow);
-    background: rgba(255,217,61,0.12); border: 1px solid rgba(255,217,61,0.35);
-    border-radius: var(--radius-pill); padding: 3px 7px;
-  }
-  .shop-pu-duel-tag {
-    font-family: var(--font-body); font-weight: 800; font-size: 11px; color: var(--red);
-    letter-spacing: 0.5px;
-  }
-  .shop-pu-buy {
-    width: 100%; height: 36px; border-radius: var(--radius-pill);
-    background: rgba(255,217,61,0.9); color: var(--text-dark); border: none;
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-  }
-  .shop-pu-buy:active { transform: translateY(2px); }
-  .shop-pu-buy:disabled { opacity: 0.4; pointer-events: none; }
-
-  /* ── INSUFFICIENT COINS NOTE ──────────────────────────────── */
-  .shop-insufficient-note {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--red);
-    text-align: center; line-height: 1.5;
-  }
-
-  /* ── GUEST GATE ───────────────────────────────────────────── */
-  .shop-guest-gate {
-    display: flex; flex-direction: column; align-items: center; gap: 14px;
-    padding: 40px 20px; text-align: center;
-  }
-  .shop-guest-icon { font-size: 44px; }
-  .shop-guest-text {
-    font-family: var(--font-body); font-size: 14px; font-weight: 700;
-    color: rgba(255,255,255,0.7); line-height: 1.7;
-  }
-
-  /* Tablet landscape: use the width */
+  .shop-tickets { background: var(--blue); color: #fff; border-radius: 22px; padding: 18px; }
+  .shop-tickets .row { gap: 14px; }
+  .shop-tickets .row > .ico { font-size: 70px; color: var(--cream); }
+  .shop-tickets h1 { font-size: 23px; }
+  .shop-tickets p { margin-top: 4px; }
+  .shop-packs { display: flex; gap: 9px; margin-top: 14px; }
+  .shop-packs button { --edge: #A9B6E3; flex: 1; border-radius: 15px; background: #fff; color: var(--ink); padding: 10px 0; }
+  .shop-packs .big { display: block; font-size: 25px; line-height: 1.2; }
+  .shop-packs button:disabled { opacity: 0.55; pointer-events: none; }
+  #shop-scroll h2 { margin: 18px 0 10px; }
+  .shop-powerups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .shop-powerups button { --edge: var(--soft-edge); position: relative; min-height: 132px; padding: 13px; border-radius: 18px; background: var(--soft); text-align: left; display: flex; flex-direction: column; }
+  .shop-powerups button > .ico { font-size: 30px; margin-bottom: 7px; }
+  .shop-powerups .amount { position: absolute; right: 12px; top: 14px; font-size: 15px; }
+  .shop-powerups .about { font-size: 13px; line-height: 1.3; color: var(--muted); margin-top: 2px; }
+  .shop-powerups .have { font-size: 13px; font-weight: 700; margin-top: auto; padding-top: 6px; }
+  .shop-powerups button.poor .amount { opacity: 0.5; }
+  .shop-powerups .wait { grid-column: 1 / -1; padding: 40px 0; text-align: center; color: var(--muted); }
+  .shop-ad { width: 100%; margin-top: 14px; gap: 12px; min-height: 62px; text-align: left; }
+  .shop-ad > .ico { font-size: 27px; color: var(--red); }
+  .shop-ad:disabled > * { opacity: 0.6; }
+  .shop-gate { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+  .shop-gate p { max-width: 280px; margin: 0 0 14px; }
+  .shop-gate .block { margin-bottom: 20px; }
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .shop-pu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .shop-ticket-card .shop-buy-btn { max-width: 420px; }
+    #shop-scroll.open { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; column-gap: 28px; }
+    #shop-scroll.open h2 { grid-area: 1 / 2; margin-top: 0; }
+    #shop-scroll.open .shop-powerups { grid-area: 2 / 2 / 4 / 3; align-content: start; }
+    #shop-scroll.open .shop-tickets { grid-area: 1 / 1 / 3 / 2; }
+    #shop-scroll.open .shop-ad { grid-area: 3 / 1; align-self: start; }
   }
 </style>
 
-<div class="shop-wrap">
-
-  <!-- TOP BAR -->
-  <div class="shop-topbar z1">
-    <button class="shop-back-btn" onclick="shopGoBack()" aria-label="Back">←</button>
-    <span class="shop-title">🛒 SHOP</span>
-    <div class="shop-coin-pill" id="shop-coin-pill" style="display:none;">
-      <span style="font-size:14px;">🪙</span>
-      <span class="shop-coin-val" id="shop-coins">—</span>
-    </div>
-  </div>
-
-  <!-- SCROLLABLE CONTENT -->
-  <div class="shop-scroll z1" id="shop-scroll">
-    <!-- Populated by onShopShow() — either the ticket shop or a sign-in gate -->
-  </div>
-
+<div class="page">
+  <header class="page-head">
+    <button class="back-btn" onclick="shopGoBack()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1>Shop</h1>
+    <span class="amount" id="shop-coin-pill"></span>
+  </header>
+  <div class="page-body" id="shop-scroll"></div>
+  <nav class="tabbar"></nav>
 </div>
 
 <script>
-/* ══════════════════════════════════════════════════════════
-   SHOP SCREEN — Forge App Track
-   ══════════════════════════════════════════════════════════ */
+// Tickets are sold in these packs
+const SHOP_PACKS = [1, 3, 5];
 
-let _shopQty = 1;
-const SHOP_QUICK_QTYS = [1, 3, 5];
+// How each power-up looks here; names and prices come from the server
+const SHOP_POWERUPS = {
+  fifty_fifty  : { icon: 'half',   color: '#E4532B', about: 'Removes two wrong answers' },
+  time_freeze  : { icon: 'freeze', color: '#2F8FD0', about: '5 more seconds' },
+  double_points: { icon: 'double', color: '#D99200', about: 'On your next right answer' },
+  time_steal   : { icon: 'clock',  color: '#7A4FC4', about: 'Take 5 seconds from your rival, duels only' },
+};
 
 // Power-up catalog + owned counts, fetched from the server on shop open.
 // Mirrored into State.user.powerups so the game screen knows what's usable.
 let _shopPowerups = null;
 
 function onShopShow() {
-  _shopQty = 1;
   _shopRender();
   _shopLoadPowerups();
 }
@@ -247,7 +79,7 @@ async function _shopLoadPowerups(_isRetry = false) {
     console.warn('[Shop] Power-up state load failed:', e);
     if (typeof _isAuthError === 'function' && _isAuthError(e) && !_isRetry) {
       // Retry once after a successful silent reauth, instead of leaving
-      // the grid stuck on "LOADING…" forever with no recovery path.
+      // the grid stuck on "loading" forever with no recovery path.
       await _promptReauth();
       if (State.user?._credential) {
         await _shopLoadPowerups(true);
@@ -255,7 +87,7 @@ async function _shopLoadPowerups(_isRetry = false) {
       }
     }
     const grid = document.getElementById('shop-pu-grid');
-    if (grid) grid.innerHTML = '<p class="shop-insufficient-note">COULD NOT LOAD POWER-UPS — <span style="text-decoration:underline;cursor:pointer;" onclick="_shopLoadPowerups()">TAP TO RETRY</span></p>';
+    if (grid) grid.innerHTML = '<p class="wait">Couldn\'t load the power-ups.<br><button class="btn-text" onclick="_shopLoadPowerups()">Try again</button></p>';
   }
 }
 
@@ -263,73 +95,38 @@ function _shopRender() {
   const scroll   = document.getElementById('shop-scroll');
   const coinPill = document.getElementById('shop-coin-pill');
   if (!scroll) return;
+  scroll.classList.toggle('open', !!State.user);
 
   if (!State.user) {
-    if (coinPill) coinPill.style.display = 'none';
-    scroll.innerHTML = `
-      <div class="shop-guest-gate">
-        <span class="shop-guest-icon">🔒</span>
-        <p class="shop-guest-text">Sign in with Google to buy generation tickets with your coins.</p>
-        <button class="btn btn-primary" style="width:auto;padding:0 24px;" onclick="shopGoBack(); hOpenSigninModal();">
-          SIGN IN
-        </button>
-      </div>`;
+    coinPill.innerHTML = '';
+    scroll.innerHTML = `<div class="shop-gate">${Art.block('orange', 'look', 96, -4)}
+      <h1>Sign in to shop</h1>
+      <p class="muted">Win coins in games, then spend them on tickets and power-ups.</p>
+      <button class="btn" onclick="Sound.click(); openSignIn()">Sign in</button></div>`;
     return;
   }
 
-  if (coinPill) coinPill.style.display = 'flex';
-  const coinsEl = document.getElementById('shop-coins');
-  if (coinsEl) coinsEl.textContent = Number(State.user.coins || 0).toLocaleString();
-
-  const costPerTicket = Number(State.user.coins_per_ticket || 25);
-  const totalCost     = costPerTicket * _shopQty;
-  const canAfford     = Number(State.user.coins || 0) >= totalCost;
+  const coins = Number(State.user.coins || 0);
+  const price = Number(State.user.coins_per_ticket || 25);
+  const have  = Number(State.user.tickets_today || 0);
+  coinPill.innerHTML = `<svg class="ico c-coin"><use href="#i-coin"/></svg>${coins.toLocaleString()}`;
 
   scroll.innerHTML = `
-    <p class="shop-section-label">GENERATION TICKETS</p>
-
-    <div class="shop-ticket-card">
-      <span class="shop-ticket-icon">🎟️</span>
-      <span class="shop-ticket-name">GENERATION TICKET</span>
-      <p class="shop-ticket-desc">
-        Spend 1 ticket to play a custom AI-generated topic in any mode.
-        Quick Pick topics never need a ticket.
-      </p>
-
-      <div class="shop-quick-qty-row">
-        ${SHOP_QUICK_QTYS.map(q => `
-          <button class="shop-quick-qty-btn ${_shopQty === q ? 'selected' : ''}" onclick="shopSetQty(${q})">${q}×</button>
-        `).join('')}
+    <div class="shop-tickets">
+      <div class="row"><svg class="ico"><use href="#i-ticket"/></svg>
+        <div class="grow"><h1>Tickets</h1><p>One ticket makes a quiz on any topic you type. You have ${have}.</p></div></div>
+      <div class="shop-packs">${SHOP_PACKS.map(n => `
+        <button class="press" data-pack="${n}" ${coins < n * price ? 'disabled' : ''} onclick="shopBuyTickets(${n})" aria-label="Buy ${n} for ${n * price} coins">
+          <span class="big">${n}</span><span class="amount small"><svg class="ico c-coin"><use href="#i-coin"/></svg>${n * price}</span></button>`).join('')}
       </div>
-
-      <div class="shop-qty-row">
-        <button class="shop-qty-btn" onclick="shopStepQty(-1)">−</button>
-        <span class="shop-qty-val" id="shop-qty-val">${_shopQty}</span>
-        <button class="shop-qty-btn" onclick="shopStepQty(1)">+</button>
-      </div>
-
-      <button class="shop-buy-btn" id="shop-buy-btn" ${canAfford ? '' : 'disabled'} onclick="shopBuyTickets()">
-        BUY FOR ${totalCost} 🪙
-      </button>
-      ${canAfford ? '' : `<p class="shop-insufficient-note">Not enough coins — you need ${totalCost - Number(State.user.coins || 0)} more.</p>`}
     </div>
-
-    <p class="shop-section-label" style="margin-top:6px;">⚡ POWER-UPS</p>
-    <div class="shop-pu-grid" id="shop-pu-grid">
-      <p class="shop-insufficient-note" style="grid-column:1/-1;color:rgba(255,255,255,0.6);">LOADING…</p>
-    </div>
-
-    <p class="shop-section-label" style="margin-top:6px;">MORE WAYS TO EARN TICKETS</p>
-
-    <div class="shop-ad-row" id="shop-ad-row" onclick="shopWatchAdForTicket()">
-      <span class="shop-ad-icon">🎥</span>
-      <div class="shop-ad-info">
-        <span class="shop-ad-name">WATCH AN AD FOR 1 TICKET</span>
-        <span class="shop-ad-desc" id="shop-ad-desc">Up to 5 per day, no coins needed</span>
-      </div>
-      <span class="shop-ad-badge" id="shop-ad-badge">▶︎ WATCH</span>
-    </div>
-  `;
+    <h2>Power-ups</h2>
+    <div class="shop-powerups" id="shop-pu-grid"><div class="wait dot-loader"><span></span><span></span><span></span></div></div>
+    <button class="card row shop-ad" id="shop-ad-row" onclick="shopWatchAdForTicket()">
+      <svg class="ico"><use href="#i-video"/></svg>
+      <span class="grow"><b>Free ticket</b><br><span class="small muted" id="shop-ad-desc"></span></span>
+      <b id="shop-ad-badge"></b>
+    </button>`;
 
   _shopUpdateAdRowState();
   if (_shopPowerups) _shopRenderPowerups();
@@ -343,26 +140,27 @@ function _shopRenderPowerups() {
   const coins = Number(State.user?.coins || 0);
   const inv   = _shopPowerups.inventory || {};
   grid.innerHTML = _shopPowerups.catalog.map(p => {
-    const owned     = Number(inv[p.id] || 0);
-    const canAfford = coins >= p.price;
-    const duelOnly  = p.modes.length === 1 && p.modes[0] === 'duel';
+    const look  = SHOP_POWERUPS[p.id] || { icon: 'lightning', color: 'var(--ink)', about: p.desc };
+    const owned = Number(inv[p.id] || 0);
+    const name  = p.name.charAt(0) + p.name.slice(1).toLowerCase();
     return `
-      <div class="shop-pu-card">
-        ${owned > 0 ? `<span class="shop-pu-owned">×${owned}</span>` : ''}
-        <span class="shop-pu-icon">${p.icon}</span>
-        <span class="shop-pu-name">${p.name.toUpperCase()}</span>
-        <p class="shop-pu-desc">${p.desc}</p>
-        ${duelOnly ? '<span class="shop-pu-duel-tag">⚔️ DUEL MODE ONLY</span>' : ''}
-        <button class="shop-pu-buy" ${canAfford ? '' : 'disabled'} onclick="shopBuyPowerup('${p.id}')">
-          BUY — ${p.price} 🪙
-        </button>
-      </div>`;
+      <button class="press ${coins < p.price ? 'poor' : ''}" onclick="shopBuyPowerup('${p.id}')">
+        <svg class="ico" style="color:${look.color}"><use href="#i-${look.icon}"/></svg>
+        <span class="amount"><svg class="ico c-coin"><use href="#i-coin"/></svg>${p.price}</span>
+        <b>${name}</b><span class="about">${look.about}</span>
+        ${owned ? `<span class="have">You have ${owned}</span>` : ''}
+      </button>`;
   }).join('');
 }
 
 async function shopBuyPowerup(powerupId) {
   if (!State.user?.id) return;
   Sound.click();
+  const item = _shopPowerups.catalog.find(p => p.id === powerupId);
+  if (Number(State.user.coins || 0) < item.price) {
+    Toast.error(`You need ${item.price - Number(State.user.coins || 0)} more coins for this.`);
+    return;
+  }
   try {
     const data = await API.powerupsBuy(State.user.id, powerupId);
     State.user.coins    = data.coins;
@@ -376,14 +174,14 @@ async function shopBuyPowerup(powerupId) {
     if (typeof Analytics !== 'undefined') {
       Analytics.logEvent('powerup_purchased', { powerup_id: powerupId }).catch?.(() => {});
     }
-    Toast.success('Power-up added to your arsenal!');
+    Toast.success(`${item.name} added. Use it in your next game.`);
     Sound.buy();
     _shopRender(); // refreshes coin pill, ticket affordability, and the grid
   } catch (e) {
     console.error('[Shop] Power-up buy failed:', e);
     if (typeof _isAuthError === 'function' && _isAuthError(e)) { _promptReauth(); return; }
     const msg = String(e?.message || '');
-    Toast.error(msg.includes('coins') ? 'Not enough coins!' : 'Purchase failed. Try again.');
+    Toast.error(msg.includes('coins') ? 'You don\'t have enough coins.' : 'That didn\'t work. Try again.');
   }
 }
 
@@ -410,19 +208,13 @@ function _shopUpdateAdRowState() {
   const available = typeof RewardedAd !== 'undefined' && window.Capacitor?.isNativePlatform?.();
   const cooldownMs = _shopAdCooldownRemainingMs();
 
+  const show = (on, label, text) => { row.disabled = !on; badge.textContent = label; desc.textContent = text; };
+
   if (!available) {
-    row.style.opacity = '0.55';
-    row.style.pointerEvents = 'none';
-    badge.textContent = 'APP ONLY';
-    desc.textContent = 'Watch on the installed app to earn tickets';
+    show(false, '', 'Watch an ad in the phone app to get one');
   } else if (used >= cap) {
-    row.style.opacity = '0.55';
-    row.style.pointerEvents = 'none';
-    badge.textContent = 'DONE TODAY';
-    desc.textContent = `Come back tomorrow for more (${used}/${cap} used)`;
+    show(false, 'Done', `That was all ${cap} for today`);
   } else if (cooldownMs > 0) {
-    row.style.opacity = '0.55';
-    row.style.pointerEvents = 'none';
     const tick = () => {
       const remaining = _shopAdCooldownRemainingMs();
       if (remaining <= 0) {
@@ -431,16 +223,12 @@ function _shopUpdateAdRowState() {
         return;
       }
       const secs = Math.ceil(remaining / 1000);
-      badge.textContent = `WAIT ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-      desc.textContent = 'Come back in a moment for another ticket';
+      show(false, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 'The next ad is ready soon');
     };
     tick();
     _shopAdCooldownTimer = setInterval(tick, 1000);
   } else {
-    row.style.opacity = '1';
-    row.style.pointerEvents = 'auto';
-    badge.textContent = '▶︎ WATCH';
-    desc.textContent = `${cap - used} of ${cap} left today, no coins needed`;
+    show(true, 'Watch', `Watch an ad, ${cap - used} left today`);
   }
 }
 
@@ -453,11 +241,11 @@ async function shopWatchAdForTicket() {
   }
 
   const badge = document.getElementById('shop-ad-badge');
-  if (badge) badge.textContent = '⏳...';
+  if (badge) badge.textContent = '…';
 
   const watched = await RewardedAd.show();
   if (!watched) {
-    Toast.error('Ad was not completed — no ticket granted.');
+    Toast.error('The ad didn\'t finish, so no ticket this time.');
     _shopUpdateAdRowState();
     return;
   }
@@ -490,7 +278,7 @@ async function shopWatchAdForTicket() {
     if (typeof Analytics !== 'undefined') {
       Analytics.track('ad_reward_granted', { trigger: 'shop_watch_for_ticket', amount: 1 });
     }
-    Toast.success('+1 generation ticket!');
+    Toast.success('You got 1 ticket.');
     Sound.reward();
     _shopRender();
   } catch (e) {
@@ -498,31 +286,19 @@ async function shopWatchAdForTicket() {
     if (typeof _isAuthError === 'function' && _isAuthError(e)) {
       _promptReauth();
     } else {
-      Toast.error('Ad completed, but the ticket failed to grant. Try again.');
+      Toast.error('The ticket didn\'t come through. Try again.');
     }
     _shopUpdateAdRowState();
   }
 }
 
-function shopSetQty(q) {
-  Sound.click();
-  _shopQty = q;
-  _shopRender();
-}
-
-function shopStepQty(delta) {
-  Sound.click();
-  _shopQty = Math.max(1, Math.min(99, _shopQty + delta));
-  _shopRender();
-}
-
-async function shopBuyTickets() {
+async function shopBuyTickets(count) {
   if (!State.user?.id) return;
-  const btn = document.getElementById('shop-buy-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  Sound.click();
+  document.querySelectorAll('.shop-packs button').forEach(b => { b.disabled = true; }); // one purchase at a time
 
   try {
-    const data = await API.buyTickets(State.user.id, _shopQty);
+    const data = await API.buyTickets(State.user.id, count);
 
     State.user.coins         = data.coins;
     State.user.tickets_today = data.tickets_today;
@@ -537,17 +313,16 @@ async function shopBuyTickets() {
       }
     }
 
-    Toast.success(`+${_shopQty} generation ticket${_shopQty > 1 ? 's' : ''}!`);
+    Toast.success(`You got ${count} ticket${count > 1 ? 's' : ''}.`);
     Sound.buy();
 
-    _shopQty = 1;
     _shopRender();
   } catch (e) {
     console.error('[Shop] Buy failed:', e);
     if (typeof _isAuthError === 'function' && _isAuthError(e)) {
       _promptReauth();
     } else {
-      Toast.error('Purchase failed. Try again.');
+      Toast.error('That didn\'t work. Try again.');
     }
     _shopRender();
   }

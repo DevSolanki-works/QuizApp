@@ -1,553 +1,98 @@
 <!--
-  SETTINGS SCREEN — Forge App Track
-  Features:
-  - Volume slider (replaces the floating mute button)
-  - Sound effects toggle
-  - Background music toggle
-  - Notification toggle (stub)
-  - Difficulty preference
-  - Question count preference
-  - Theme (dark only for now, future)
-  - Clear local data
-  - App version info
+  SETTINGS — sound, playing, account and help. Choices are kept on this device
+  in forge_settings_v1 (sound.js reads its part from there too).
 -->
 <style>
-  .settings-wrap {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--bg);
-  }
-
-  .settings-topbar {
-    background: var(--bg-mid);
-    border-bottom: 2px solid rgba(0,0,0,0.3);
-    padding: 14px 16px 12px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-  }
-
-  .settings-back-btn {
-    width: 34px; height: 34px;
-    background: rgba(255,255,255,0.09);
-    border: 1.5px solid rgba(255,255,255,0.15);
-    border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 16px; cursor: pointer; flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .settings-back-btn:active { background: rgba(255,255,255,0.18); }
-
-  .settings-title {
-    font-family: var(--font-pixel);
-    font-size: 11px; line-height: 1.4; color: var(--white); letter-spacing: 1px;
-    flex: 1;
-  }
-
-  .settings-scroll {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 16px 16px calc(40px + var(--safe-bottom) / var(--ui-zoom));
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-
-  .settings-scroll::-webkit-scrollbar { width: 3px; }
-  .settings-scroll::-webkit-scrollbar-track { background: transparent; }
-  .settings-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
-
-  /* ── SECTION ────────────────────────────────────────────── */
-  .settings-section {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .settings-section-label {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px;
-    color: rgba(255,255,255,0.6);
-    letter-spacing: 0.5px;
-    padding: 0 4px 8px;
-  }
-
-  /* ── ROW ────────────────────────────────────────────────── */
-  .settings-row {
-    background: rgba(255,255,255,0.07);
-    border: 1.5px solid rgba(255,255,255,0.10);
-    border-radius: 12px;
-    padding: 14px 16px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 6px;
-  }
-
-  .settings-row.settings-row-col {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .settings-row-icon {
-    width: 36px; height: 36px;
-    border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px; flex-shrink: 0;
-  }
-
-  .icon-bg-yellow  { background: rgba(255,217,61,0.15);  border: 1.5px solid rgba(255,217,61,0.25); }
-  .icon-bg-green   { background: rgba(6,214,160,0.12);   border: 1.5px solid rgba(6,214,160,0.22); }
-  .icon-bg-purple  { background: rgba(155,93,229,0.12);  border: 1.5px solid rgba(155,93,229,0.22); }
-  .icon-bg-red     { background: rgba(239,35,60,0.12);   border: 1.5px solid rgba(239,35,60,0.22); }
-  .icon-bg-blue    { background: rgba(79,195,247,0.12);  border: 1.5px solid rgba(79,195,247,0.22); }
-
-  .settings-row-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-
-  .settings-row-name {
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4;
-    color: var(--white);
-    letter-spacing: 0.3px;
-  }
-
-  .settings-row-desc {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px;
-    color: rgba(255,255,255,0.6);
-    letter-spacing: 0.3px;
-    line-height: 1.5;
-  }
-
-  /* ── TOGGLE ─────────────────────────────────────────────── */
-  .settings-toggle {
-    width: 44px; height: 24px;
-    border-radius: 12px;
-    border: 2px solid rgba(255,255,255,0.15);
-    background: rgba(255,255,255,0.1);
-    position: relative;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background 0.2s, border-color 0.2s;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .settings-toggle.on {
-    background: var(--green);
-    border-color: rgba(6,214,160,0.6);
-  }
-
-  .settings-toggle-knob {
-    width: 18px; height: 18px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.5);
-    position: absolute;
-    top: 1px; left: 1px;
-    transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), background 0.2s;
-  }
-
-  .settings-toggle.on .settings-toggle-knob {
-    transform: translateX(20px);
-    background: #fff;
-  }
-
-  /* ── VOLUME SLIDER SECTION ───────────────────────────────── */
-  .volume-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .volume-header-left {
-    display: flex; align-items: center; gap: 14px;
-  }
-
-  .volume-val {
-    font-family: var(--font-pixel);
-    font-size: 10px; line-height: 1.4;
-    color: var(--yellow);
-    min-width: 36px;
-    text-align: right;
-    flex-shrink: 0;
-  }
-
-  .volume-slider-wrap {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 2px;
-  }
-
-  .volume-slider-icon {
-    font-size: 14px;
-    flex-shrink: 0;
-    opacity: 0.5;
-  }
-
-  input[type="range"].forge-slider {
-    flex: 1;
-    -webkit-appearance: none;
-    appearance: none;
-    height: 6px;
-    border-radius: 3px;
-    background: rgba(255,255,255,0.15);
-    outline: none;
-    cursor: pointer;
-  }
-
-  input[type="range"].forge-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 20px; height: 20px;
-    border-radius: 50%;
-    background: var(--yellow);
-    border: 2px solid rgba(0,0,0,0.3);
-    cursor: pointer;
-    transition: transform 0.1s;
-  }
-
-  input[type="range"].forge-slider::-webkit-slider-thumb:active {
-    transform: scale(1.2);
-  }
-
-  input[type="range"].forge-slider::-moz-range-thumb {
-    width: 20px; height: 20px;
-    border-radius: 50%;
-    background: var(--yellow);
-    border: 2px solid rgba(0,0,0,0.3);
-    cursor: pointer;
-  }
-
-  input[type="range"].forge-slider::-webkit-slider-runnable-track {
-    height: 6px; border-radius: 3px;
-  }
-
-  /* ── PILL SELECTOR (difficulty / question count) ─────────── */
-  .pill-selector {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .pill-option {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    border: 1.5px solid rgba(255,255,255,0.15);
-    background: rgba(255,255,255,0.07);
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px;
-    color: rgba(255,255,255,0.7);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s, border-color 0.15s, color 0.15s;
-    white-space: nowrap;
-  }
-
-  .pill-option.selected {
-    background: rgba(255,217,61,0.18);
-    border-color: rgba(255,217,61,0.5);
-    color: var(--yellow);
-  }
-
-  /* ── DANGER BUTTON ───────────────────────────────────────── */
-  .settings-danger-btn {
-    width: 100%;
-    height: 48px;
-    border-radius: var(--radius-pill);
-    background: rgba(239,35,60,0.1);
-    border: 1.5px solid rgba(239,35,60,0.3);
-    color: var(--red);
-    font-family: var(--font-pixel);
-    font-size: 9px; line-height: 1.4;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-    letter-spacing: 0.5px;
-  }
-  .settings-danger-btn:active { background: rgba(239,35,60,0.2); }
-
-  /* ── VERSION FOOTER ──────────────────────────────────────── */
-  .settings-footer {
-    text-align: center;
-    padding: 8px 0 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .settings-version {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px;
-    color: rgba(255,255,255,0.6);
-    letter-spacing: 0.5px;
-  }
-
-  .settings-links {
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-  }
-
-  .settings-link {
-    font-family: var(--font-body); font-weight: 800;
-    font-size: 12px;
-    color: rgba(255,255,255,0.6);
-    text-decoration: none;
-    letter-spacing: 0.5px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .settings-link:active { color: var(--yellow); }
-
-  /* Tablet landscape: use the width */
-  @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .settings-scroll { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start; align-content: start; }
-    .settings-footer { grid-column: 1 / -1; }
-  }
+  #settings-body .pick { margin-bottom: 10px; }
+  #settings-body .go { font-size: 18px; color: var(--muted); }
+  .volume { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 40px; background: none; outline: none; }
+  .volume::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ink) var(--at, 100%), var(--soft-edge) var(--at, 100%)); }
+  .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
+  #settings-vol-val { width: 44px; text-align: right; font-weight: 700; }
 </style>
 
-<div class="settings-wrap">
-
-  <!-- TOP BAR -->
-  <div class="settings-topbar z1">
-    <button class="settings-back-btn" onclick="settingsGoBack()">←</button>
-    <span class="settings-title">⚙️ SETTINGS</span>
-  </div>
-
-  <!-- SCROLLABLE CONTENT -->
-  <div class="settings-scroll z1">
-
-    <!-- ── SOUND ─────────────────────────────────────────── -->
-    <div class="settings-section">
-      <div class="settings-section-label">SOUND</div>
-
-      <!-- Volume slider -->
-      <div class="settings-row settings-row-col">
-        <div class="volume-header">
-          <div class="volume-header-left">
-            <div class="settings-row-icon icon-bg-yellow" id="settings-vol-icon">🔊</div>
-            <div class="settings-row-info">
-              <span class="settings-row-name">MASTER VOLUME</span>
-              <span class="settings-row-desc">Controls all in-game audio</span>
-            </div>
-          </div>
-          <span class="volume-val" id="settings-vol-val">100%</span>
-        </div>
-        <div class="volume-slider-wrap">
-          <span class="volume-slider-icon">🔈</span>
-          <input type="range" class="forge-slider" id="settings-volume"
-            min="0" max="100" step="1" value="100"
-            oninput="settingsOnVolume(this.value)" />
-          <span class="volume-slider-icon">🔊</span>
-        </div>
+<div class="page">
+  <header class="page-head">
+    <button class="back-btn" onclick="settingsGoBack()" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1 onclick="CrashReports.testTap()">Settings</h1>
+  </header>
+  <div class="page-body"><div class="sections" id="settings-body">
+    <section>
+      <h2>Sound</h2>
+      <div class="list">
+      <div><svg class="ico c-trophy"><use href="#i-volume"/></svg>
+        <input type="range" class="volume" id="settings-volume" min="0" max="100" step="1" value="100" aria-label="Volume" oninput="settingsOnVolume(this.value)">
+        <span id="settings-vol-val">100%</span></div>
+      <label><svg class="ico c-coin"><use href="#i-bell"/></svg><span class="grow"><b>Sound effects</b></span>
+        <span class="switch"><input type="checkbox" id="toggle-sfx" onchange="settingsToggle('sfx', this.checked)"><span></span></span></label>
+      <label><svg class="ico c-purple"><use href="#i-music"/></svg><span class="grow"><b>Music</b></span>
+        <span class="switch"><input type="checkbox" id="toggle-bgm" onchange="settingsToggle('bgm', this.checked)"><span></span></span></label>
       </div>
+    </section>
 
-      <!-- Sound effects toggle -->
-      <div class="settings-row">
-        <div class="settings-row-icon icon-bg-yellow">🎵</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">SOUND EFFECTS</span>
-          <span class="settings-row-desc">Button clicks, correct/wrong sounds</span>
-        </div>
-        <div class="settings-toggle on" id="toggle-sfx" onclick="settingsToggle('sfx', this)">
-          <div class="settings-toggle-knob"></div>
-        </div>
+    <section>
+      <h2>Playing</h2>
+      <div class="pick" id="pills-difficulty">
+        <button data-val="easy" onclick="settingsPill('difficulty','easy')">Easy<small>30 sec</small></button>
+        <button data-val="medium" onclick="settingsPill('difficulty','medium')">Medium<small>20 sec</small></button>
+        <button data-val="hard" onclick="settingsPill('difficulty','hard')">Hard<small>10 sec</small></button>
       </div>
-
-      <!-- Background music toggle -->
-      <div class="settings-row">
-        <div class="settings-row-icon icon-bg-purple">🎶</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">BACKGROUND MUSIC</span>
-          <span class="settings-row-desc">Menu music, and a quieter track in games</span>
-        </div>
-        <div class="settings-toggle on" id="toggle-bgm" onclick="settingsToggle('bgm', this)">
-          <div class="settings-toggle-knob"></div>
-        </div>
+      <div class="list">
+      <label><svg class="ico c-green"><use href="#i-done"/></svg><span class="grow"><b>Show the right answer</b><br><span class="small muted">After every question</span></span>
+        <span class="switch"><input type="checkbox" id="toggle-reveal" onchange="settingsToggle('reveal', this.checked)"><span></span></span></label>
+      <label><svg class="ico c-fire"><use href="#i-fire"/></svg><span class="grow"><b>Streak reminders</b><br><span class="small muted">So you don't lose your streak</span></span>
+        <span class="switch"><input type="checkbox" id="toggle-streak-notif" onchange="settingsToggle('streak-notif', this.checked)"><span></span></span></label>
+      <label><svg class="ico c-ticket"><use href="#i-ranks"/></svg><span class="grow"><b>Count my games</b><br><span class="small muted">For your win rate, kept on this device</span></span>
+        <span class="switch"><input type="checkbox" id="toggle-stats" onchange="settingsToggle('stats', this.checked)"><span></span></span></label>
       </div>
+    </section>
 
-    </div>
+    <section>
+      <h2>Account</h2>
+      <div class="list" id="settings-account"></div>
+    </section>
 
-    <!-- ── GAMEPLAY ───────────────────────────────────────── -->
-    <div class="settings-section">
-      <div class="settings-section-label">GAMEPLAY</div>
-
-      <!-- Default difficulty -->
-      <div class="settings-row settings-row-col">
-        <div class="volume-header">
-          <div class="volume-header-left">
-            <div class="settings-row-icon icon-bg-blue">⚡</div>
-            <div class="settings-row-info">
-              <span class="settings-row-name">DEFAULT DIFFICULTY</span>
-              <span class="settings-row-desc">Pre-selected when starting a game</span>
-            </div>
-          </div>
-        </div>
-        <div class="pill-selector" id="pills-difficulty">
-          <button class="pill-option" data-val="easy"   onclick="settingsPill('difficulty','easy',this)">EASY · 30S</button>
-          <button class="pill-option selected" data-val="medium" onclick="settingsPill('difficulty','medium',this)">MEDIUM · 20S</button>
-          <button class="pill-option" data-val="hard"   onclick="settingsPill('difficulty','hard',this)">HARD · 10S</button>
-        </div>
+    <section>
+      <h2>Help</h2>
+      <div class="list">
+      <button onclick="Sound.click(); goTo('how-to-play')"><svg class="ico c-ticket"><use href="#i-help"/></svg><b class="grow">How to play</b><svg class="ico go"><use href="#i-next"/></svg></button>
+      <button onclick="settingsOpenLink('privacy')"><svg class="ico c-green"><use href="#i-shield"/></svg><b class="grow">Privacy policy</b><svg class="ico go"><use href="#i-next"/></svg></button>
+      <button onclick="settingsOpenLink('terms')"><svg class="ico c-purple"><use href="#i-file"/></svg><b class="grow">Terms of service</b><svg class="ico go"><use href="#i-next"/></svg></button>
+      <button onclick="settingsConfirmClear()"><svg class="ico c-trophy"><use href="#i-trash"/></svg><b class="grow">Clear data on this device</b><svg class="ico go"><use href="#i-next"/></svg></button>
       </div>
+    </section>
+  </div></div>
+  <nav class="tabbar"></nav>
+</div>
 
-      <!-- Show correct answer toggle -->
-      <div class="settings-row">
-        <div class="settings-row-icon icon-bg-green">✅</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">SHOW ANSWER REVEAL</span>
-          <span class="settings-row-desc">Highlight correct answer after each round</span>
-        </div>
-        <div class="settings-toggle on" id="toggle-reveal" onclick="settingsToggle('reveal', this)">
-          <div class="settings-toggle-knob"></div>
-        </div>
-      </div>
-
-      <!-- Streak notifications -->
-      <div class="settings-row">
-        <div class="settings-row-icon icon-bg-red">🔥</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">STREAK REMINDERS</span>
-          <span class="settings-row-desc">Remind me to play daily to keep streak</span>
-        </div>
-        <div class="settings-toggle off" id="toggle-streak-notif" onclick="settingsToggle('streak-notif', this)">
-          <div class="settings-toggle-knob"></div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ── ACCOUNT ────────────────────────────────────────── -->
-    <div class="settings-section">
-      <div class="settings-section-label">ACCOUNT</div>
-
-      <!-- Signed-in state (shown when logged in) -->
-      <div class="settings-row" id="settings-account-row" style="display:none;">
-        <div class="settings-row-icon icon-bg-blue" id="settings-acct-avatar">👾</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name" id="settings-acct-name">—</span>
-          <span class="settings-row-desc" id="settings-acct-email">—</span>
-        </div>
-      </div>
-
-      <!-- Not signed in (shown when logged out) -->
-      <div class="settings-row" id="settings-signin-row">
-        <div class="settings-row-icon icon-bg-yellow">🔑</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">SIGN IN WITH GOOGLE</span>
-          <span class="settings-row-desc">Save progress, coins and trophies</span>
-        </div>
-        <div onclick="settingsSignIn()" style="
-          padding: 7px 12px; border-radius: 999px;
-          background: rgba(255,217,61,0.15); border: 1.5px solid rgba(255,217,61,0.35);
-          font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--yellow);
-          cursor: pointer; flex-shrink: 0; white-space: nowrap;
-          -webkit-tap-highlight-color: transparent;">
-          SIGN IN
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ── DATA ──────────────────────────────────────────── -->
-    <div class="settings-section">
-      <div class="settings-section-label">DATA</div>
-
-      <div class="settings-row">
-        <div class="settings-row-icon icon-bg-purple">📊</div>
-        <div class="settings-row-info">
-          <span class="settings-row-name">STATS TRACKING</span>
-          <span class="settings-row-desc">Save win/loss stats locally on device</span>
-        </div>
-        <div class="settings-toggle on" id="toggle-stats" onclick="settingsToggle('stats', this)">
-          <div class="settings-toggle-knob"></div>
-        </div>
-      </div>
-
-      <div style="margin-top: 4px;">
-        <button class="settings-danger-btn" onclick="settingsClearData()">
-          🗑️ &nbsp;CLEAR LOCAL DATA
-        </button>
-      </div>
-
-    </div>
-
-    <!-- ── DANGER ZONE (signed-in users only) ───────────────── -->
-    <div class="settings-section" id="settings-danger-section" style="display:none;">
-      <div class="settings-section-label">DANGER ZONE</div>
-      <button class="settings-danger-btn" onclick="settingsOpenDeleteAccountModal()">
-        ⚠️ &nbsp;PERMANENTLY DELETE ACCOUNT
-      </button>
-    </div>
-
-    <!-- ── ABOUT ──────────────────────────────────────────── -->
-    <div class="settings-footer">
-      <div class="settings-links">
-        <span class="settings-link" onclick="settingsOpenLink('privacy')">PRIVACY POLICY</span>
-        <span class="settings-link" onclick="settingsOpenLink('terms')">TERMS OF SERVICE</span>
-      </div>
-    </div>
-
+<!-- CLEAR DATA -->
+<div class="sheet-back" id="clear-data-modal" onclick="settingsCloseSheet(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <h1>Clear data on this device?</h1>
+    <p class="sheet-text">Your settings, win rate and duel record go back to zero. Your coins, trophies and streak are safe in your account.</p>
+    <button class="btn btn-danger" onclick="settingsClearData()">Clear</button>
+    <button class="btn-text" onclick="settingsCloseSheet()">Cancel</button>
   </div>
 </div>
 
-<!-- DELETE ACCOUNT CONFIRMATION MODAL -->
-<div id="delete-account-modal" style="
-  display:none; position:fixed; inset:0; z-index:900;
-  background:rgba(9,15,80,0.94); backdrop-filter:blur(8px);
-  align-items:center; justify-content:center; padding:24px;
-">
-  <div style="
-    width:100%; max-width:340px; border-radius:var(--radius-lg);
-    background:rgba(13,27,142,0.98); border:1.5px solid rgba(239,35,60,0.35);
-    padding:28px 24px; display:flex; flex-direction:column; gap:18px;
-  ">
-    <div style="text-align:center;">
-      <div style="font-size:40px;margin-bottom:10px;">⚠️</div>
-      <p style="font-family:var(--font-pixel);font-size:11px;color:var(--red);line-height:1.8;">DELETE ACCOUNT?</p>
+<!-- DELETE ACCOUNT -->
+<div class="sheet-back" id="delete-account-modal" onclick="settingsCloseSheet(event)">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="delete-block"></span>
+    <h1>Delete your account?</h1>
+    <div class="list sheet-list">
+      <div><svg class="ico c-coin"><use href="#i-coin"/></svg><span>Your coins and trophies are deleted</span></div>
+      <div><svg class="ico c-ticket"><use href="#i-ticket"/></svg><span>So are your tickets</span></div>
+      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Your streak and sign-in history go too</span></div>
+      <div><svg class="ico c-green"><use href="#i-globe"/></svg><span>You leave the world ranks</span></div>
     </div>
-    <div style="
-      background:rgba(239,35,60,0.1); border:1px solid rgba(239,35,60,0.3);
-      border-radius:var(--radius-md); padding:14px; display:flex; flex-direction:column; gap:8px;
-    ">
-      <p style="font-family:var(--font-pixel);font-size:9px;line-height:1.4;color:var(--red);margin-bottom:2px;">THIS PERMANENTLY REMOVES:</p>
-      <p style="font-family:var(--font-body);font-size:13px;font-weight:700;color:rgba(255,255,255,0.75);line-height:1.7;">
-        🪙 Coins &amp; 🏆 trophies<br>
-        🎟️ Generation tickets<br>
-        🔥 Daily streak &amp; login history<br>
-        🌍 Your spot on the leaderboard
-      </p>
-      <p style="font-family:var(--font-body);font-size:12px;font-weight:700;color:rgba(255,255,255,0.7);">This cannot be undone.</p>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:10px;">
-      <button class="btn btn-danger" id="delete-account-confirm-btn" onclick="settingsConfirmDeleteAccount()">
-        DELETE MY ACCOUNT
-      </button>
-      <button class="btn btn-secondary" onclick="settingsCloseDeleteAccountModal()">
-        CANCEL, KEEP MY ACCOUNT
-      </button>
-    </div>
+    <p class="sheet-text">This can't be undone.</p>
+    <button class="btn btn-danger" id="delete-account-confirm-btn" onclick="settingsConfirmDeleteAccount()">Delete my account</button>
+    <button class="btn-text" onclick="settingsCloseSheet()">Keep my account</button>
   </div>
 </div>
 
 <script>
-/* ══════════════════════════════════════════════════════════
-   SETTINGS SCREEN — Forge App Track
-   ══════════════════════════════════════════════════════════ */
-
 const SETTINGS_KEY = 'forge_settings_v1';
 
 // Default settings — merged with whatever is saved in localStorage
@@ -597,22 +142,10 @@ function _settingsApplyAll() {
   if (slider) slider.value = _settings.volume;
   _settingsUpdateVolumeUI(_settings.volume);
 
-  // Toggles
-  ['sfx','bgm','reveal','streak-notif','stats'].forEach(key => {
-    const el = document.getElementById(`toggle-${key}`);
-    if (!el) return;
-    if (_settings[key]) {
-      el.classList.add('on');
-    } else {
-      el.classList.remove('on');
-    }
+  ['sfx', 'bgm', 'reveal', 'streak-notif', 'stats'].forEach(key => {
+    document.getElementById(`toggle-${key}`).checked = !!_settings[key];
   });
-
-  // Difficulty pills
   _settingsActivatePill('difficulty', _settings.difficulty);
-
-  // Question count pills
-  _settingsActivatePill('qcount', _settings.qcount);
 }
 
 /* ── VOLUME ───────────────────────────────────────────────── */
@@ -628,19 +161,13 @@ function settingsOnVolume(rawVal) {
 }
 
 function _settingsUpdateVolumeUI(val) {
-  const valEl  = document.getElementById('settings-vol-val');
-  const iconEl = document.getElementById('settings-vol-icon');
-  if (valEl)  valEl.textContent  = val + '%';
-  if (iconEl) iconEl.textContent =
-    val === 0   ? '🔇' :
-    val  <  40  ? '🔈' :
-    val  <  75  ? '🔉' : '🔊';
+  document.getElementById('settings-vol-val').textContent = val + '%';
+  document.getElementById('settings-volume').style.setProperty('--at', val + '%');
 }
 
 /* ── TOGGLES ──────────────────────────────────────────────── */
 
-function settingsToggle(key, el) {
-  const isOn = el.classList.toggle('on');
+function settingsToggle(key, isOn) {
   _settings[key] = isOn;
   _settingsSave();
 
@@ -663,7 +190,7 @@ function settingsToggle(key, el) {
 
 /* ── PILLS ────────────────────────────────────────────────── */
 
-function settingsPill(group, val, el) {
+function settingsPill(group, val) {
   Sound.click();
   _settings[group] = val;
   _settingsSave();
@@ -674,9 +201,7 @@ function settingsPill(group, val, el) {
 }
 
 function _settingsActivatePill(group, val) {
-  const container = document.getElementById(`pills-${group}`);
-  if (!container) return;
-  container.querySelectorAll('.pill-option').forEach(btn => {
+  document.querySelectorAll(`#pills-${group} button`).forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.val === val);
   });
 }
@@ -684,44 +209,42 @@ function _settingsActivatePill(group, val) {
 /* ── ACCOUNT ──────────────────────────────────────────────── */
 
 function _settingsRenderAccount() {
-  const accountRow = document.getElementById('settings-account-row');
-  const signinRow  = document.getElementById('settings-signin-row');
-  const nameEl     = document.getElementById('settings-acct-name');
-  const emailEl    = document.getElementById('settings-acct-email');
-  const avatarEl   = document.getElementById('settings-acct-avatar');
-  const dangerSection = document.getElementById('settings-danger-section');
-
-  if (State.user) {
-    if (accountRow) accountRow.style.display = 'flex';
-    if (signinRow)  signinRow.style.display  = 'none';
-    if (dangerSection) dangerSection.style.display = 'block';
-    if (nameEl)     nameEl.textContent  = (State.user.name  || 'PLAYER').toUpperCase();
-    if (emailEl)    emailEl.textContent = State.user.email || '';
-    if (avatarEl) {
-      avatarEl.innerHTML = State.user.picture
-        ? `<img src="${State.user.picture}" alt="avatar" style="width:100%;height:100%;object-fit:cover;border-radius:8px;" />`
-        : '👾';
-    }
-  } else {
-    if (accountRow) accountRow.style.display = 'none';
-    if (signinRow)  signinRow.style.display  = 'flex';
-    if (dangerSection) dangerSection.style.display = 'none';
+  const box = document.getElementById('settings-account');
+  if (!State.user) {
+    box.innerHTML = `<button onclick="settingsSignIn()"><svg class="ico c-ticket"><use href="#i-user-on"/></svg>
+      <span class="grow"><b>Sign in</b><br><span class="small muted">Keep your coins and trophies</span></span><svg class="ico go"><use href="#i-next"/></svg></button>`;
+    return;
   }
+  box.innerHTML = `
+    <div>${Art.avatar(State.user.name, 34, 'happy')}<span class="grow cut"><b>${_escHtml(State.user.name) || 'Player'}</b><br><span class="small muted">${_escHtml(State.user.email)}</span></span>
+      <button class="btn-text" style="padding-right:0" onclick="hSignOut(); _settingsRenderAccount(); renderTabs('settings')">Sign out</button></div>
+    <button onclick="settingsOpenDeleteAccountModal()"><svg class="ico c-trophy"><use href="#i-trash"/></svg><b class="grow">Delete account</b><svg class="ico go"><use href="#i-next"/></svg></button>`;
 }
 
 function settingsSignIn() {
   Sound.click();
-  // Navigate back to home and trigger the sign-in sheet there
-  goTo('home').then(() => {
-    if (typeof hOpenSigninModal === 'function') hOpenSigninModal();
-  });
+  openSignIn();
+}
+
+/** Close whichever sheet is open; taps inside one don't count. */
+function settingsCloseSheet() {
+  Sound.click();
+  _settingsHideSheets();
+}
+
+function _settingsHideSheets() {
+  document.querySelectorAll('#screen-settings .sheet-back').forEach(el => { el.style.display = 'none'; });
 }
 
 /* ── CLEAR DATA ───────────────────────────────────────────── */
 
-function settingsClearData() {
+function settingsConfirmClear() {
   Sound.click();
-  if (!confirm('Clear all local game data? Your cloud save (coins, trophies, streak) is safe. This only removes local stats and preferences.')) return;
+  document.getElementById('clear-data-modal').style.display = 'flex';
+}
+
+function settingsClearData() {
+  settingsCloseSheet();
 
   try {
     const keysToKeep = ['forge_session_v1', 'forge_muted'];
@@ -738,28 +261,22 @@ function settingsClearData() {
   _settingsSave();
   _settingsApplyAll();
 
-  Toast.success('Local data cleared!');
+  Toast.success('Data on this device is cleared.');
 }
 
 /* ── DELETE ACCOUNT ───────────────────────────────────────── */
 
 function settingsOpenDeleteAccountModal() {
-  if (!State.user) { Toast.error('Not signed in.'); return; }
+  if (!State.user) { Toast.error('You\'re not signed in.'); return; }
   Sound.click();
-  const modal = document.getElementById('delete-account-modal');
-  if (modal) modal.style.display = 'flex';
-}
-
-function settingsCloseDeleteAccountModal() {
-  Sound.click();
-  const modal = document.getElementById('delete-account-modal');
-  if (modal) modal.style.display = 'none';
+  document.getElementById('delete-block').innerHTML = Art.block('blue', 'sad', 84);
+  document.getElementById('delete-account-modal').style.display = 'flex';
 }
 
 async function settingsConfirmDeleteAccount() {
   if (!State.user?.id) return;
   const btn = document.getElementById('delete-account-confirm-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'DELETING...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
 
   try {
     // 1. Delete the authoritative backend profile (coins/trophies/tickets).
@@ -779,13 +296,14 @@ async function settingsConfirmDeleteAccount() {
     State._dailyRewardCheckedThisSession = false;
     Session.clear();
 
-    settingsCloseDeleteAccountModal();
+    _settingsHideSheets();
+    if (btn) { btn.disabled = false; btn.textContent = 'Delete my account'; }
     Toast.success('Your account and data have been deleted.');
     goTo('home');
   } catch (e) {
     console.error('[Settings] Account deletion failed:', e);
     Toast.error('Could not delete your account. Please try again.');
-    if (btn) { btn.disabled = false; btn.textContent = 'DELETE MY ACCOUNT'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Delete my account'; }
   }
 }
 
@@ -818,6 +336,6 @@ function settingsGoBack() {
 
 /* ── EXPOSE SETTINGS GETTER ───────────────────────────────── */
 // Other screens can read forge settings like:
-// const s = getForgeSettings(); s.difficulty, s.qcount, etc.
+// const s = getForgeSettings(); s.difficulty, s.reveal, etc.
 window.getForgeSettings = () => ({ ..._settings });
 </script>

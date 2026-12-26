@@ -3,7 +3,7 @@ Generation ticket balances for Forge custom quiz creation.
 
 REDESIGNED (July 2026): Tickets are now a pure, persistent balance —
 architecturally identical to coins. They never reset on a calendar basis.
-The daily-limited allowance (2 free custom-topic generations/day) is a
+The daily-limited allowance (1 free custom-topic generation/day) is a
 completely separate counter, checked only at the moment a custom-topic
 game is started (see use_generation()). This intentionally isolates the
 one piece of genuinely date-sensitive logic in the whole ticket system
@@ -23,7 +23,7 @@ from typing import Any
 
 from app.services import profiles
 
-DAILY_FREE_GENERATIONS = 2
+DAILY_FREE_GENERATIONS = 1
 DAILY_AD_TICKET_CAP = 5
 DAILY_BONUS_GENERATION_CAP = 5
 COINS_PER_TICKET = 25

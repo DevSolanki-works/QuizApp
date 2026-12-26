@@ -16,8 +16,8 @@ android {
         applicationId "com.devsolanki.forge"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 72
-        versionName "1.7.2"
+        versionCode 74
+        versionName "1.8.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -69,6 +69,12 @@ dependencies {
     // always pull the latest compatible patch release, matching how
     // Google's own mediation docs recommend declaring this dependency.
     implementation 'com.google.ads.mediation:unity:4.18.1.0'
+
+    // Crash reports for native code. Without this, Crashlytics only sees
+    // Java/Kotlin crashes and misses the WebView dying, which takes the whole
+    // app down with a native signal. Keep the version equal to the
+    // firebase-crashlytics version in @capacitor-firebase/crashlytics.
+    implementation 'com.google.firebase:firebase-crashlytics-ndk:20.0.3'
 }
 
 apply from: 'capacitor.build.gradle'
@@ -77,6 +83,9 @@ try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
+        // Must come after google-services. Not optional: it writes the build
+        // ID that the Crashlytics SDK crashes without at launch.
+        apply plugin: 'com.google.firebase.crashlytics'
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")

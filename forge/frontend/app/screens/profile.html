@@ -1,237 +1,79 @@
 <!--
-  PROFILE SCREEN — Forge App Track
-  Full player profile page, replacing the tiny sign-in bottom sheet as the
-  primary identity surface. Shows avatar, rank tier + progress to next tier,
-  economy balances, streak, solo win rate, and lifetime duel record
-  (localStorage, human matches only). Signed-out visitors are bounced to
-  home with the sign-in modal opened.
-  Future (per CLAUDE.md roadmap): owned emoji packs, level-unlock cosmetics.
+  PROFILE — name, trophy rank and how far to the next one, balances, streak,
+  solo win rate and duel record (kept on this device, real rivals only).
+  Signed-out visitors go Home with the sign-in sheet open.
 -->
 <style>
-  .pf-wrap {
-    width: 100%;
-    display: flex; flex-direction: column; align-items: center;
-    gap: 18px; padding: 24px 20px 40px; min-height: 100%;
-  }
-  .pf-title {
-    font-family: var(--font-pixel); font-size: 13px; line-height: 1.4;
-    color: var(--yellow); letter-spacing: 1px;
-  }
-
-  /* ── IDENTITY CARD ─────────────────────────────────────── */
-  .pf-card {
-    width: 100%; max-width: 480px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.12);
-    border-radius: var(--radius-lg);
-    padding: 24px 20px;
-    display: flex; flex-direction: column; align-items: center; gap: 12px;
-  }
-  .pf-avatar {
-    width: 84px; height: 84px; border-radius: 50%;
-    border: 3px solid rgba(255,217,61,0.6);
-    box-shadow: 0 0 22px rgba(255,217,61,0.2);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 40px; overflow: hidden; background: rgba(0,0,0,0.25);
-  }
-  .pf-avatar img { width: 100%; height: 100%; object-fit: cover; }
-  .pf-name {
-    font-family: var(--font-pixel); font-size: 11px; line-height: 1.4;
-    color: var(--white); letter-spacing: 0.5px; text-align: center;
-    word-break: break-word;
-  }
-  .pf-email {
-    font-family: var(--font-body); font-size: 12px; font-weight: 700;
-    color: rgba(255,255,255,0.6); word-break: break-all; text-align: center;
-  }
-
-  /* ── RANK TIER + PROGRESS ──────────────────────────────── */
-  .pf-tier-badge {
-    font-family: var(--font-pixel); font-size: 10px; line-height: 1.4;
-    color: var(--green); letter-spacing: 1px;
-    background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.4);
-    border-radius: var(--radius-pill); padding: 7px 14px;
-  }
-  .pf-tier-progress-wrap { width: 100%; display: flex; flex-direction: column; gap: 6px; }
-  .pf-tier-track {
-    width: 100%; height: 8px; border-radius: 4px;
-    background: rgba(255,255,255,0.1); overflow: hidden;
-  }
-  .pf-tier-fill {
-    height: 100%; border-radius: 4px;
-    background: linear-gradient(90deg, var(--yellow), var(--green));
-    transition: width 0.6s ease;
-  }
-  .pf-tier-next {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.7); letter-spacing: 0.5px; text-align: center;
-    line-height: 1.5;
-  }
-
-  /* ── STAT GRID ─────────────────────────────────────────── */
-  .pf-stats {
-    width: 100%; max-width: 480px;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-  }
-  .pf-stat {
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: var(--radius-md);
-    padding: 14px 10px;
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-  }
-  .pf-stat-icon  { font-size: 20px; }
-  .pf-stat-val   { font-family: var(--font-pixel); font-size: 11px; line-height: 1.4; color: var(--white); }
-  .pf-stat-label { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; text-align: center; }
-
-  /* ── DUEL RECORD ───────────────────────────────────────── */
-  .pf-duel-card {
-    width: 100%; max-width: 480px;
-    background: rgba(230,57,70,0.08);
-    border: 1px solid rgba(230,57,70,0.3);
-    border-radius: var(--radius-md);
-    padding: 16px; display: flex; flex-direction: column; gap: 10px;
-  }
-  .pf-duel-title { font-family: var(--font-pixel); font-size: 9px; line-height: 1.4; color: var(--red); letter-spacing: 1px; text-align: center; }
-  .pf-duel-row   { display: flex; justify-content: space-around; }
-  .pf-duel-cell  { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .pf-duel-num   { font-family: var(--font-pixel); font-size: 13px; line-height: 1.4; color: var(--white); }
-  .pf-duel-num.w { color: var(--green); }
-  .pf-duel-num.l { color: var(--red); }
-  .pf-duel-lbl   { font-family: var(--font-body); font-weight: 800; font-size: 12px; color: rgba(255,255,255,0.6); letter-spacing: 0.5px; }
-
-  .pf-actions { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
-  .pf-signout {
-    font-family: var(--font-pixel); font-size: 9px; line-height: 1.4;
-    color: var(--red); background: rgba(239,35,60,0.1);
-    border: 1px solid rgba(239,35,60,0.35); border-radius: var(--radius-md);
-    padding: 14px; cursor: pointer; letter-spacing: 1px;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .pf-signout:active { background: rgba(239,35,60,0.2); }
-  .pf-back {
-    font-family: var(--font-body); font-weight: 800; font-size: 12px;
-    color: rgba(255,255,255,0.6); cursor: pointer; padding: 8px;
-    text-align: center; -webkit-tap-highlight-color: transparent;
-  }
-
-  /* Tablet landscape: use the width */
+  .pf-card { background: radial-gradient(circle at 87% 100%, var(--navy-mid) 110px, var(--blue) 111px); color: #fff; border-radius: 22px; min-height: 150px; padding: 20px 22px; gap: 18px; }
+  .pf-card h1 { font-size: 32px; line-height: 1.15; overflow-wrap: anywhere; }
+  .pf-card p { font-size: 16px; margin-top: 4px; }
+  .pf-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .pf-stats .card { gap: 12px; min-height: 76px; }
+  .pf-stats .ico { font-size: 31px; }
+  .pf-stats .big { font-size: 23px; line-height: 1.1; }
+  .pf-duels h2 { margin: 18px 0 10px; }
+  .pf-bar { display: flex; gap: 4px; height: 46px; border-radius: 16px; overflow: hidden; font-weight: 800; font-size: 17px; }
+  .pf-bar > div { min-width: 82px; display: flex; align-items: center; justify-content: center; border-radius: 4px; white-space: nowrap; }
+  @media (max-height: 700px) { .pf-card { min-height: 116px; padding: 14px 18px; } .pf-card .block { --size: 70px !important; } .pf-card h1 { font-size: 26px; } .pf-stats .card { min-height: 64px; padding: 10px 14px; } }
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
-    .pf-wrap { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-content: start; align-items: start; }
-    .pf-title, .pf-back { grid-column: 1 / -1; justify-self: center; }
-    .pf-card { grid-column: 1; grid-row: 2 / span 3; max-width: none; align-self: stretch; justify-content: center; }
-    .pf-stats, .pf-duel-card, .pf-actions { grid-column: 2; max-width: none; }
-    .pf-stats { grid-template-columns: repeat(3, 1fr); }
+    #pf-body { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; column-gap: 28px; }
+    .pf-stats { grid-area: 1 / 2 / 4 / 3; margin-top: 0; align-content: start; }
   }
 </style>
 
-<div class="pf-wrap">
-  <p class="pf-title">👤 PROFILE</p>
-
-  <div class="pf-card">
-    <div class="pf-avatar" id="pf-avatar">👾</div>
-    <p class="pf-name"  id="pf-name">—</p>
-    <p class="pf-email" id="pf-email"></p>
-    <span class="pf-tier-badge" id="pf-tier">ROOKIE</span>
-    <div class="pf-tier-progress-wrap">
-      <div class="pf-tier-track"><div class="pf-tier-fill" id="pf-tier-fill" style="width:0%"></div></div>
-      <p class="pf-tier-next" id="pf-tier-next"></p>
+<div class="page">
+  <header class="page-head">
+    <button class="back-btn" onclick="Sound.click(); goTo('home')" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button>
+    <h1>Profile</h1>
+  </header>
+  <div class="page-body" id="pf-body">
+    <div class="pf-card row">
+      <span id="pf-avatar"></span>
+      <div class="grow"><h1 id="pf-name"></h1><p id="pf-tier"></p></div>
     </div>
-  </div>
-
-  <div class="pf-stats">
-    <div class="pf-stat"><span class="pf-stat-icon">🪙</span><span class="pf-stat-val" id="pf-coins">—</span><span class="pf-stat-label">COINS</span></div>
-    <div class="pf-stat"><span class="pf-stat-icon">🏆</span><span class="pf-stat-val" id="pf-trophies">—</span><span class="pf-stat-label">TROPHIES</span></div>
-    <div class="pf-stat"><span class="pf-stat-icon">🎟️</span><span class="pf-stat-val" id="pf-tickets">—</span><span class="pf-stat-label">TICKETS</span></div>
-    <div class="pf-stat"><span class="pf-stat-icon">🔥</span><span class="pf-stat-val" id="pf-streak">—</span><span class="pf-stat-label">DAY STREAK</span></div>
-    <div class="pf-stat"><span class="pf-stat-icon">🎯</span><span class="pf-stat-val" id="pf-winrate">—</span><span class="pf-stat-label">SOLO WIN RATE</span></div>
-    <div class="pf-stat"><span class="pf-stat-icon">🎮</span><span class="pf-stat-val" id="pf-played">—</span><span class="pf-stat-label">GAMES PLAYED</span></div>
-  </div>
-
-  <div class="pf-duel-card">
-    <p class="pf-duel-title">⚔️ DUEL RECORD</p>
-    <div class="pf-duel-row">
-      <div class="pf-duel-cell"><span class="pf-duel-num w" id="pf-duel-w">0</span><span class="pf-duel-lbl">WINS</span></div>
-      <div class="pf-duel-cell"><span class="pf-duel-num l" id="pf-duel-l">0</span><span class="pf-duel-lbl">LOSSES</span></div>
-      <div class="pf-duel-cell"><span class="pf-duel-num"   id="pf-duel-t">0</span><span class="pf-duel-lbl">TIES</span></div>
+    <div class="pf-stats">
+      <div class="card row"><svg class="ico c-coin"><use href="#i-coin"/></svg><div class="grow"><div class="big" id="pf-coins">0</div><div class="small muted">Coins</div></div></div>
+      <div class="card row"><svg class="ico c-trophy"><use href="#i-trophy"/></svg><div class="grow"><div class="big" id="pf-trophies">0</div><div class="small muted">Trophies</div></div></div>
+      <div class="card row"><svg class="ico c-fire"><use href="#i-fire"/></svg><div class="grow"><div class="big" id="pf-streak">0</div><div class="small muted">Day streak</div></div></div>
+      <div class="card row"><svg class="ico c-ticket"><use href="#i-ticket"/></svg><div class="grow"><div class="big" id="pf-tickets">0</div><div class="small muted">Tickets</div></div></div>
+      <div class="card row"><svg class="ico c-green"><use href="#i-target"/></svg><div class="grow"><div class="big" id="pf-winrate">0</div><div class="small muted">Solo win rate</div></div></div>
+      <div class="card row"><svg class="ico c-purple"><use href="#i-games"/></svg><div class="grow"><div class="big" id="pf-played">0</div><div class="small muted">Games played</div></div></div>
     </div>
+    <div class="pf-duels" id="pf-duels"></div>
   </div>
-
-  <div class="pf-actions">
-    <button class="pf-signout" onclick="pfSignOut()">🚪 &nbsp;SIGN OUT</button>
-  </div>
-
-  <div class="pf-back" onclick="Sound.click(); goTo('home')">← BACK TO HOME</div>
+  <nav class="tabbar"></nav>
 </div>
 
 <script>
-// Trophy thresholds mirror _hRankLabel() in home.html — kept local so this
-// screen never depends on home's script block being loaded first.
-const PF_TIERS = [
-  { at: 0,   label: 'ROOKIE' },
-  { at: 20,  label: 'APPRENTICE' },
-  { at: 50,  label: 'SKILLED' },
-  { at: 100, label: 'EXPERT' },
-  { at: 200, label: 'CHAMPION' },
-  { at: 500, label: 'GRANDMASTER' },
-];
-
 function onProfileShow() {
-  if (!State.user) {
-    goTo('home');
-    if (typeof hOpenSigninModal === 'function') setTimeout(hOpenSigninModal, 50);
-    return;
-  }
+  if (!State.user) { openSignIn(); return; }
   const u = State.user;
+  const set = (id, value) => { document.getElementById(id).textContent = value; };
+  const stored = (key) => { try { return Number(localStorage.getItem(key)) || 0; } catch (_) { return 0; } };
+  const amount = (n) => n != null ? Number(n).toLocaleString() : '–';
 
-  const avatarEl = document.getElementById('pf-avatar');
-  if (avatarEl) avatarEl.innerHTML = u.picture ? `<img src="${u.picture}" alt="avatar" />` : '👾';
-  document.getElementById('pf-name').textContent  = (u.name || 'PLAYER').toUpperCase();
-  document.getElementById('pf-email').textContent = u.email || '';
-
-  // Rank tier + progress toward the next one
+  document.getElementById('pf-avatar').innerHTML = Art.avatar(u.name, 92, 'happy');
+  set('pf-name', u.name || 'Player');
   const trophies = Number(u.trophies || 0);
-  let tier = PF_TIERS[0], next = null;
-  for (const t of PF_TIERS) { if (trophies >= t.at) tier = t; else { next = t; break; } }
-  document.getElementById('pf-tier').textContent = tier.label;
-  const fillEl = document.getElementById('pf-tier-fill');
-  const nextEl = document.getElementById('pf-tier-next');
-  if (next) {
-    const pct = Math.min(100, Math.round(((trophies - tier.at) / (next.at - tier.at)) * 100));
-    fillEl.style.width = pct + '%';
-    nextEl.textContent = `${next.at - trophies} 🏆 TO ${next.label} — WIN DUELS TO CLIMB!`;
-  } else {
-    fillEl.style.width = '100%';
-    nextEl.textContent = 'MAX TIER REACHED — LEGENDARY!';
-  }
+  const { label, next } = trophyRank(trophies);
+  const left = next ? next.at - trophies : 0;
+  set('pf-tier', next ? `${label}, ${left} ${left === 1 ? 'trophy' : 'trophies'} to ${next.label}` : `${label}, the top rank`);
 
-  document.getElementById('pf-coins').textContent    = u.coins    != null ? Number(u.coins).toLocaleString()    : '—';
-  document.getElementById('pf-trophies').textContent = u.trophies != null ? Number(u.trophies).toLocaleString() : '—';
-  document.getElementById('pf-tickets').textContent  = u.tickets_today != null ? String(u.tickets_today) : '—';
-  document.getElementById('pf-streak').textContent   = State._homeStreak != null ? String(State._homeStreak) : '0';
+  set('pf-coins', amount(u.coins));
+  set('pf-trophies', amount(u.trophies));
+  set('pf-tickets', amount(u.tickets_today));
+  set('pf-streak', String(State._homeStreak ?? 0));
 
-  // Solo record (same localStorage counters home's stat row uses)
-  try {
-    const wins   = Number(localStorage.getItem('forge_stat_wins')   || 0);
-    const played = Number(localStorage.getItem('forge_stat_played') || 0);
-    document.getElementById('pf-winrate').textContent = played > 0 ? Math.round((wins / played) * 100) + '%' : '—';
-    document.getElementById('pf-played').textContent  = String(played);
-  } catch (_) {}
+  const wins = stored('forge_stat_wins'), played = stored('forge_stat_played');
+  set('pf-winrate', played > 0 ? Math.round((wins / played) * 100) + '%' : '–');
+  set('pf-played', played.toLocaleString());
 
-  // Lifetime duel record (human matches only, tracked by results.html)
-  try {
-    document.getElementById('pf-duel-w').textContent = localStorage.getItem('forge_duel_wins')   || '0';
-    document.getElementById('pf-duel-l').textContent = localStorage.getItem('forge_duel_losses') || '0';
-    document.getElementById('pf-duel-t').textContent = localStorage.getItem('forge_duel_ties')   || '0';
-  } catch (_) {}
-}
-
-function pfSignOut() {
-  if (typeof hSignOut === 'function') { hSignOut(); goTo('home'); return; }
-  // Fallback if home's script isn't loaded (shouldn't happen — home boots first)
-  Sound.click();
-  State.user = null;
-  Session.save();
-  goTo('home');
+  // Real rivals only, counted by results.html
+  const duels = [['won', stored('forge_duel_wins'), 'var(--green)', '#fff'],
+    ['tied', stored('forge_duel_ties'), 'var(--soft-edge)', 'var(--ink)'],
+    ['lost', stored('forge_duel_losses'), 'var(--red)', '#fff']].filter(([, n]) => n > 0);
+  document.getElementById('pf-duels').innerHTML = `<h2>Duels</h2>${duels.length
+    ? `<div class="pf-bar">${duels.map(([word, n, fill, ink]) => `<div style="flex:${n};background:${fill};color:${ink}">${n} ${word}</div>`).join('')}</div>`
+    : '<div class="card muted">No duels yet. Win one to earn trophies.</div>'}`;
 }
 </script>

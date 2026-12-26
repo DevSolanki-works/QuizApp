@@ -1,0 +1,394 @@
+/* ══════════════════════════════════════════════════════════
+   FORGE'S LOOK — colours, type and the parts screens share.
+   Each screen's own layout stays in its file in screens/.
+   ══════════════════════════════════════════════════════════ */
+
+:root {
+  --ink:          #1B1A1D;  /* text */
+  --muted:        #66636E;  /* second-line text */
+  --paper:        #FFFFFF;
+  --soft:         #F0F0F2;  /* boxes on the page */
+  --soft-edge:    #D3D3DA;
+  --line:         #DEDEE3;
+
+  --blue:         #2643A6;  /* main buttons */
+  --blue-edge:    #162A70;
+  --navy:         #13235B;  /* question and results background */
+  --navy-mid:     #1B3180;
+  --navy-edge:    #0C1842;
+  --cream:        #FFD9A0;  /* highlights on navy */
+
+  --yellow:       #FFC22E;
+  --yellow-edge:  #CF9408;
+  --yellow-soft:  #FFE9B0;  /* your own row */
+  --red:          #E4432B;
+  --red-edge:     #A82C18;
+  --green:        #1F8A4C;
+  --green-edge:   #125A30;
+  --pink:         #F2688F;
+  --pink-edge:    #C0426A;
+  --sky:          #8FD3F0;
+  --purple:       #7A5CC0;
+  --orange:       #FF7A24;
+  --gold:         #EDA600;  /* coins */
+  --right:        #3ECF8E;  /* right answer */
+
+  --font:         'Bricolage Grotesque', system-ui, sans-serif;
+
+  --max-w:        430px;
+  --sheet-w:      min(var(--max-w), 640px); /* pop-up sheets stay readable on wide screens */
+  --pad:          20px;                     /* space at a screen's sides */
+
+  /* How much .screen (and the sheets/toasts outside it) are scaled up.
+     Text sizes are set for phones; bigger devices scale the whole
+     layout instead of stretching a phone column. */
+  --ui-zoom:      1;
+
+  /* Capacitor sets --safe-area-inset-* itself where Android's WebView gets env() wrong */
+  --safe-top:     var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom:  var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* The same, inside a zoomed .screen or sheet */
+  --top:          calc(var(--safe-top) / var(--ui-zoom));
+  --bottom:       calc(var(--safe-bottom) / var(--ui-zoom));
+}
+
+/* Tablets, portrait: the column fills the full width */
+@media (min-width: 700px) and (min-height: 700px) {
+  :root { --ui-zoom: 1.4; --max-w: 640px; }
+}
+@media (min-width: 1000px) and (min-height: 1200px) {
+  :root { --ui-zoom: 1.75; }
+}
+/* Tablets, landscape: height is what runs out, so scale less and let
+   the screens use the full width */
+@media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+  :root { --ui-zoom: 1.25; --max-w: 1120px; }
+}
+@media (min-width: 1300px) and (min-height: 950px) and (orientation: landscape) {
+  :root { --ui-zoom: 1.5; --max-w: 1120px; }
+}
+/* Upright, a screen always fills the width: big phones are wider than 430px */
+@media (orientation: portrait) {
+  :root { --max-w: 100%; }
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Behave like an app, not a web page: no pinch or double-tap zoom
+   (Capacitor only turns off pinch on iOS, so a double tap used to
+   enlarge the page and leave it shifted), no page bounce, and no text
+   selection or callout menu on long press. */
+* { touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent; }
+input[type="range"] { touch-action: pan-y; }
+html, body {
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 15px/1.35 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+input, textarea { -webkit-user-select: text; user-select: text; }
+button, input { font: inherit; color: inherit; }
+button { border: none; background: none; cursor: pointer; }
+b, strong { font-weight: 700; }
+::-webkit-scrollbar { width: 0; height: 0; }
+
+/* ── APP SHELL ─────────────────────────────────────────── */
+#app {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--paper);
+}
+.screen {
+  width: 100%;
+  max-width: var(--max-w);
+  height: 100%;
+  display: none;
+  flex-direction: column;
+  overflow-x: hidden; overflow-y: auto;
+  position: relative;
+  /* No backdrop-filter, filter or transform here: any of them makes .screen
+     the containing block for the position:fixed pop-ups inside it, which
+     traps them in the column and scrolls them away with the content. */
+  background: var(--paper);
+  /* Below the status bar, above the gesture bar */
+  padding-top: var(--top);
+  padding-bottom: var(--bottom);
+  zoom: var(--ui-zoom);
+}
+.screen.active { display: flex; }
+.screen:not(.active) { pointer-events: none; }
+
+/* ── PAGE: a title bar, a scrolling middle, and a foot ──── */
+.page { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.page-head {
+  flex-shrink: 0; display: flex; align-items: center; gap: 4px;
+  min-height: 48px; padding: 4px var(--pad) 4px calc(var(--pad) - 10px);
+}
+.page-head h1 { flex: 1; min-width: 0; }
+.back-btn {
+  width: 44px; height: 44px; flex-shrink: 0; font-size: 24px;
+  display: flex; align-items: center; justify-content: center;
+}
+.page-body {
+  flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column;
+  padding: 10px var(--pad) 16px;
+}
+.page-body > * { flex-shrink: 0; }
+.page-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px var(--pad) 18px; }
+.page-foot.narrow { width: 100%; max-width: 520px; align-self: center; }
+/* Sections of lists: two columns where there's room */
+.sections section + section { margin-top: 18px; }
+.sections h2 { margin-bottom: 9px; }
+@media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+  .sections { columns: 2; column-gap: 28px; }
+  .sections section { break-inside: avoid; padding-bottom: 18px; }
+  .sections section + section { margin-top: 0; }
+}
+
+/* ── TYPE ──────────────────────────────────────────────── */
+h1 { font: 800 26px/1.1 var(--font); letter-spacing: -0.6px; }
+h2 { font: 800 19px/1.15 var(--font); letter-spacing: -0.4px; }
+.big { font-weight: 800; letter-spacing: -0.6px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.center { text-align: center; }
+.row { display: flex; align-items: center; }
+.grow { flex: 1; min-width: 0; }
+.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── ICONS (icons.js), COVERS AND CHARACTERS (art.js) ───── */
+.ico { width: 1em; height: 1em; display: block; flex-shrink: 0; fill: currentColor; }
+.cover { display: block; width: 100%; height: auto; border-radius: 7% / 5%; }
+.face { display: block; width: 72%; flex-shrink: 0; }
+.block {
+  width: var(--size); height: var(--size); border-radius: calc(var(--size) * 0.27);
+  background: var(--fill); box-shadow: 0 max(2px, calc(var(--size) * 0.08)) 0 var(--edge);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.c-coin { color: var(--gold); }
+.c-trophy { color: var(--red); }
+.c-ticket { color: var(--blue); }
+.c-fire { color: var(--orange); }
+.c-green { color: var(--green); }
+.c-purple { color: var(--purple); }
+.amount { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; }
+.amount .ico { font-size: 20px; }
+
+/* ── BUTTONS ───────────────────────────────────────────── */
+.btn {
+  --fill: var(--blue); --edge: var(--blue-edge);
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  width: 100%; min-height: 54px; padding: 8px 16px; margin-bottom: 6px;
+  border-radius: 20px; background: var(--fill); color: #fff;
+  box-shadow: 0 6px 0 var(--edge);
+  font: 700 18px/1.2 var(--font); text-align: center;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.btn:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--edge); }
+.btn .ico { font-size: 21px; }
+.btn-secondary { --fill: var(--soft); --edge: var(--soft-edge); color: var(--ink); }
+.btn-danger { --fill: var(--red); --edge: var(--red-edge); }
+.btn:disabled { --fill: #E3E3E8; --edge: #CDCDD5; color: #6F6C78; pointer-events: none; }
+.btn-text { min-height: 44px; padding: 0 12px; font-weight: 700; font-size: 16px; text-align: center; align-self: center; }
+
+/* Raised, pressable coloured tile */
+.press { box-shadow: 0 5px 0 var(--edge); margin-bottom: 5px; transition: transform 0.08s, box-shadow 0.08s; cursor: pointer; }
+.press:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
+
+/* ── BOXES AND LISTS ───────────────────────────────────── */
+.card { background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+.list { background: var(--soft); border-radius: 18px; overflow: hidden; }
+.list > * { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; width: 100%; text-align: left; }
+.list > * + * { border-top: 1px solid var(--line); }
+.list .is-you, .card.is-you { background: var(--yellow-soft); }
+.list > * > .ico:first-child { font-size: 25px; }
+.standing { min-height: 54px; padding: 6px 14px; }
+.standing .place { width: 24px; flex-shrink: 0; font-weight: 700; }
+.standing .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.standing .value { font-weight: 700; }
+
+/* One choice out of a few */
+.pick { display: flex; background: var(--soft); border-radius: 22px; padding: 4px; min-height: 46px; }
+.pick button {
+  flex: 1; min-width: 0; border-radius: 19px; padding: 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 15px; line-height: 1.15; color: var(--muted);
+}
+.pick small { font-size: 11px; font-weight: 500; }
+.pick .selected { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.13); }
+.pick button:disabled { opacity: 0.5; }
+
+.switch { position: relative; width: 50px; height: 30px; flex-shrink: 0; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 15px; background: #C9CBD2; transition: background 0.15s; }
+.switch span::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+  border-radius: 50%; background: #fff; transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--green); }
+.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:focus-visible + span { outline: 3px solid var(--sky); }
+
+/* ── INPUTS ────────────────────────────────────────────── */
+.field {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 0 16px; border-radius: 18px;
+  background: var(--soft); border: 2px solid transparent; font-size: 22px;
+}
+.field:focus-within { border-color: var(--blue); }
+.field input { flex: 1; min-width: 0; height: 52px; border: none; background: none; outline: none; font-weight: 600; font-size: 16px; }
+.field input::placeholder { color: var(--muted); font-weight: 500; }
+
+/* ── POP-UP SHEETS ─────────────────────────────────────── */
+.sheet-back {
+  display: none; position: fixed; inset: 0; z-index: 700;
+  background: rgba(27,26,29,0.67);
+  align-items: flex-end; justify-content: center;
+}
+.sheet {
+  width: 100%; max-width: var(--sheet-w); max-height: 92%; overflow-y: auto;
+  background: var(--paper); border-radius: 28px 28px 0 0;
+  padding: 26px var(--pad) calc(20px + var(--bottom));
+  display: flex; flex-direction: column; gap: 16px;
+  animation: sheet-up 0.3s cubic-bezier(0.22,1,0.36,1) both;
+}
+/* Sheets outside a .screen scale themselves */
+#app > .sheet-back > .sheet { zoom: var(--ui-zoom); }
+.sheet > * { flex-shrink: 0; }
+.sheet h1 { text-align: center; }
+.sheet-text { text-align: center; color: var(--muted); font-size: 16px; line-height: 1.4; }
+/* A character sitting on the sheet's top edge */
+.sheet.has-block { overflow: visible; }
+.sheet .on-edge { align-self: center; margin-top: -62px; }
+.sheet-list { font-size: 15px; line-height: 1.35; }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+/* ── TOAST ─────────────────────────────────────────────── */
+#toast-container {
+  position: fixed; top: calc(var(--safe-top) + 12px); left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999; display: flex; flex-direction: column; gap: 8px;
+  pointer-events: none;
+  width: calc(min(var(--sheet-w), 100vw) - 32px);
+}
+.toast {
+  zoom: var(--ui-zoom);
+  padding: 13px 18px; border-radius: 18px;
+  background: var(--ink); color: #fff;
+  font-weight: 700; font-size: 15px; line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.22);
+  animation: toast-in 0.25s ease both; pointer-events: all;
+}
+.toast-error   { background: #C8362B; }
+.toast-success { background: var(--green); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* ── DUEL REACTIONS ────────────────────────────────────── */
+.reactions { display: flex; justify-content: center; gap: 14px; }
+.reactions.cooling { opacity: 0.4; pointer-events: none; }
+.reactions button { padding: 3px; transition: transform 0.1s; }
+.reactions button:active { transform: scale(0.85); }
+.reaction-float { position: fixed; z-index: 600; bottom: 26%; pointer-events: none; animation: react-float 1.6s ease-out forwards; }
+.reaction-float > * { zoom: var(--ui-zoom); }
+.reaction-float.mine { left: 14%; }
+.reaction-float.theirs { right: 14%; }
+@keyframes react-float { 0% { transform: translateY(30px) scale(0.4); opacity: 0; } 20% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-120px); opacity: 0; } }
+
+/* ── TUTORIAL TIPS (on <body>, outside .screen's zoom) ──── */
+.tip {
+  position: fixed; z-index: 870; margin: 0 auto;
+  background: var(--paper); color: var(--ink);
+  border-radius: 20px; padding: 14px 16px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-weight: 600;
+}
+.tip > * { zoom: var(--ui-zoom); }
+.tip > span { flex: 1; font-size: 15px; line-height: 1.35; }
+.tip .btn { width: auto; min-height: 40px; padding: 4px 18px; margin-bottom: 4px; border-radius: 15px; font-size: 15px; box-shadow: 0 4px 0 var(--edge); }
+
+/* ── WAITING DOTS ──────────────────────────────────────── */
+.dot-loader { display: flex; gap: 7px; align-items: center; justify-content: center; }
+.dot-loader span { width: 9px; height: 9px; border-radius: 3px; background: currentColor; animation: dot-bounce 1.2s infinite ease-in-out; }
+.dot-loader span:nth-child(2) { animation-delay: 0.2s; }
+.dot-loader span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot-bounce { 0%,80%,100% { transform: scale(0.7); opacity: 0.5; } 40% { transform: scale(1.1); opacity: 1; } }
+
+/* ── CONFETTI ──────────────────────────────────────────── */
+.confetti-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti-piece { position: absolute; top: 0; animation: confetti-fall var(--dur,3s) linear var(--delay,0s) both; }
+@keyframes confetti-fall {
+  from { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  85%  { opacity: 1; }
+  to   { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+
+.fade-up { animation: fade-up 0.35s ease both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* ── BOTTOM TABS ───────────────────────────────────────── */
+.tabbar {
+  flex-shrink: 0; width: 100%;
+  /* Equal columns: sizing tabs by their label made the gaps uneven */
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: var(--paper); border-top: 1px solid #E6E6EA; color: var(--muted);
+  padding: 6px 6px max(8px, var(--bottom));
+}
+.tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 50px; font-weight: 600; font-size: 12px; line-height: 15px; }
+.tabbar .ico { font-size: 25px; }
+.tabbar .active { color: var(--ink); }
+/* The tabs carry the bottom gap themselves */
+.screen:has(> .page > .tabbar) { padding-bottom: 0; }
+
+/* ── COOKIE NOTICE (website only) ──────────────────────── */
+#cookie-banner {
+  position: fixed; bottom: 0; left: 50%;
+  transform: translateX(-50%) translateY(110%);
+  width: 100%; max-width: var(--max-w); z-index: 9990;
+  background: var(--paper); border-radius: 28px 28px 0 0; padding: 20px;
+  display: flex; flex-direction: column; gap: 14px;
+  box-shadow: 0 -4px 30px rgba(0,0,0,0.2);
+  transition: transform 0.45s cubic-bezier(0.22,1,0.36,1), visibility 0.45s;
+  visibility: hidden; pointer-events: none;
+}
+#cookie-banner.visible { transform: translateX(-50%) translateY(0); visibility: visible; pointer-events: auto; }
+.cookie-text { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.cookie-text a { color: var(--blue); }
+.cookie-actions { display: flex; gap: 10px; }
+.cookie-actions .btn { font-size: 15px; }
+
+/* ── SPLASH ────────────────────────────────────────────── */
+#forge-splash {
+  position: fixed; inset: 0; z-index: 99999;
+  background: var(--navy); color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  transition: opacity 0.4s ease;
+}
+#forge-splash.splash-out { opacity: 0; pointer-events: none; }
+.splash-blocks { display: flex; align-items: flex-end; gap: 9px; }
+.splash-blocks > * { animation: splash-drop 0.6s cubic-bezier(0.34,1.56,0.64,1) both; }
+.splash-blocks > :nth-child(2) { animation-delay: 0.08s; }
+.splash-blocks > :nth-child(3) { animation-delay: 0.16s; }
+.splash-blocks > :nth-child(4) { animation-delay: 0.24s; }
+@keyframes splash-drop { from { opacity: 0; translate: 0 -60px; } to { opacity: 1; translate: 0 0; } }
+.splash-name { font: 800 54px/1 var(--font); letter-spacing: -2px; }
+
+/* Short screens: tighten so things fit. By height, never by width. */
+@media (max-height: 700px) {
+  :root { --pad: 16px; }
+  .btn { min-height: 48px; font-size: 17px; }
+  .page-foot { padding-bottom: 10px; gap: 9px; }
+  .tabbar button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

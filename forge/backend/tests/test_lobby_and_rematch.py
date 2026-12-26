@@ -179,7 +179,10 @@ def test_team_rooms_come_back_as_team_rooms(client):
         ben.send_json({"action": "join_team", "team_id": "B"})
         time.sleep(0.1)
         ana.send_json({"action": "start_game", "mode": "medium", "play_mode": "team"})
+        until(ana, "GAME_STARTING")
+        picked_at = time.monotonic()
         until(ana, "QUESTION")
+        assert time.monotonic() - picked_at > 3  # the app's countdown on the picked topic
         play_through(ana, ben)
     with client.websocket_connect(f"/ws/{code}/Ben{NEW}&play_again=1") as ben:
         lobby = until(ben, "PLAYER_JOINED")

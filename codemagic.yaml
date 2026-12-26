@@ -57,3 +57,72 @@ workflows:
       app_store_connect: 
         auth: integration
         submit_to_testflight: false
+
+  # Opens the app on a simulator with the newest iOS and fails if it crashes.
+  # Apple rejected 1.1.4 for crashing on launch, which older devices didn't show.
+  # Uploads nothing. Run it before sending a version to the App Store.
+  ios-launch-check:
+    name: Forge — iOS launch check
+    max_build_duration: 40
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      node: 22.11.0
+      vars:
+        COMPARE_WITH: none   # or a commit to open as well, without failing the check
+
+    scripts:
+      - name: Start the simulator
+        script: |
+          xcrun simctl list runtimes
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          runtimes = json.load(sys.stdin)['devices']
+          newest = max((r for r in runtimes if '.iOS-' in r and any('iPhone' in d['name'] for d in runtimes[r])),
+                       key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-') if n.isdigit()][:2])
+          phone = next(d for d in runtimes[newest] if 'iPhone' in d['name'])
+          print(phone['udid'])
+          print(newest, phone['name'], file=sys.stderr)")
+          echo "DEVICE=$DEVICE" >> $CM_ENV
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE"
+
+      - name: Build and open the app
+        script: |
+          open_app() {  # folder, name
+            cd "$1/forge"
+            npm install --ignore-scripts
+            npx cap sync ios
+            cd ios/App
+            ruby -e 'require "xcodeproj"' 2>/dev/null || gem install xcodeproj --no-document
+            ruby ../register_plist.rb
+            xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+              -destination "id=$DEVICE" -derivedDataPath "/tmp/build-$2" \
+              CODE_SIGNING_ALLOWED=NO build > "/tmp/xcodebuild-$2.log" 2>&1 \
+              || { tail -60 "/tmp/xcodebuild-$2.log"; return 2; }
+            xcrun simctl uninstall "$DEVICE" com.devsolanki.forge || true
+            xcrun simctl install "$DEVICE" "/tmp/build-$2/Build/Products/Debug-iphonesimulator/App.app"
+            xcrun simctl launch "$DEVICE" com.devsolanki.forge || true
+            sleep 20
+            xcrun simctl io "$DEVICE" screenshot "/tmp/launch-$2.png"
+            # A small copy in the log, to see what is on screen without downloading files
+            sips -Z 640 -s format jpeg -s formatOptions 45 "/tmp/launch-$2.png" --out "/tmp/launch-$2.jpg" > /dev/null
+            echo "PICTURE $2 START"; base64 -i "/tmp/launch-$2.jpg" | fold -w 200; echo "PICTURE $2 END"
+            if xcrun simctl spawn "$DEVICE" launchctl list | grep -q com.devsolanki.forge; then
+              echo "RESULT $2: still running after 20 seconds"
+            else
+              echo "RESULT $2: CRASHED"
+              return 1
+            fi
+          }
+          if [ "$COMPARE_WITH" != none ]; then
+            git fetch --depth 1 origin "$COMPARE_WITH"
+            git worktree add /tmp/compare FETCH_HEAD
+            (open_app /tmp/compare compare) || true
+          fi
+          (open_app "$CM_BUILD_DIR" this)
+
+    artifacts:
+      - /tmp/launch-*.png
+      - /tmp/xcodebuild-*.log
+      - ~/Library/Logs/DiagnosticReports/App*.ips
