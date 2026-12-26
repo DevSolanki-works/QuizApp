@@ -609,7 +609,7 @@ function _ticketsLeft() {
 function _freeGenerationsLeft() {
   if (!State.user) return null;
   const used = Number(State.user.free_generations_used_today ?? 0);
-  const cap  = Number(State.user.daily_free_generations ?? 2);
+  const cap  = Number(State.user.daily_free_generations ?? 1);
   return Math.max(0, cap - used);
 }
 
@@ -658,7 +658,7 @@ function _checkTicketSuggestBanner() {
     text.textContent = "You need to sign in to play a topic you typed. The decks below are free without signing in.";
     banner.classList.add('visible');
   } else if (freeLeft === 0 && left === 0) {
-    text.textContent = "You've used today's free quizzes and have no tickets. The decks below are always free.";
+    text.textContent = "You've used today's free quiz and have no tickets. The decks below are always free.";
     banner.classList.add('visible');
   } else {
     banner.classList.remove('visible');
