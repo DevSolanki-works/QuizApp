@@ -69,7 +69,7 @@ workflows:
       xcode: latest
       node: 22.11.0
       vars:
-        COMPARE_WITH: "803ccaac7bd7ca350da8cb427af080c0daa188bd"   # a commit to open as well, without failing the check
+        COMPARE_WITH: ""   # a commit to open as well, without failing the check
 
     scripts:
       - name: Start the simulator
@@ -105,6 +105,9 @@ workflows:
             xcrun simctl launch "$DEVICE" com.devsolanki.forge || true
             sleep 20
             xcrun simctl io "$DEVICE" screenshot "/tmp/launch-$2.png"
+            # A small copy in the log, to see what is on screen without downloading files
+            sips -Z 640 -s format jpeg -s formatOptions 45 "/tmp/launch-$2.png" --out "/tmp/launch-$2.jpg" > /dev/null
+            echo "PICTURE $2 START"; base64 -i "/tmp/launch-$2.jpg" | fold -w 200; echo "PICTURE $2 END"
             if xcrun simctl spawn "$DEVICE" launchctl list | grep -q com.devsolanki.forge; then
               echo "RESULT $2: still running after 20 seconds"
             else
