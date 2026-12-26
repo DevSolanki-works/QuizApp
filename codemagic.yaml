@@ -69,7 +69,7 @@ workflows:
       xcode: latest
       node: 22.11.0
       vars:
-        COMPARE_WITH: ""   # a commit to open as well, without failing the check
+        COMPARE_WITH: none   # or a commit to open as well, without failing the check
 
     scripts:
       - name: Start the simulator
@@ -115,7 +115,7 @@ workflows:
               return 1
             fi
           }
-          if [ -n "$COMPARE_WITH" ]; then
+          if [ "$COMPARE_WITH" != none ]; then
             git fetch --depth 1 origin "$COMPARE_WITH"
             git worktree add /tmp/compare FETCH_HEAD
             (open_app /tmp/compare compare) || true
