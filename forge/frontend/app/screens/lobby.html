@@ -18,6 +18,10 @@
   .topic-picker h2 { margin-top: 6px; }
   .topic-covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; padding: 5px; margin: 0 -5px; }
   .topic-chip { border-radius: 7px; }
+  .own-topics { display: none; background: var(--soft); border-radius: 20px; padding: 14px 14px 12px; margin-top: 8px; }
+  .own-topics.visible { display: block; }
+  .own-topics h2 { margin: 0; }
+  .own-topics .topic-covers { margin-top: 5px; }
   .topic-chip.selected { outline: 3px solid var(--ink); outline-offset: 2px; }
   .topic-chip:active { transform: scale(0.96); }
   .topic-chip.pulse { animation: chip-pulse 0.5s ease-in-out 2; }
@@ -160,8 +164,14 @@
           <span id="ticket-suggest-text"></span>
           <button onclick="lobbyUseRandomQuickPick()">Pick a free one for me</button>
         </div>
-        <h2>Decks</h2>
+        <h2>Free decks</h2>
         <div class="topic-covers" id="topic-chips"></div>
+        <!-- Topics this player typed before: not free, so kept apart -->
+        <div class="own-topics" id="own-topics">
+          <h2>Your topics</h2>
+          <p class="muted small">Each new quiz uses a free one or a ticket.</p>
+          <div class="topic-covers" id="own-topic-chips"></div>
+        </div>
       </div>
     </div>
 
@@ -905,11 +915,15 @@ function _syncDifficultyButtons() {
 /* TOPIC PICKER                                                 */
 /* ─────────────────────────────────────────────────────────── */
 
-/** The ten Quick Picks, then the last topics this player typed. */
+/** The ten free decks, and apart from them the last topics this player typed. */
 function _renderTopicChips() {
-  document.getElementById('topic-chips').innerHTML = [...TOPIC_SUGGESTIONS, ...Art.recentTopics()].map(t =>
+  const chips = (topics) => topics.map(t =>
     `<button class="topic-chip" data-topic="${_escHtml(t)}" onclick="Sound.click();lobbyPickTopic(this.dataset.topic)">${Art.cover(t)}</button>`
   ).join('');
+  const own = Art.recentTopics();
+  document.getElementById('topic-chips').innerHTML = chips(TOPIC_SUGGESTIONS);
+  document.getElementById('own-topic-chips').innerHTML = chips(own);
+  document.getElementById('own-topics').classList.toggle('visible', own.length > 0);
 }
 
 /** Put the topic being edited into the box, and mark its cover. */
