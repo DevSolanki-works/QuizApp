@@ -102,17 +102,15 @@ workflows:
               || { tail -60 "/tmp/xcodebuild-$2.log"; return 2; }
             xcrun simctl uninstall "$DEVICE" com.devsolanki.forge || true
             xcrun simctl install "$DEVICE" "/tmp/build-$2/Build/Products/Debug-iphonesimulator/App.app"
-            xcrun simctl launch --terminate-running-process --stdout="/tmp/app-$2.log" --stderr="/tmp/app-$2.log" \
-              "$DEVICE" com.devsolanki.forge || true
+            xcrun simctl launch "$DEVICE" com.devsolanki.forge || true
             # Small copies in the log, to see what is on screen without downloading files.
-            # The first is early on purpose: a slow start shows up there.
+            # White after 20 seconds is normal: a new simulator is slow the first time.
             for WAIT in 20 30 40; do
               sleep $WAIT
               xcrun simctl io "$DEVICE" screenshot "/tmp/launch-$2-$WAIT.png"
               sips -Z 640 -s format jpeg -s formatOptions 45 "/tmp/launch-$2-$WAIT.png" --out /tmp/small.jpg > /dev/null
               echo "PICTURE $2 $WAIT START"; base64 -i /tmp/small.jpg | fold -w 200; echo "PICTURE $2 $WAIT END"
             done
-            echo "APP LOG $2 START"; cut -c1-400 "/tmp/app-$2.log" | head -150; echo "APP LOG $2 END"
             if xcrun simctl spawn "$DEVICE" launchctl list | grep -q com.devsolanki.forge; then
               echo "RESULT $2: still running after 90 seconds"
             else
@@ -130,5 +128,4 @@ workflows:
     artifacts:
       - /tmp/launch-*.png
       - /tmp/xcodebuild-*.log
-      - /tmp/app-*.log
       - ~/Library/Logs/DiagnosticReports/App*.ips
