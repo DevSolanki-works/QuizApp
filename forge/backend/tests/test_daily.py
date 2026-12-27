@@ -7,6 +7,7 @@ import pytest
 
 from app.core import state
 from app.core.config import settings
+from app.routers import http
 from app.routers import websocket as ws
 from app.services import daily, profiles
 from app.services.identity import create_play_ticket
@@ -156,3 +157,32 @@ def test_a_streak_waits_for_todays_game(client, monkeypatch):
     on_days(client, monkeypatch, 1, 2)
     streak_on = lambda day: daily.standing(f"2027-01-0{day}", "ana")["streak"]
     assert (streak_on(3), streak_on(4)) == (2, 0)
+
+
+def rescue(client, monkeypatch):
+    async def owner(authorization, user_id):
+        assert user_id == "ana"
+    monkeypatch.setattr(http, "require_owner", owner)
+    return client.post("/daily/rescue-streak", json={"user_id": "ana"})
+
+
+def test_one_missed_day_can_be_got_back(client, monkeypatch):
+    on_days(client, monkeypatch, 1, 2)
+    lost_on = lambda day: daily.standing(f"2027-01-0{day}", "ana")["lost_streak"]
+    assert (lost_on(3), lost_on(4), lost_on(5)) == (0, 2, 0)
+    monkeypatch.setattr(daily, "_now", lambda: datetime(2027, 1, 4, 12, tzinfo=daily._INDIA))
+    back = rescue(client, monkeypatch)
+    assert (back.status_code, back.json()["streak"], back.json()["lost_streak"]) == (200, 2, 0)
+    assert rescue(client, monkeypatch).status_code == 409
+    assert daily.standing("2027-01-05", "ana")["lost_streak"] == 0  # the rescued day isn't a played one
+    over = on_days(client, monkeypatch, 4)
+    assert (over["daily"]["streak"], over["economy"]["Ana"]["streak_bonus"]) == (3, 25)
+
+
+def test_a_streak_cannot_be_got_back_after_playing(client, monkeypatch):
+    on_days(client, monkeypatch, 1, 2, 4)
+    assert rescue(client, monkeypatch).status_code == 409
+
+
+def test_getting_a_streak_back_needs_the_account(client):
+    assert client.post("/daily/rescue-streak", json={"user_id": "ana"}).status_code == 401

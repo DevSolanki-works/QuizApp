@@ -664,7 +664,9 @@ async function _hLoadDaily() {
   if (!today) return;
   document.getElementById('h-daily-days').innerHTML = today.streak
     ? `<svg class="ico c-fire"><use href="#i-fire"/></svg>${today.streak}` : '';
-  if (!today.played) desc.textContent = today.streak ? 'Play to keep it' : 'One try a day';
+  const lost = Daily.lost(today);
+  if (lost) desc.textContent = `Get your ${lost} ${lost === 1 ? 'day' : 'days'} back`;
+  else if (!today.played) desc.textContent = today.streak ? 'Play to keep it' : 'One try a day';
   else desc.textContent = `Next in ${Daily.timeLeft(today.seconds_left)}`;
 }
 

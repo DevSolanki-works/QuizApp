@@ -7,7 +7,8 @@
  * on the device, and doesn't go on the board.
  *
  * Playing on days in a row builds a streak, which the server counts and pays a
- * bonus for. Say "days in a row": in a game, a streak is right answers in a row.
+ * bonus for. Whoever missed one day can get theirs back the day after with an
+ * ad, before playing. Say "days in a row": in a game, a streak is right answers in a row.
  */
 
 const Daily = {
@@ -128,6 +129,11 @@ const Daily = {
     const marks = last?.day === day && last.player === (State.user?.id || '') ? Array.from(last.marks, Boolean) : [];
     const known = marks.length === 10 && marks.filter(Boolean).length === correct;
     return DailyShare.share({ score, correct, streak, marks: known ? marks : undefined });
+  },
+
+  /** The days in a row this player can get back with an ad, or 0. Only the app has ads. */
+  lost(today) {
+    return IS_NATIVE_APP && typeof RewardedAd !== 'undefined' && State.user && today?.lost_streak || 0;
   },
 
   /** A flame that grows with the days in a row. */

@@ -6,7 +6,8 @@ the results are kept in Supabase (supabase/08_daily_challenge.sql), or in memory
 without WALLETS_IN_DATABASE, as in tests and local runs.
 
 A player's streak is their days in a row, counted from those results
-(supabase/09_daily_streak.sql).
+(supabase/09_daily_streak.sql). Whoever missed one day can get theirs back the
+day after, before playing, by watching an ad.
 
 These functions wait on the network, so async code must call them with
 asyncio.to_thread.
@@ -44,9 +45,12 @@ class DailyError(RuntimeError):
 _lock = threading.Lock()
 _loaded: tuple[str, list[Question]] | None = None  # the latest day asked for
 
-# Stand-ins for the two tables.
+_streaks_cleared_on = ""  # the last day clear_ended_streaks() ran
+
+# Stand-ins for the tables.
 _local_questions: dict[str, list[dict[str, Any]]] = {}
 _local_results: dict[str, dict[str, dict[str, Any]]] = {}
+_local_rescues: set[tuple[str, str]] = set()  # (day, player)
 
 
 def _now() -> datetime:
@@ -112,15 +116,58 @@ def _streak(day: str, user_id: str) -> int:
     """Days in a row up to `day`, or up to the day before if they haven't played `day` yet."""
     if settings.WALLETS_IN_DATABASE:
         return _rpc("daily_streak", p_day=day, p_google_id=user_id)
-    played = lambda date: user_id in _local_results.get(date.isoformat(), {})
-    date = datetime.fromisoformat(day).date()
-    if not played(date):
-        date -= timedelta(days=1)
+    kept = lambda date: _played(date, user_id) or (date, user_id) in _local_rescues
+    if not kept(day):
+        day = _before(day)
     streak = 0
-    while played(date):
-        streak += 1
-        date -= timedelta(days=1)
+    while kept(day):
+        streak += _played(day, user_id)
+        day = _before(day)
     return streak
+
+
+def _played(day: str, user_id: str) -> bool:
+    return user_id in _local_results.get(day, {})
+
+
+def _before(day: str, days: int = 1) -> str:
+    return (datetime.fromisoformat(day).date() - timedelta(days=days)).isoformat()
+
+
+def _lost_streak(day: str, user_id: str) -> int:
+    """The streak a player can still get back on `day`: they missed only the day before. Otherwise 0."""
+    if settings.WALLETS_IN_DATABASE:
+        return _rpc("daily_lost_streak", p_day=day, p_google_id=user_id)
+    missed, last = _before(day), _before(day, 2)
+    if (_played(day, user_id) or _played(missed, user_id) or (missed, user_id) in _local_rescues
+            or not _played(last, user_id)):
+        return 0
+    return _streak(last, user_id)
+
+
+def rescue_streak(day: str, user_id: str) -> bool:
+    """Get back the streak a player lost the day before. False if there is none."""
+    if settings.WALLETS_IN_DATABASE:
+        return _rpc("daily_rescue", p_day=day, p_google_id=user_id)
+    if not _lost_streak(day, user_id):
+        return False
+    _local_rescues.add((_before(day), user_id))
+    return True
+
+
+def clear_ended_streaks() -> None:
+    """
+    Once a day, set the ended streaks of the older kind to 0. App versions up to
+    1.8.0 (iPhone 1.1.5) show those in Ranks, and only correct their own player's.
+    """
+    global _streaks_cleared_on
+    if not settings.WALLETS_IN_DATABASE or _streaks_cleared_on == today():
+        return
+    _streaks_cleared_on = today()
+    try:
+        logger.info("Cleared %s ended streaks", _rpc("clear_ended_streaks"))
+    except DailyError:
+        _streaks_cleared_on = ""  # already logged; the next visitor tries again
 
 
 def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
@@ -133,11 +180,13 @@ def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
         rows = [{"rank": scores.index(r["score"]) + 1, "name": uid, "you": uid == user_id, **r} for uid, r in ranked]
         mine = next(({k: row[k] for k in ("rank", "score", "correct")} for row in rows if row["you"]), None)
         found = {"players": len(rows), "top": rows[:10], "mine": mine}
+    streak = _streak(day, user_id) if user_id else 0
     return {
         "day": day,
         "seconds_left": _seconds_left(),
         "coins_per_correct": COINS_PER_CORRECT,
-        "streak": _streak(day, user_id) if user_id else 0,
+        "streak": streak,
+        "lost_streak": _lost_streak(day, user_id) if user_id and not streak else 0,
         "streak_bonuses": [{"days": days, "coins": coins} for days, coins in STREAK_BONUSES.items()],
         **found,
     }

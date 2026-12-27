@@ -12,6 +12,7 @@
   .dc-streak .row { gap: 12px; min-height: 56px; }
   .dc-streak .c-out { color: #B9B7C2; }
   .dc-streak .flame { width: 56px; display: flex; justify-content: center; flex-shrink: 0; }
+  .dc-streak .btn { margin-top: 12px; }
   .dc-goals { display: flex; gap: 8px; margin-top: 10px; }
   .dc-goals > div { flex: 1; min-width: 0; border-radius: 13px; background: var(--paper); padding: 8px 4px; font-weight: 700; font-size: 14px; text-align: center; }
   .dc-goals .amount { display: flex; justify-content: center; font-size: 15px; margin-top: 2px; }
@@ -45,6 +46,7 @@
 
 <script>
 let _dcToday = null;
+let _dcAdWatched = false;  // an ad seen for a streak that isn't back yet
 let _dcShown = 0;  // tells an answer for an earlier visit from the current one
 
 async function onDailyShow() {
@@ -106,6 +108,15 @@ function _dcStreak(today) {
   const bonuses = today?.streak_bonuses;  // missing on an older server
   card.style.display = State.user && bonuses ? '' : 'none';
   if (!State.user || !bonuses) return;
+  const lost = Daily.lost(today);
+  if (lost) {
+    const days = `${lost} ${lost === 1 ? 'day' : 'days'}`;
+    card.innerHTML = `
+      <div class="row"><span class="flame">${Daily.flame(0)}</span>
+        <div class="grow"><h2>You missed a day</h2><p class="small muted">Get your ${days} back before you play. You can only do it today.</p></div></div>
+      <button class="btn" id="dc-rescue" onclick="dcRescue()"><svg class="ico"><use href="#i-video"/></svg>${_dcAdWatched ? 'Get' : 'Watch an ad to get'} ${lost === 1 ? 'it' : 'them'} back</button>`;
+    return;
+  }
   const { streak } = today;
   const next = bonuses.find(({ days }) => days > streak);
   const left = next && next.days - streak;
@@ -120,6 +131,32 @@ function _dcStreak(today) {
       <div class="${streak >= days ? 'done' : ''}">${days} days
         <span class="amount"><svg class="ico ${streak >= days ? 'c-green' : 'c-coin'}"><use href="#i-${streak >= days ? 'done' : 'coin'}"/></svg>${coins}</span></div>`).join('')}
     </div>`;
+}
+
+async function dcRescue() {
+  Sound.click();
+  const visit = _dcShown;
+  const button = document.getElementById('dc-rescue');
+  const play = document.getElementById('dc-play');  // playing first would end the offer
+  button.disabled = play.disabled = true;
+  button.textContent = _dcAdWatched ? 'Getting your days back…' : 'Loading the ad…';
+  try {
+    _dcAdWatched = _dcAdWatched || await RewardedAd.show();
+    if (!_dcAdWatched) {
+      Toast.error('The ad did not finish, so your days are not back.');
+      return;
+    }
+    const today = await API.rescueDailyStreak(State.user.id);
+    _dcAdWatched = false;
+    Analytics.track('ad_reward_granted', { trigger: 'streak_rescue', amount: 1 });
+    Sound.reward();
+    Toast.success(`Your ${today.streak === 1 ? '1 day is' : `${today.streak} days in a row are`} back. Play today to keep going.`);
+  } catch (e) {
+    console.error('[Daily] Could not get the streak back:', e);
+    Toast.error('Could not get your days back. Try again, no second ad needed.');
+  } finally {
+    if (visit === _dcShown) onDailyShow();
+  }
 }
 
 function _dcOrdinal(n) {

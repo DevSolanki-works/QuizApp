@@ -244,7 +244,24 @@ def test_the_daily_challenge_is_kept_and_counts_once(db, monkeypatch):
     assert daily.standing("2027-01-02", "ana")["streak"] == 1
     assert daily.save_result("2027-01-02", "ana", 5000, 8) == 2
     assert daily.standing("2027-01-04", "ana")["streak"] == 0
+    assert daily.standing("2027-01-04", "ana")["lost_streak"] == 2
+    assert [daily.rescue_streak("2027-01-04", "ana") for _ in range(2)] == [True, False]
+    assert daily.standing("2027-01-04", "ana")["streak"] == 2
     found = daily.standing("2027-01-01", "ana")
     assert found["mine"] == {"rank": 1, "score": 5000, "correct": 8}
     assert found["top"] == [{"rank": 1, "name": "Ana", "score": 5000, "correct": 8, "you": True}]
     assert as_app(url, "GET", "daily_challenges").status_code in (401, 403)
+    assert as_app(url, "GET", "daily_rescues").status_code in (401, 403)
+
+
+def test_ended_streaks_of_the_older_kind_are_cleared_once_a_day(db, monkeypatch):
+    _, sql = db
+    streak = "select daily_streak from public.leaderboard where google_id = 'ana'"
+    old = "update public.leaderboard set daily_streak = 9, last_played_date = '2026-01-01' where google_id = 'ana'"
+    monkeypatch.setattr(daily, "_streaks_cleared_on", "")
+    sql(old)
+    daily.clear_ended_streaks()
+    assert sql(streak) == "0"
+    sql(old)
+    daily.clear_ended_streaks()
+    assert sql(streak) == "9"
