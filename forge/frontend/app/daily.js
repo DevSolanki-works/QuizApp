@@ -7,8 +7,7 @@
  * on the device, and doesn't go on the board.
  *
  * Playing on days in a row builds a streak, which the server counts and pays a
- * bonus for. This is not the older "daily streak" (Profile, Ranks), which any
- * game keeps going and the app counts: say "days in a row" for this one.
+ * bonus for. Say "days in a row": in a game, a streak is right answers in a row.
  */
 
 const Daily = {
@@ -40,6 +39,7 @@ const Daily = {
       } else {
         today.played = !!today.mine;
       }
+      DailyReminder.update(today);
       return today;
     } catch (e) {
       console.warn('[Daily] Could not load:', e);
@@ -114,6 +114,7 @@ const Daily = {
     const guest = this._guestTry();
     if (!State.user && guest) this._saveGuestTry({ day: guest.day, score, correct });
     const day = State.user ? State.resultStats?.daily?.day : guest?.day;
+    if (day) DailyReminder.update({ day, played: true, streak: State.user ? State.resultStats.daily.streak : 0 });
     try {
       localStorage.setItem(this._LAST_KEY, JSON.stringify({ day, player: State.user?.id || '', marks: this._marks }));
     } catch (_) {}

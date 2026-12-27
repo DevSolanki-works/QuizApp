@@ -1,6 +1,6 @@
 <!--
   HOME — pick a topic by its cover, or play with friends.
-  Pop-ups that live here: join a room, sign in, tickets, streak saver.
+  Pop-ups that live here: join a room, sign in, tickets.
 -->
 <style>
   .h-money { display: flex; align-items: center; gap: 14px; font-size: 16px; }
@@ -35,8 +35,6 @@
   .h-once .amount { gap: 2px; }
   .h-once .amount .ico { font-size: 17px; }
   .h-once small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
-  .h-streak { display: none; width: 100%; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; margin-bottom: 8px; background: var(--yellow-soft); font-weight: 700; text-align: left; }
-  .h-streak .ico:first-child { font-size: 24px; }
 
   /* Room code boxes: one real input under four drawn boxes */
   .h-code { position: relative; display: flex; gap: 10px; }
@@ -88,12 +86,6 @@
   </div>
 
   <div class="page-body">
-    <button class="card h-streak" id="h-streak-alert" onclick="hOpenStreakSaverModal()">
-      <svg class="ico c-fire"><use href="#i-fire"/></svg>
-      <span class="grow">Your <span id="h-streak-alert-count">0</span>-day streak ends tonight</span>
-      <svg class="ico"><use href="#i-next"/></svg>
-    </button>
-
     <div class="h-title">
       <h1>Pick a deck</h1>
       <button id="h-see-all" onclick="hStartSolo()">See all 10</button>
@@ -150,23 +142,12 @@
     <div class="list sheet-list">
       <div><svg class="ico c-coin"><use href="#i-coin"/></svg><span>Keep your coins and trophies on all your devices</span></div>
       <div><svg class="ico c-ticket"><use href="#i-ticket"/></svg><span>Make a quiz on any topic, free once a day</span></div>
-      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Build a daily streak and collect daily rewards</span></div>
+      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Play the daily challenge every day for bonus coins</span></div>
       <div><svg class="ico c-green"><use href="#i-globe"/></svg><span>Play ranked duels and climb the world ranks</span></div>
     </div>
     <!-- Web: Google's own button. App: our buttons, see _hRenderSigninButton() -->
     <div id="h-google-btn-container"></div>
     <button class="btn-text" onclick="hCloseSigninModal()">Maybe later</button>
-  </div>
-</div>
-
-<!-- STREAK SAVER -->
-<div class="sheet-back" id="h-streak-modal" onclick="hCloseStreakSaverModal(event)">
-  <div class="sheet has-block" onclick="event.stopPropagation()">
-    <span class="on-edge" id="h-streak-block"></span>
-    <h1>Save your streak</h1>
-    <p class="sheet-text">Watch a short ad to keep your <span id="h-streak-modal-count">0</span>-day streak. You don't need to play today.</p>
-    <button class="btn" id="h-ss-btn" onclick="hSaveStreak()"></button>
-    <button class="btn-text" onclick="hCloseStreakSaverModal()">Maybe later</button>
   </div>
 </div>
 
@@ -196,8 +177,6 @@ document.getElementById('h-covers').innerHTML = HOME_COVERS.map((topic) =>
   `<button data-topic="${_escHtml(topic)}" onclick="hStartSolo(this.dataset.topic)">${Art.cover(topic)}</button>`).join('');
 document.getElementById('h-join-block').innerHTML   = Art.block('yellow', 'wink', 72);
 document.getElementById('h-signin-block').innerHTML = Art.block('green', 'happy', 72);
-document.getElementById('h-streak-block').innerHTML = Art.block('orange', 'wow', 72);
-const STREAK_SAVE_LABEL = '<svg class="ico"><use href="#i-video"/></svg>Watch an ad to save it';
 
 function onHomeShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
@@ -514,21 +493,11 @@ function _hRenderCurrency() {
   show('h-tickets', State.user.tickets_today);
 }
 
-/* ── DAILY CHALLENGE, STREAK AND BALANCES (async) ─────────── */
+/* ── DAILY CHALLENGE AND BALANCES (async) ─────────────────── */
 
 async function _hLoadStats() {
   _hLoadDaily();
-  document.getElementById('h-streak-alert').style.display = 'none';
   if (!State.user?.id) return;
-
-  if (typeof lbGetDailyStreak === 'function') {
-    try {
-      const { streak, lastPlayedDate } = await lbGetDailyStreak(State.user.id);
-      State._homeStreak = streak;
-      State._homeLastPlayedDate = lastPlayedDate;
-      _hCheckStreakSaver();
-    } catch (_) {}
-  }
 
   // The shared, de-duplicated profile refresh, so this never races the
   // daily-reward check's or boot's own profile reads.
@@ -783,95 +752,6 @@ async function hJoinRoomConfirm() {
   } finally {
     if (btn) { btn.textContent = 'Join'; btn.disabled = false; }
   }
-}
-
-/* ── STREAK SAVER ─────────────────────────────────────────── */
-
-let _streakSaverUsed = false;
-
-function _hCheckStreakSaver() {
-  const alert = document.getElementById('h-streak-alert');
-  const today = _todayDateString();
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  const yesterday = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-
-  const alreadyPlayedToday = State._homeLastPlayedDate === today;
-  // Only genuinely "at risk" (and therefore savable) if the last played
-  // date is EXACTLY yesterday — one missed day, streak still intact until
-  // midnight. If it's older than that, the streak has already broken and
-  // showing a "save" option would be misleading: watching the ad would
-  // still reset it to 1 regardless, since lbUpdateDailyStreak() correctly
-  // treats a 2+ day gap as a genuine break, not something an ad can undo.
-  const isGenuinelyAtRisk = State._homeLastPlayedDate === yesterday;
-  const hasStreakWorthSaving = (State._homeStreak || 0) >= 1;
-  const isAfter6pm = new Date().getHours() >= 18;
-  const canShow = State.user && !alreadyPlayedToday && isGenuinelyAtRisk && hasStreakWorthSaving
-    && isAfter6pm && !_streakSaverUsed
-    && typeof RewardedAd !== 'undefined' && window.Capacitor?.isNativePlatform?.();
-
-  document.getElementById('h-streak-alert-count').textContent = State._homeStreak || 0;
-  alert.style.display = canShow ? 'flex' : 'none';
-  State._streakSaverEligible = canShow;
-}
-
-function hOpenStreakSaverModal() {
-  if (!State._streakSaverEligible) return;
-  Sound.click();
-  const countEl = document.getElementById('h-streak-modal-count');
-  if (countEl) countEl.textContent = State._homeStreak || 0;
-  const btn = document.getElementById('h-ss-btn');
-  btn.disabled = false;
-  btn.innerHTML = STREAK_SAVE_LABEL;
-  const modal = document.getElementById('h-streak-modal');
-  if (modal) modal.style.display = 'flex';
-}
-
-function hCloseStreakSaverModal(e) {
-  if (e && e.target !== document.getElementById('h-streak-modal')) return;
-  const modal = document.getElementById('h-streak-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-async function hSaveStreak() {
-  if (_streakSaverUsed || !State.user?.id) return;
-  const btn = document.getElementById('h-ss-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Loading the ad…'; }
-
-  const watched = await RewardedAd.show();
-  if (!watched) {
-    Toast.error('The ad did not finish, so your streak is not saved.');
-    if (btn) { btn.disabled = false; btn.innerHTML = STREAK_SAVE_LABEL; }
-    return;
-  }
-
-  _streakSaverUsed = true;
-  try {
-    const newStreak = await lbUpdateDailyStreak(State.user.id);
-    if (newStreak !== null) {
-      State._homeStreak = newStreak;
-      State._homeLastPlayedDate = _todayDateString();
-      hCloseStreakSaverModal();
-      document.getElementById('h-streak-alert').style.display = 'none';
-      if (typeof Analytics !== 'undefined') {
-        Analytics.track('ad_reward_granted', { trigger: 'streak_saver', amount: 1 });
-      }
-      Toast.success(`Your ${newStreak}-day streak is safe.`);
-      Sound.reward();
-    } else {
-      throw new Error('Streak update returned null');
-    }
-  } catch (e) {
-    console.error('[StreakSaver] Update failed:', e);
-    Toast.error('Ad completed, but saving your streak failed. Try again.');
-    _streakSaverUsed = false;
-    if (btn) { btn.disabled = false; btn.innerHTML = STREAK_SAVE_LABEL; }
-  }
-}
-
-function _todayDateString() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
 function hGoShop() { Sound.click(); goTo('shop'); }

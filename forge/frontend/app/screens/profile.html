@@ -1,6 +1,6 @@
 <!--
-  PROFILE — name, trophy rank and how far to the next one, balances, streak,
-  solo win rate and duel record (kept on this device, real rivals only).
+  PROFILE — name, trophy rank and how far to the next one, balances, days in
+  a row at the daily challenge, solo win rate and duel record (kept on this device, real rivals only).
   Signed-out visitors go Home with the sign-in sheet open.
 -->
 <style>
@@ -34,7 +34,7 @@
     <div class="pf-stats">
       <div class="card row"><svg class="ico c-coin"><use href="#i-coin"/></svg><div class="grow"><div class="big" id="pf-coins">0</div><div class="small muted">Coins</div></div></div>
       <div class="card row"><svg class="ico c-trophy"><use href="#i-trophy"/></svg><div class="grow"><div class="big" id="pf-trophies">0</div><div class="small muted">Trophies</div></div></div>
-      <div class="card row"><svg class="ico c-fire"><use href="#i-fire"/></svg><div class="grow"><div class="big" id="pf-streak">0</div><div class="small muted">Day streak</div></div></div>
+      <div class="card row"><svg class="ico c-fire"><use href="#i-fire"/></svg><div class="grow"><div class="big" id="pf-streak">0</div><div class="small muted">Days in a row</div></div></div>
       <div class="card row"><svg class="ico c-ticket"><use href="#i-ticket"/></svg><div class="grow"><div class="big" id="pf-tickets">0</div><div class="small muted">Tickets</div></div></div>
       <div class="card row"><svg class="ico c-green"><use href="#i-target"/></svg><div class="grow"><div class="big" id="pf-winrate">0</div><div class="small muted">Solo win rate</div></div></div>
       <div class="card row"><svg class="ico c-purple"><use href="#i-games"/></svg><div class="grow"><div class="big" id="pf-played">0</div><div class="small muted">Games played</div></div></div>
@@ -62,7 +62,8 @@ function onProfileShow() {
   set('pf-coins', amount(u.coins));
   set('pf-trophies', amount(u.trophies));
   set('pf-tickets', amount(u.tickets_today));
-  set('pf-streak', String(State._homeStreak ?? 0));
+  set('pf-streak', '–');
+  Daily.load().then((today) => { if (today?.streak != null) set('pf-streak', today.streak); });
 
   const wins = stored('forge_stat_wins'), played = stored('forge_stat_played');
   set('pf-winrate', played > 0 ? Math.round((wins / played) * 100) + '%' : '–');

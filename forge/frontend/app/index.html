@@ -91,6 +91,7 @@
   <script src="review.js"></script>
   <script src="daily.js"></script>
   <script src="daily-share.js"></script>
+  <script src="daily-reminder.js"></script>
 
 </head>
 <body>
@@ -167,7 +168,7 @@
     <div class="sheet" onclick="event.stopPropagation()">
       <h1>Get a nudge when it matters?</h1>
       <div class="list sheet-list">
-        <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>A reminder before you lose your daily streak</span></div>
+        <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>One reminder a day about the daily challenge</span></div>
         <div><svg class="ico c-trophy"><use href="#i-gift"/></svg><span>A note when your daily reward is waiting</span></div>
       </div>
       <button class="btn" onclick="_notifRequestPermission()">Allow notifications</button>
@@ -1234,122 +1235,6 @@ function _notifModalBgClick(e) {
 }
 
 /* ══════════════════════════════════════════════════════════
-   STREAK NOTIFICATIONS — rewritten
-   Schedules 4 daily reminders: 8am, 1pm, 6pm, 10pm.
-   All 4 are cancelled when the player completes a game,
-   then rescheduled for the next morning.
-   IDs: 1001 (8am), 1002 (1pm), 1003 (6pm), 1004 (10pm)
-   ══════════════════════════════════════════════════════════ */
-const StreakNotif = {
-  // [id, hour, minute]
-  SLOTS: [
-    [1001, 8,  0],
-    [1002, 13, 0],
-    [1003, 18, 0],
-    [1004, 22, 0],
-  ],
-
-  async _getPlugin() {
-    const plugin = window.Capacitor?.Plugins?.LocalNotifications;
-    if (!plugin) return null;
-    // Check permission — don't request here (that's handled by the boot flow)
-    try {
-      const { display } = await plugin.checkPermissions();
-      return display === 'granted' ? plugin : null;
-    } catch (_) {
-      return null;
-    }
-  },
-
-  /** Records that today's game is done, so today's reminders stay off. */
-  async markPlayedToday() {
-    try { localStorage.setItem('forge_last_played_day', _drTodayStr()); } catch (_) {}
-    await this.schedule();
-  },
-
-  /** Cancel every scheduled streak reminder, today's and tomorrow's. */
-  async cancel() {
-    try {
-      const plugin = window.Capacitor?.Plugins?.LocalNotifications;
-      if (!plugin) return;
-      await plugin.cancel({
-        notifications: this.SLOTS.flatMap(([id]) => [{ id }, { id: id + 1000 }]),
-      });
-    } catch (_) {}
-  },
-
-  /**
-   * Schedule remaining reminders for today + tomorrow's full set.
-   * Skips today's slots that have passed, and all of them once the player
-   * has finished a game today. Call: after game over and on app resume.
-   */
-  async schedule() {
-    try {
-      const settings = JSON.parse(localStorage.getItem('forge_settings_v1') || '{}');
-      if (!settings['streak-notif']) return;
-      if (!State.user) return;
-
-      const plugin = await this._getPlugin();
-      if (!plugin) return;
-
-      await this.cancel();   // clear stale ones first
-
-      const streakCount = State._homeStreak || 1;
-      const now         = new Date();
-      const playedToday = localStorage.getItem('forge_last_played_day') === _drTodayStr();
-      const notifications = [];
-
-      // Today's remaining slots
-      for (const [id, hour, min] of playedToday ? [] : this.SLOTS) {
-        const fire = new Date();
-        fire.setHours(hour, min, 0, 0);
-        if (fire > now) {
-          notifications.push({
-            id,
-            title: 'Keep your streak',
-            body : `You haven't played today. Keep your ${streakCount}-day streak alive!`,
-            schedule: { at: fire, allowWhileIdle: true },
-            sound: null,
-            smallIcon: 'ic_stat_forge',
-            actionTypeId: '',
-            extra: null,
-          });
-        }
-      }
-
-      // Tomorrow's full set (always schedule these so something fires
-      // even if today's remaining slots are all in the past)
-      for (const [id, hour, min] of this.SLOTS) {
-        const fire = new Date();
-        fire.setDate(fire.getDate() + 1);
-        fire.setHours(hour, min, 0, 0);
-        // Use IDs 2001-2004 for tomorrow to avoid collision
-        const tomorrowId = id + 1000;
-        notifications.push({
-          id: tomorrowId,
-          title: 'Don\'t lose your streak',
-          body : `Play today to keep your ${streakCount}-day streak going!`,
-          schedule: { at: fire, allowWhileIdle: true },
-          sound: null,
-          smallIcon: 'ic_stat_forge',
-          actionTypeId: '',
-          extra: null,
-        });
-      }
-
-      if (notifications.length) {
-        await plugin.schedule({ notifications });
-        console.log(`[StreakNotif] Scheduled ${notifications.length} reminders`);
-      }
-    } catch (e) {
-      console.warn('[StreakNotif] Schedule failed:', e);
-    }
-  },
-};
-
-window.StreakNotif = StreakNotif;
-
-/* ══════════════════════════════════════════════════════════
    DAILY REWARD CHECK
    Called from onHomeShow — shows reward screen if unclaimed.
 
@@ -1414,7 +1299,7 @@ async function checkAndShowDailyReward() {
 
   document.addEventListener('resume', () => {
     Sound.resume();
-    StreakNotif.schedule();
+    DailyReminder.refresh();
     if (typeof AppUpdate !== 'undefined') AppUpdate.checkAndPrompt().catch(() => {});
     // No manual refresh call needed here anymore — Supabase's own
     // onAuthStateChange listener (wired in _watchSupabaseSession)
