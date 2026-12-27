@@ -189,7 +189,11 @@ function _iWonThisGame() {
    tracked by _adWatched. */
 async function resultsBackToHome() {
   Sound.click();
-  if (State.playMode === 'duel') ['DUEL_REMATCH_UPDATE','DUEL_TOPIC_PICK','DUEL_REACTION'].forEach(t => WS.off(t));
+  if (State.playMode === 'duel') {
+    _duelResultsUnbind();
+    // Leave before the ad, so the rival isn't kept waiting for a rematch.
+    if (State.ws) { State.ws.close(); State.ws = null; }
+  }
   if (!_adWatched && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
     try {
       const shown = await Interstitial.show();
@@ -555,6 +559,19 @@ function _duelResultsBind() {
   btn.disabled = !alive;
   btn.textContent = alive ? 'Rematch' : 'Your rival left';
 
+  WS.on('DUEL_RIVAL_LEFT', () => {
+    note.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Your rival left';
+  });
+  WS.on('ERROR', (d) => {
+    // The rematch didn't happen, e.g. not enough coins: let them ask again.
+    Toast.error(d?.message || 'The rematch could not start.');
+    _duelRematchAsked = false;
+    btn.disabled = false;
+    btn.textContent = 'Rematch';
+  });
+
   WS.on('DUEL_REMATCH_UPDATE', (d) => {
     const votes = d.votes || [];
     if (votes.length === 1 && !votes.includes(State.playerName)) {
@@ -563,7 +580,7 @@ function _duelResultsBind() {
   });
   WS.on('DUEL_TOPIC_PICK', (d) => {
     // Rematch accepted by both — route back through the duel screen's pick UI.
-    WS.off('DUEL_REMATCH_UPDATE'); WS.off('DUEL_TOPIC_PICK'); WS.off('DUEL_REACTION');
+    _duelResultsUnbind();
     State._duelRematchPick = true;
     State._duelPickOptions = d.options || [];
     State.scores = {};
@@ -573,6 +590,10 @@ function _duelResultsBind() {
     if (!d || d.from === State.playerName) return;
     Art.floatReaction(d.emoji, d.from, false);
   });
+}
+
+function _duelResultsUnbind() {
+  ['DUEL_REMATCH_UPDATE', 'DUEL_TOPIC_PICK', 'DUEL_REACTION', 'DUEL_RIVAL_LEFT', 'ERROR'].forEach(t => WS.off(t));
 }
 
 function duelRequestRematch() {
