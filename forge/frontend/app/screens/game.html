@@ -724,6 +724,7 @@ function _onAnswerReveal(data) {
   const correctIdx = data.correct_index;
   const isCorrect  = _chosenIndex === correctIdx;
   const didAnswer  = _chosenIndex !== null;
+  if (Daily.isOn()) Daily.mark(_qIndex, isCorrect);
 
   // Update local streak from server source-of-truth
   const serverStreak = (data.streaks && data.streaks[State.playerName]) ?? _myStreak;

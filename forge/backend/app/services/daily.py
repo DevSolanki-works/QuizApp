@@ -5,6 +5,9 @@ The questions come from the Quick Picks bank, so a day costs nothing. They and
 the results are kept in Supabase (supabase/08_daily_challenge.sql), or in memory
 without WALLETS_IN_DATABASE, as in tests and local runs.
 
+A player's streak is their days in a row, counted from those results
+(supabase/09_daily_streak.sql).
+
 These functions wait on the network, so async code must call them with
 asyncio.to_thread.
 """
@@ -28,6 +31,7 @@ logger = logging.getLogger(__name__)
 TOPIC = "Daily Challenge"
 QUESTION_COUNT = 10
 COINS_PER_CORRECT = 2
+STREAK_BONUSES = {3: 25, 7: 75, 30: 300}  # days in a row: coins, once per run of days
 _AVOID_DAYS = 60  # matches daily_questions() in the SQL
 # A new challenge starts at midnight in India, where most players are.
 _INDIA = timezone(timedelta(hours=5, minutes=30))
@@ -93,19 +97,34 @@ def questions(day: str) -> list[Question]:
         return _loaded[1]
 
 
-def save_result(day: str, user_id: str, score: int, correct: int) -> bool:
-    """Save a player's result. False if they already had one for that day."""
+def save_result(day: str, user_id: str, score: int, correct: int) -> int | None:
+    """Save a player's result. Returns their streak, or None if they already had one for that day."""
     if settings.WALLETS_IN_DATABASE:
-        return bool(_rpc("daily_finish", p_day=day, p_google_id=user_id, p_score=score, p_correct=correct))
+        return _rpc("daily_save", p_day=day, p_google_id=user_id, p_score=score, p_correct=correct)
     results = _local_results.setdefault(day, {})
     if user_id in results:
-        return False
+        return None
     results[user_id] = {"score": score, "correct": correct}
-    return True
+    return _streak(day, user_id)
+
+
+def _streak(day: str, user_id: str) -> int:
+    """Days in a row up to `day`, or up to the day before if they haven't played `day` yet."""
+    if settings.WALLETS_IN_DATABASE:
+        return _rpc("daily_streak", p_day=day, p_google_id=user_id)
+    played = lambda date: user_id in _local_results.get(date.isoformat(), {})
+    date = datetime.fromisoformat(day).date()
+    if not played(date):
+        date -= timedelta(days=1)
+    streak = 0
+    while played(date):
+        streak += 1
+        date -= timedelta(days=1)
+    return streak
 
 
 def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
-    """How a day stands: players so far, the top ten, and this player's own result."""
+    """How a day stands: players so far, the top ten, and this player's own result and streak."""
     if settings.WALLETS_IN_DATABASE:
         found = _rpc("daily_standing", p_day=day, p_google_id=user_id)
     else:
@@ -118,5 +137,7 @@ def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
         "day": day,
         "seconds_left": _seconds_left(),
         "coins_per_correct": COINS_PER_CORRECT,
+        "streak": _streak(day, user_id) if user_id else 0,
+        "streak_bonuses": [{"days": days, "coins": coins} for days, coins in STREAK_BONUSES.items()],
         **found,
     }

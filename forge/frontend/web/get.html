@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- The link on shared daily challenge scores: /get (see vercel.json). Phones go straight to their store. -->
+  <title>Get Forge, the live trivia game</title>
+  <meta name="description" content="Ten new questions every day, the same for everyone. Can you beat your friends?" />
+  <meta name="theme-color" content="#13235B" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Forge daily challenge" />
+  <meta property="og:description" content="Ten new questions every day, the same for everyone. Free on iPhone and Android." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; min-height: 100dvh;
+      display: flex; align-items: center; justify-content: center;
+      padding: 32px 20px;
+      background: #13235B; color: #fff;
+      font: 600 18px/1.45 'Bricolage Grotesque', system-ui, sans-serif;
+      text-align: center;
+    }
+    main { width: 100%; max-width: 380px; }
+    .logo { font-size: 26px; font-weight: 800; color: #fff; text-decoration: none; }
+    h1 { font-size: 42px; font-weight: 800; line-height: 1.05; letter-spacing: -1px; color: #FFD9A0; margin: 32px 0 14px; }
+    p { margin-bottom: 30px; }
+    .btn {
+      display: block; padding: 16px; border-radius: 20px; margin-bottom: 18px;
+      font-weight: 800; text-decoration: none;
+      background: #FFC22E; color: #1B1A1D; box-shadow: 0 6px 0 #CF9408;
+    }
+    .btn:focus-visible, .logo:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="logo" href="/">Forge</a>
+    <h1>Can you beat your friend?</h1>
+    <p>Ten new questions every day, the same for everyone. Forge is free.</p>
+    <a class="btn" id="ios" href="https://apps.apple.com/app/id6798197821">Get it on the App Store</a>
+    <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge">Get it on Google Play</a>
+  </main>
+  <script>
+    (function () {
+      // iPads call themselves Macs, but Macs have no touch screen.
+      var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var store = /Android/i.test(navigator.userAgent) ? 'android' : isIOS ? 'ios' : '';
+      if (store) location.replace(document.getElementById(store).href);
+    })();
+  </script>
+</body>
+</html>

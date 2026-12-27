@@ -449,14 +449,14 @@ def _pot_winners(room, final_scores: dict[str, int]) -> list[str]:
     return stayed or payers
 
 
-async def _save_daily_result(room, player: Player) -> bool:
-    """Put a finished daily challenge on the day's board. False if it doesn't count."""
+async def _save_daily_result(room, player: Player) -> int | None:
+    """Put a finished daily challenge on the day's board. Returns the streak, or None if it doesn't count."""
     try:
         return await asyncio.to_thread(
             daily.save_result, room.daily_day, player.user_id, player.score, player.correct_answers
         )
     except daily.DailyError:
-        return False
+        return None
 
 
 async def _daily_standing(room) -> dict[str, Any] | None:
@@ -485,13 +485,17 @@ async def _finalize_economy(
                 continue
             correct = int(correct_answers.get(name, 0))
             coins_delta, trophies_delta = solo_rewards(correct)
+            streak_bonus = 0
             if room.daily_day:
                 coins_delta = float(correct * daily.COINS_PER_CORRECT)
-                if not await _save_daily_result(room, player):
+                streak = await _save_daily_result(room, player)
+                if streak is None:
                     continue
+                streak_bonus = daily.STREAK_BONUSES.get(streak, 0)
             deltas_to_apply[player.user_id] = {
                 "coins_delta":    coins_delta,
                 "trophies_delta": trophies_delta,
+                "streak_bonus":   streak_bonus,  # paid on top; an ad doesn't double it
                 "ad_bonus":       coins_delta,  # "2x coins" on the results screen
                 "player_name":    name,
             }
@@ -591,7 +595,8 @@ async def _finalize_economy(
         results = await asyncio.gather(
             *(
                 asyncio.to_thread(
-                    apply_delta, uid, info["coins_delta"], info["trophies_delta"], info.get("ad_bonus", 0)
+                    apply_delta, uid, info["coins_delta"] + info.get("streak_bonus", 0),
+                    info["trophies_delta"], info.get("ad_bonus", 0),
                 )
                 for uid, info in deltas_to_apply.items()
             ),
@@ -602,12 +607,13 @@ async def _finalize_economy(
             if isinstance(profile_after, BaseException):
                 logger.error(
                     "Payout of %s coins, %s trophies to '%s' failed in room '%s': %r",
-                    info["coins_delta"], info["trophies_delta"], name, room.code, profile_after,
+                    info["coins_delta"] + info.get("streak_bonus", 0), info["trophies_delta"], name, room.code, profile_after,
                 )
                 continue
             if room.play_mode == PlayMode.SOLO:
                 economy[name] = {
                     "coins_delta":    info["coins_delta"],
+                    "streak_bonus":   info["streak_bonus"],
                     "trophies_delta": profile_after["trophies_delta"],
                     "coins":          profile_after["coins"],
                     "trophies":       profile_after["trophies"],

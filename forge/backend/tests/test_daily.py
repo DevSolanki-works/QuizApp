@@ -1,13 +1,14 @@
 """The daily challenge: same questions for everyone, one try, coins per right answer."""
 
 import time
+from datetime import datetime
 
 import pytest
 
 from app.core import state
 from app.core.config import settings
 from app.routers import websocket as ws
-from app.services import profiles
+from app.services import daily, profiles
 from app.services.identity import create_play_ticket
 from tests.test_game_rooms import until
 
@@ -124,3 +125,34 @@ def test_it_can_be_switched_off(client, monkeypatch):
     monkeypatch.setattr(settings, "DAILY_CHALLENGE", False)
     assert client.get("/daily").status_code == 404
     assert client.post("/rooms/create", json={"host_name": "Ana", "daily": True}).status_code == 404
+
+
+def on_days(client, monkeypatch, *days, right=1):
+    """Play on these days in turn. Returns the last game's results."""
+    for day in days:
+        monkeypatch.setattr(daily, "_now", lambda day=day: datetime(2027, 1, day, 12, tzinfo=daily._INDIA))
+        state.rooms.clear()
+        _, over = play(client, "Ana", "ana", right=right)
+    return over
+
+
+def test_days_in_a_row_pay_a_bonus(client, monkeypatch):
+    over = on_days(client, monkeypatch, 1, 2)
+    assert over["daily"]["streak"] == 2 and over["economy"]["Ana"]["streak_bonus"] == 0
+    over = on_days(client, monkeypatch, 3)
+    assert over["daily"]["streak"] == 3
+    assert (over["economy"]["Ana"]["coins_delta"], over["economy"]["Ana"]["streak_bonus"]) == (2, 25)
+    assert profiles.get_profile("ana")["coins"] == over["economy"]["Ana"]["coins"] == 200 + 3 * 2 + 25
+    # An ad doubles what the game earned, not the bonus.
+    assert profiles.claim_ad_bonus("ana", 500)["coins"] == 200 + 3 * 2 + 25 + 2
+    assert on_days(client, monkeypatch, 4)["economy"]["Ana"]["streak_bonus"] == 0
+
+
+def test_a_missed_day_ends_the_streak(client, monkeypatch):
+    assert on_days(client, monkeypatch, 1, 2, 4)["daily"]["streak"] == 1
+
+
+def test_a_streak_waits_for_todays_game(client, monkeypatch):
+    on_days(client, monkeypatch, 1, 2)
+    streak_on = lambda day: daily.standing(f"2027-01-0{day}", "ana")["streak"]
+    assert (streak_on(3), streak_on(4)) == (2, 0)
