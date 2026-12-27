@@ -1096,7 +1096,7 @@ const WS = {
 
       const inActiveSession =
         State.roomCode && State.playerName &&
-        (State.currentScreen === 'game' || State.currentScreen === 'lobby');
+        ['game', 'lobby', 'duel'].includes(State.currentScreen);
 
       const shouldRetry =
         !this._manualClose &&
