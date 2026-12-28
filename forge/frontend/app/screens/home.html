@@ -193,6 +193,8 @@ function onHomeShow() {
     try { return localStorage.getItem('forge_show_mode_highlight') === '1'; }
     catch (_) { return false; }
   })();
+  // First, because a friend's link also keeps the daily reward away
+  if (!tutorialPending && !State._inTutorial) Friends.onHome();
   const skipDailyRewardOnce = !!State._skipDailyRewardOnce;
   if (skipDailyRewardOnce) State._skipDailyRewardOnce = false;
   if (!tutorialPending && !State._inTutorial && !skipDailyRewardOnce) {
@@ -578,11 +580,7 @@ function _hRenderSigninButton() {
         client_id: GOOGLE_CLIENT_ID,
         callback: async (response) => {
           await handleGoogleLogin(response);
-          _hDismissSigninModal();
-          _hRenderProfile();
-          _hRenderNavProfile();
-          _hRenderCurrency();
-          _hLoadStats();
+          hSignedIn();
         },
       });
       google.accounts.id.renderButton(
@@ -596,6 +594,16 @@ function _hRenderSigninButton() {
 }
 
 /* ── PROFILE AND SIGN-OUT ─────────────────────────────────── */
+
+/** Show the account that just signed in on this screen. */
+function hSignedIn() {
+  _hDismissSigninModal();
+  _hRenderProfile();
+  _hRenderNavProfile();
+  _hRenderCurrency();
+  _hLoadStats();
+  Friends.onHome();
+}
 
 function hSignOut() {
   Sound.click();

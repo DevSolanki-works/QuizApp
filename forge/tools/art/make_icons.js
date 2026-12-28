@@ -29,7 +29,7 @@ const UI = {
   lock: ['lock-simple'], unlock: ['lock-simple-open'], warning: ['warning-circle'], info: ['info'],
   help: ['question'], download: ['download-simple'], globe: ['globe-hemisphere-east'], heart: ['heart'],
   shield: ['shield-check'], shuffle: ['shuffle', 'bold'], lightning: ['lightning'], pencil: ['pencil-simple'],
-  star: ['star'], leave: ['sign-out', 'bold'], mail: ['envelope-simple'], file: ['file-text'],
+  star: ['star'], leave: ['sign-out', 'bold'], mail: ['envelope-simple'], file: ['file-text'], 'add-friend': ['user-plus'],
 };
 
 const COVER = [

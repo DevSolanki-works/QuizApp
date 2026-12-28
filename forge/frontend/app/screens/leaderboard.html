@@ -1,7 +1,7 @@
 <!--
-  RANKS — the world's top 50 by coins or trophies, read from Supabase
-  when a tab is opened. Top three on the podium, the rest in a list, and your
-  own place pinned above the tabs.
+  RANKS — your friends on the daily challenge (friends.js), and the world's top
+  50 by coins or trophies, read from Supabase when a tab is opened. Top three on
+  the podium, the rest in a list, and your own place pinned above the tabs.
 -->
 <style>
   #lb-refresh-btn.spinning .ico { animation: lb-spin 0.65s ease; }
@@ -19,6 +19,20 @@
   .lb-empty { text-align: center; color: var(--muted); padding: 60px 20px; }
   .lb-me { flex-shrink: 0; margin: 8px var(--pad) 10px; padding: 8px 14px; gap: 12px; min-height: 58px; }
   .lb-me.hidden { display: none; }
+  .fr-period { width: 230px; min-height: 40px; margin: 6px auto 0; }
+  .fr-period button { font-size: 14px; }
+  .fr-period + .podium { margin-top: 10px; }
+  #lb-rank-list > .fr-first { margin-bottom: 14px; }
+  .fr-no { width: 44px; height: 44px; margin-right: -10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--muted); }
+  .fr-yes { width: auto; min-height: 38px; padding: 4px 16px; margin: 0 0 4px; border-radius: 14px; font-size: 15px; box-shadow: 0 4px 0 var(--edge); }
+  .fr-later { color: var(--muted); font-weight: 600; }
+  .fr-start { margin: auto 0; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  .fr-start .row { gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+  .fr-start p { max-width: 310px; font-size: 16px; color: var(--muted); }
+  .fr-code { justify-content: space-between; gap: 12px; }
+  .fr-code .big { font-size: 27px; letter-spacing: 1px; }
+  .fr-code .btn-text { padding: 0; }
+  #fr-foot { display: none; }
   @media (max-height: 700px) {
     .podium { min-height: 180px; }
     .podium .first .step { height: 88px; } .podium .second .step { height: 74px; } .podium .third .step { height: 66px; }
@@ -26,6 +40,7 @@
   }
   /* Tablet landscape: podium on the left, list on the right */
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
+    #lb-rank-list.ranked > .fr-first { grid-column: 1 / 3; margin-bottom: 0; }
     #lb-rank-list.ranked { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
     #lb-rank-list .list { margin-top: 0; }
     #lb-rank-list .podium { position: sticky; top: 0; padding-top: 30px; }
@@ -40,6 +55,7 @@
   </header>
   <div class="lb-top">
     <div class="pick">
+      <button id="lbtab-friends" onclick="lbSwitchTab('friends')">Friends</button>
       <button id="lbtab-coins" onclick="lbSwitchTab('coins')">Coins</button>
       <button id="lbtab-trophies" onclick="lbSwitchTab('trophies')">Trophies</button>
     </div>
@@ -48,7 +64,40 @@
        standings' "lb-list" or rows land over there. -->
   <div class="page-body" id="lb-rank-list"></div>
   <div class="card is-you row lb-me hidden" id="lb-my-card"></div>
+  <div class="page-foot narrow" id="fr-foot"></div>
   <nav class="tabbar"></nav>
+</div>
+
+<!-- ADD A FRIEND -->
+<div class="sheet-back" id="fr-add-sheet" onclick="frCloseSheets()">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="fr-add-block"></span>
+    <h1 id="fr-add-title"></h1>
+    <button class="btn" id="fr-ask-link" onclick="frAsk()">Ask</button>
+    <div id="fr-mine">
+      <div class="card row fr-code"><span class="grow"><span class="small muted">Your friend code</span><br><span class="big" id="fr-code"></span></span>
+        <button class="btn-text" onclick="frNewCode()">Change</button></div>
+      <button class="btn" style="margin-top:12px" onclick="frShare()"><svg class="ico"><use href="#i-share"/></svg>Send my friend link</button>
+    </div>
+    <div class="row" id="fr-type" style="gap:10px;">
+      <label class="field grow"><input id="fr-input" type="text" maxlength="12" placeholder="Or type their code" aria-label="Your friend's code" enterkeyhint="go"
+        autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')frAsk()" /></label>
+      <button class="btn btn-secondary" style="width:auto; padding:8px 22px;" id="fr-ask" onclick="frAsk()">Ask</button>
+    </div>
+    <p class="sheet-text" style="font-size:14px;">Friends see your name and your daily challenge scores. Only add people you know.</p>
+    <button class="btn-text" onclick="frCloseSheets()">Close</button>
+  </div>
+</div>
+
+<!-- ONE FRIEND -->
+<div class="sheet-back" id="fr-one-sheet" onclick="frCloseSheets()">
+  <div class="sheet has-block" onclick="event.stopPropagation()">
+    <span class="on-edge" id="fr-one-block"></span>
+    <h1 id="fr-one-name" style="overflow-wrap:anywhere;"></h1>
+    <p class="sheet-text" id="fr-one-text"></p>
+    <button class="btn btn-danger" id="fr-one-remove"></button>
+    <button class="btn-text" onclick="frCloseSheets()">Close</button>
+  </div>
 </div>
 
 <script>
@@ -61,7 +110,8 @@ let _lbActiveTab = 'coins';
 /* ── LIFECYCLE ────────────────────────────────────────────── */
 
 function onLeaderboardShow() {
-  _lbActiveTab = 'coins';
+  frCloseSheets();
+  _lbActiveTab = State.user && (Friends.pendingCode || Friends.any) ? 'friends' : 'coins';
   _lbLoaded.coins    = false;
   _lbLoaded.trophies = false;
   _lbCache.coins     = null;
@@ -72,9 +122,10 @@ function onLeaderboardShow() {
   // after a game ends, when other async work (profile
   // refresh) may still be settling from the previous screen.
   _lbShowLoading();
-  _lbApplyTabStyles('coins');
-  _lbRenderMyCard('coins');
-  _lbLoad('coins');
+  _lbApplyTabStyles(_lbActiveTab);
+  _lbRenderMyCard(_lbActiveTab);
+  if (_lbActiveTab === 'friends') _frShow();
+  else _lbLoad(_lbActiveTab);
 }
 
 /* ── TAB SWITCHING ────────────────────────────────────────── */
@@ -86,7 +137,9 @@ function lbSwitchTab(tab) {
   _lbApplyTabStyles(tab);
   _lbRenderMyCard(tab);
 
-  if (!_lbLoaded[tab]) {
+  if (tab === 'friends') {
+    _frShow();
+  } else if (!_lbLoaded[tab]) {
     _lbLoad(tab);
   } else {
     _lbRender(_lbCache[tab], tab);
@@ -94,9 +147,11 @@ function lbSwitchTab(tab) {
 }
 
 function _lbApplyTabStyles(tab) {
-  ['coins', 'trophies'].forEach(t => {
+  ['friends', 'coins', 'trophies'].forEach(t => {
     document.getElementById(`lbtab-${t}`).classList.toggle('selected', t === tab);
   });
+  document.getElementById('lbtab-friends').style.display = Friends.off ? 'none' : '';
+  document.getElementById('fr-foot').style.display = 'none';
 }
 
 /* ── LOAD DATA ────────────────────────────────────────────── */
@@ -160,13 +215,7 @@ function _lbRender(data, tab) {
   if (!data.length) { _lbShowEmpty('Nobody is here yet. Be the first.'); return; }
 
   const player = (row) => ({ name: row.display_name || 'Player', value: _lbValue(row[tab]) });
-
-  const podium = [[1, 'second'], [0, 'first'], [2, 'third']].map(([i, cls]) => {
-    if (!data[i]) return '<div></div>';
-    const { name, value } = player(data[i]);
-    return `<div class="${cls}">${Art.avatar(name, i ? 52 : 62, ['grin', 'happy', 'wink'][i])}
-      <span class="name cut">${_escHtml(name)}</span><div class="step big">${i + 1}<small>${value}</small></div></div>`;
-  }).join('');
+  const podium = _lbPodium(data.slice(0, 3).map((row, i) => ({ ...player(row), place: i + 1 })));
 
   const rest = data.slice(3).map((row, i) => {
     const { name, value } = player(row);
@@ -175,15 +224,28 @@ function _lbRender(data, tab) {
   }).join('');
 
   list.classList.add('ranked');
-  list.innerHTML = `<div class="podium">${podium}</div>${rest ? `<div class="list">${rest}</div>` : ''}`;
+  list.innerHTML = `${podium}${rest ? `<div class="list">${rest}</div>` : ''}`;
+}
+
+/** The first three as { name, value, place, tap }, where `tap` is the code a tap runs, if any.
+ *  `face` is whose character to draw when that isn't `name`. */
+function _lbPodium(top) {
+  const steps = [[1, 'second'], [0, 'first'], [2, 'third']].map(([i, cls]) => {
+    if (!top[i]) return '<div></div>';
+    const { name, value, place, tap, face = name } = top[i];
+    return `<div class="${cls}" ${tap ? `onclick="${tap}"` : ''}>${Art.avatar(face, i ? 52 : 62, ['grin', 'happy', 'wink'][i])}
+      <span class="name cut">${_escHtml(name)}</span><div class="step big">${place}<small>${value}</small></div></div>`;
+  }).join('');
+  return `<div class="podium">${steps}</div>`;
 }
 
 /** Your own place, pinned above the tabs. */
 function _lbRenderMyCard(tab) {
   const card = document.getElementById('lb-my-card');
   if (!card) return;
-  card.classList.toggle('hidden', !State.user);
-  if (!State.user) return;
+  const show = State.user && tab !== 'friends';  // among friends you are always on the board
+  card.classList.toggle('hidden', !show);
+  if (!show) return;
 
   const data = _lbCache[tab];
   const at = data ? data.findIndex(r => r.google_id === State.user.id) : -1;
@@ -217,10 +279,197 @@ function lbRefresh() {
     btn.classList.add('spinning');
     setTimeout(() => btn.classList.remove('spinning'), 650);
   }
+  if (_lbActiveTab === 'friends') { _frShow(); return; }
   // Force reload current tab
   _lbLoaded[_lbActiveTab] = false;
   _lbCache[_lbActiveTab]  = null;
   _lbLoad(_lbActiveTab);
+}
+
+/* ── FRIENDS ──────────────────────────────────────────────── */
+
+let _frPeriod = 'today';
+
+async function _frShow() {
+  const code = Friends.pendingCode;
+  if (!State.user) { _frStart('Sign in to play against your friends', 'You see how everyone did on the daily challenge.', '<button class="btn" onclick="Sound.click(); openSignIn()">Sign in</button>'); return; }
+  if (Friends.board) _frRender();  // at once, then again with the latest
+  else _lbShowLoading();
+  if (code) { Friends.pendingCode = ''; }
+  try {
+    await Friends.load();
+  } catch (e) {
+    console.error('[Friends] Load failed:', e);
+    if (Friends.off && _lbActiveTab === 'friends') { lbSwitchTab('coins'); return; }
+    if (code) Friends.pendingCode = code;  // for the next try
+    if (_lbActiveTab === 'friends' && !Friends.board) _lbShowEmpty('Couldn\'t load your friends. Check your internet, then tap refresh.');
+    return;
+  }
+  if (State.currentScreen !== 'leaderboard' || _lbActiveTab !== 'friends') {
+    if (code) Friends.pendingCode = code;  // they went elsewhere; it opens the next time
+    return;
+  }
+  _frRender();
+  if (code) frAdd(code);
+}
+
+function _frRender() {
+  if (_lbActiveTab !== 'friends') return;
+  const { players, requests, sent, seconds_left } = Friends.board;
+  const asking = requests.length ? `<div class="list fr-first">${requests.map(({ id, name }) => `
+    <div>${Art.avatar(name, 38)}<span class="grow"><b class="cut" style="display:block">${_escHtml(name)}</b><span class="small muted">wants to be friends</span></span>
+      <button class="btn fr-yes" onclick="frAccept(${id})">Accept</button>
+      <button class="fr-no" aria-label="Say no" onclick="frOpen(${id})"><svg class="ico"><use href="#i-close"/></svg></button></div>`).join('')}</div>` : '';
+  const waiting = sent.map(({ id, name }) => `
+    <button class="standing fr-later" onclick="frOpen(${id})"><span class="place"></span>${Art.avatar(name, 34, 'sleep')}<span class="name">${_escHtml(name)}</span><span class="small">Asked</span></button>`).join('');
+  const add = '<button class="btn" onclick="Sound.click(); frAdd()"><svg class="ico"><use href="#i-add-friend"/></svg>Add a friend</button>';
+
+  if (players.length === 1 && !asking && !waiting) {
+    _frStart('Who knows more, you or your friends?', 'Everyone gets the same ten questions in the daily challenge. Add your friends and see who comes out on top.', add);
+    return;
+  }
+
+  const rows = Friends.ranked(_frPeriod);
+  const value = (row) => row.score.toLocaleString();
+  const played = rows.filter((row) => row.played);
+  const tap = (row) => row.you ? '' : `frOpen(${row.id})`;
+  const podium = played.length > 1 ? _lbPodium(played.slice(0, 3).map((row) => ({ name: row.you ? 'You' : row.name, face: row.name, value: value(row), place: row.place, tap: tap(row) }))) : '';
+  const rest = (podium ? rows.filter((row) => !played.slice(0, 3).includes(row)) : rows).map((row) => `
+    <button class="standing ${row.you ? 'is-you' : ''}" onclick="${tap(row)}"><span class="place">${row.place}</span>${Art.avatar(row.name, 34)}
+      <span class="name">${row.you ? 'You' : _escHtml(row.name)}</span><span class="small muted">${row.note}</span>${row.played ? `<span class="value">${value(row)}</span>` : ''}</button>`).join('');
+
+  const list = document.getElementById('lb-rank-list');
+  list.classList.add('ranked');
+  list.innerHTML = `${asking}<div>
+      <div class="pick fr-period">
+        <button class="${_frPeriod === 'today' ? 'selected' : ''}" onclick="frPeriod('today')">Today</button>
+        <button class="${_frPeriod === 'week' ? 'selected' : ''}" onclick="frPeriod('week')">This week</button>
+      </div>
+      ${podium || `<p class="small muted center" style="margin-top:12px">${_frPeriod === 'today' ? `Today's challenge ends in ${Daily.timeLeft(seconds_left)}.` : 'All daily challenge points since Monday.'}</p>`}
+    </div>${rest || waiting ? `<div class="list">${rest}${waiting}</div>` : ''}`;
+  _frFoot(add);
+}
+
+/** The page before there is anyone on the board. */
+function _frStart(title, text, button) {
+  const list = document.getElementById('lb-rank-list');
+  list.classList.remove('ranked');
+  list.innerHTML = `<div class="fr-start"><div class="row">${Art.block('red', 'grin', 62, -5)}${Art.block('yellow', 'wow', 84)}${Art.block('blue', 'wink', 62, 5)}</div>
+    <h1>${title}</h1><p>${text}</p></div>`;
+  _frFoot(button);
+}
+
+function _frFoot(html) {
+  const foot = document.getElementById('fr-foot');
+  foot.style.display = 'flex';
+  foot.innerHTML = html;
+}
+
+function frPeriod(period) {
+  if (_frPeriod === period) return;
+  Sound.click();
+  _frPeriod = period;
+  _frRender();
+}
+
+/** The sheet with your code. With a `code` from a link, only the question whether to ask its owner. */
+function frAdd(code = '') {
+  document.getElementById('fr-add-block').innerHTML = Art.block('yellow', 'happy', 72);
+  document.getElementById('fr-add-title').textContent = code ? 'Ask to be friends?' : 'Add a friend';
+  document.getElementById('fr-ask-link').style.display = code ? '' : 'none';
+  document.getElementById('fr-mine').style.display = code ? 'none' : '';
+  document.getElementById('fr-type').style.display = code ? 'none' : '';
+  document.getElementById('fr-code').textContent = Friends.spaced(Friends.board.code);
+  document.getElementById('fr-input').value = code && Friends.spaced(code);
+  document.getElementById('fr-add-sheet').style.display = 'flex';
+}
+
+function frCloseSheets() {
+  document.getElementById('fr-add-sheet').style.display = 'none';
+  document.getElementById('fr-one-sheet').style.display = 'none';
+}
+
+function frShare() {
+  Sound.click();
+  Friends.share(Friends.board.code);
+}
+
+async function frNewCode() {
+  Sound.click();
+  if (!await _frDo(() => Friends.newCode())) return;
+  document.getElementById('fr-code').textContent = Friends.spaced(Friends.board.code);
+  Toast.success('You have a new code. The old one and its links stopped working.');
+}
+
+async function frAsk() {
+  Sound.click();
+  const code = document.getElementById('fr-input').value.replace(/\s/g, '');
+  if (code.length !== 8) { Toast.error('A friend code has 8 characters.'); return; }
+  const buttons = [document.getElementById('fr-ask'), document.getElementById('fr-ask-link')];
+  buttons.forEach((button) => { button.disabled = true; });
+  const answer = await _frDo(() => Friends.ask(code));
+  buttons.forEach((button) => { button.disabled = false; });
+  if (!answer) return;
+  const says = {
+    asked  : ['success', 'Asked! You will see their scores once they accept.'],
+    friends: ['success', 'You are friends now.'],
+    self   : ['info', 'That is your own code. Send it to a friend.'],
+    unknown: ['error', 'No player has this code. Ask your friend for a new link.'],
+    refused: ['error', "You can't ask this player. They can still add you with your code."],
+    full   : ['error', 'One of you already has 100 friends and requests.'],
+  }[answer.result];
+  if (['asked', 'friends'].includes(answer.result)) {
+    Analytics.logEvent('friend_asked', { result: answer.result });
+    frCloseSheets();
+  }
+  if (says) Toast[says[0]](says[1], 4500);
+}
+
+async function frAccept(id) {
+  Sound.click();
+  if (!await _frDo(() => Friends.accept(id))) return;
+  Analytics.logEvent('friend_accepted');
+  Sound.playerJoin();
+}
+
+/** Everything you can do about one friend or request. */
+function frOpen(id) {
+  const { players, requests, sent } = Friends.board;
+  const find = (list) => list.find((one) => one.id === id);
+  const friend = find(players);
+  const asks = find(requests);
+  const one = friend || asks || find(sent);
+  if (!one) return;
+  Sound.click();
+  const again = "They can't ask you again, but you can ask them.";
+  const [text, action] = friend ? [`You won't see each other's scores any more. ${again}`, 'Remove friend']
+    : asks ? [`Say no to this request? They won't be told. ${again}`, 'Say no']
+      : ["They haven't answered yet.", 'Take back your request'];
+  document.getElementById('fr-one-block').innerHTML = Art.avatar(one.name, 72, friend ? 'sad' : 'look');
+  document.getElementById('fr-one-name').textContent = one.name;
+  document.getElementById('fr-one-text').textContent = text;
+  const button = document.getElementById('fr-one-remove');
+  button.textContent = action;
+  button.onclick = async () => {
+    Sound.click();
+    button.disabled = true;
+    if (await _frDo(() => Friends.remove(id))) frCloseSheets();
+    button.disabled = false;
+  };
+  document.getElementById('fr-one-sheet').style.display = 'flex';
+}
+
+/** Run a change and redraw. Returns the server's answer, or null after saying what went wrong. */
+async function _frDo(change) {
+  try {
+    const answer = await change();
+    _frRender();
+    return answer;
+  } catch (e) {
+    console.error('[Friends] Change failed:', e);
+    Toast.error(/429/.test(e.message) ? 'Too many tries. Wait a minute.' : 'That didn\'t work. Check your internet and try again.');
+    return null;
+  }
 }
 
 /* ── NAVIGATION ───────────────────────────────────────────── */

@@ -19,6 +19,8 @@
   .dc-goals .amount .ico { font-size: 17px; }
   .dc-goals .done { background: var(--yellow-soft); }
   .dc-board-head { justify-content: space-between; gap: 12px; margin: 20px 0 10px; }
+  .dc-who { min-height: 40px; margin-bottom: 10px; }
+  .dc-who button { font-size: 14px; }
   .dc-empty { text-align: center; padding: 26px 10px; color: var(--muted); }
   .dc-foot-note { text-align: center; font-weight: 600; }
   @media (max-height: 700px) { .dc-card { min-height: 170px; padding: 16px; } .dc-card .title { font-size: 34px; } }
@@ -47,6 +49,7 @@
 <script>
 let _dcToday = null;
 let _dcAdWatched = false;  // an ad seen for a streak that isn't back yet
+let _dcFriends = false;  // whose results the board shows
 let _dcShown = 0;  // tells an answer for an earlier visit from the current one
 
 async function onDailyShow() {
@@ -65,7 +68,8 @@ async function onDailyShow() {
     foot.innerHTML = '<button class="btn" onclick="Sound.click(); onDailyShow()">Try again</button>';
     return;
   }
-  board.innerHTML = _dcBoard(today);
+  if (_dcFriends && State.user) _dcLoadFriends();
+  _dcDrawBoard();
   if (today.played) _dcShowResult(today, foot);
   else _dcInvite(today, foot);
 }
@@ -168,10 +172,60 @@ function _dcSignIn() {
   return '<button class="btn-text" onclick="dcSignIn()">Sign in</button>';
 }
 
+function _dcDrawBoard() {
+  document.getElementById('dc-board').innerHTML = _dcBoard(_dcToday);
+}
+
+async function dcWho(friends) {
+  if (_dcFriends === friends) return;
+  Sound.click();
+  _dcFriends = friends;
+  _dcDrawBoard();
+  if (friends) _dcLoadFriends();
+}
+
+async function _dcLoadFriends() {
+  const visit = _dcShown;
+  let failed = false;
+  try { await Friends.load(); } catch (e) { console.error('[Daily] Friends did not load:', e); failed = true; }
+  if (visit !== _dcShown || !_dcFriends) return;
+  if (failed && !Friends.off) {
+    document.getElementById('dc-friends').innerHTML = '<p class="dc-empty">Couldn\'t load your friends.<br>Check your internet.</p>';
+    return;
+  }
+  if (Friends.off) _dcFriends = false;
+  _dcDrawBoard();
+}
+
+/** Today's results of the player's friends. */
+function _dcFriendRows() {
+  if (!Friends.board) return '<div class="dc-empty"><div class="dot-loader"><span></span><span></span><span></span></div></div>';
+  const rows = Friends.ranked('today');
+  const add = '<button class="btn btn-secondary" style="margin-top:12px" onclick="dcAddFriends()"><svg class="ico"><use href="#i-add-friend"/></svg>Add friends</button>';
+  if (rows.length === 1) return `<p class="dc-empty">Add your friends to see who beats whom.</p>${add}`;
+  return `<div class="list">${rows.map((row) => `
+    <div class="standing ${row.you ? 'is-you' : ''}">
+      <span class="place">${row.place}</span>${Art.avatar(row.name, 34)}
+      <span class="name">${row.you ? 'You' : _escHtml(row.name)}</span>
+      <span class="small muted">${row.note}</span>
+      ${row.played ? `<span class="value">${row.score.toLocaleString()}</span>` : ''}
+    </div>`).join('')}</div>`;
+}
+
+async function dcAddFriends() {
+  Sound.click();
+  await goTo('leaderboard');
+  if (_lbActiveTab !== 'friends') lbSwitchTab('friends');
+}
+
 function _dcBoard(today) {
-  const head = `<div class="row dc-board-head"><h2>Today's best</h2><span class="small muted">Ends in ${Daily.timeLeft(today.seconds_left)}</span></div>`;
-  if (!today.top.length) return `${head}<p class="dc-empty">Nobody is on today's board yet.</p>`;
-  return `${head}<div class="list">${today.top.map((row) => `
+  const head = `<div class="row dc-board-head"><h2>${_dcFriends && State.user ? 'Friends today' : "Today's best"}</h2><span class="small muted">Ends in ${Daily.timeLeft(today.seconds_left)}</span></div>`;
+  const who = State.user && !Friends.off ? `<div class="pick dc-who">
+    <button class="${_dcFriends ? '' : 'selected'}" onclick="dcWho(false)">Everyone</button>
+    <button class="${_dcFriends ? 'selected' : ''}" onclick="dcWho(true)">Friends</button></div>` : '';
+  if (who && _dcFriends) return `${head}${who}<div id="dc-friends">${_dcFriendRows()}</div>`;
+  if (!today.top.length) return `${head}${who}<p class="dc-empty">Nobody is on today's board yet.</p>`;
+  return `${head}${who}<div class="list">${today.top.map((row) => `
     <div class="standing ${row.you ? 'is-you' : ''}">
       <span class="place">${row.rank}</span>${Art.avatar(row.name, 34)}
       <span class="name">${_escHtml(row.name)}</span>

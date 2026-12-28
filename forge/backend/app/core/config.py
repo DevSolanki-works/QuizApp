@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # WALLETS_IN_DATABASE is on). Off means apps hide it.
     DAILY_CHALLENGE: bool = False
 
+    # Friends and their daily challenge board (needs WALLETS_IN_DATABASE and
+    # supabase/10_friends.sql). Off means apps hide it.
+    FRIENDS: bool = False
+
     @property
     def supabase_server_key(self) -> str:
         """Key for server-only tables; the public key until the secret one is set."""
