@@ -57,6 +57,7 @@
       <div class="list">
       <button onclick="Sound.click(); goTo('how-to-play')"><svg class="ico c-ticket"><use href="#i-help"/></svg><b class="grow">How to play</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button onclick="settingsOpenLink('privacy')"><svg class="ico c-green"><use href="#i-shield"/></svg><b class="grow">Privacy policy</b><svg class="ico go"><use href="#i-next"/></svg></button>
+      <button id="settings-privacy-choices" onclick="settingsPrivacyChoices()" style="display:none"><svg class="ico c-green"><use href="#i-lock"/></svg><b class="grow">Privacy choices</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button onclick="settingsOpenLink('terms')"><svg class="ico c-purple"><use href="#i-file"/></svg><b class="grow">Terms of service</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button onclick="settingsConfirmClear()"><svg class="ico c-trophy"><use href="#i-trash"/></svg><b class="grow">Clear data on this device</b><svg class="ico go"><use href="#i-next"/></svg></button>
       </div>
@@ -114,6 +115,8 @@ function onSettingsShow() {
   _settingsLoad();
   _settingsApplyAll();
   _settingsRenderAccount();
+  // Only for players who were asked for consent (see consent.js)
+  document.getElementById('settings-privacy-choices').style.display = Consent.hasOptions ? '' : 'none';
 }
 
 /* ── LOAD / SAVE ──────────────────────────────────────────── */
@@ -317,6 +320,11 @@ async function settingsConfirmDeleteAccount() {
     Toast.error('Could not delete your account. Please try again.');
     if (btn) { btn.disabled = false; btn.textContent = 'Delete my account'; }
   }
+}
+
+function settingsPrivacyChoices() {
+  Sound.click();
+  Consent.showOptions();
 }
 
 /* ── LINKS ────────────────────────────────────────────────── */

@@ -64,10 +64,13 @@ const RewardedAd = {
   async init() {
     if (this._initialized) return;
     const plugin = this._plugin;
-    if (!plugin || !window.Capacitor?.isNativePlatform?.()) return;
+    if (!plugin || !window.Capacitor?.isNativePlatform?.() || !Consent.canRequestAds) return;
 
     try {
-      await plugin.initialize({ initializeForTesting: this.IS_TESTING });
+      await plugin.initialize({
+        initializeForTesting: this.IS_TESTING,
+        ...(Consent.isUnder16 && { tagForUnderAgeOfConsent: true }),
+      });
       this._initialized = true;
       this._preload();
     } catch (e) {
@@ -82,7 +85,7 @@ const RewardedAd = {
   /** Concurrent callers share one load, so show() can wait for the boot preload. */
   _preload() {
     const plugin = this._plugin;
-    if (!plugin || this._isReady) return Promise.resolve();
+    if (!plugin || !Consent.canRequestAds || this._isReady) return Promise.resolve();
     if (this._loadPromise) return this._loadPromise;
     this._loaded = false;
     this._loadPromise = (async () => {
@@ -99,6 +102,12 @@ const RewardedAd = {
     return this._loadPromise;
   },
 
+  /** Swap the waiting ad for a new one. */
+  reload() {
+    this._loaded = false;
+    return this._preload();
+  },
+
   /**
    * Show a rewarded ad and wait for the outcome.
    * Resolves true only if the user watched to completion and earned
@@ -112,6 +121,7 @@ const RewardedAd = {
       return false;
     }
 
+    await Consent.check({ ask: true });
     await this.init();
     if (!this._isReady) await this._preload();
     if (!this._isReady) {
@@ -192,7 +202,7 @@ const Interstitial = {
   /** Concurrent callers share one load, so show() can wait for the boot preload. */
   _preload() {
     const plugin = this._plugin;
-    if (!plugin || this._isReady) return Promise.resolve();
+    if (!plugin || !Consent.canRequestAds || this._isReady) return Promise.resolve();
     if (this._loadPromise) return this._loadPromise;
     this._loaded = false;
     this._loadPromise = (async () => {
@@ -209,6 +219,12 @@ const Interstitial = {
     return this._loadPromise;
   },
 
+  /** Swap the waiting ad for a new one. */
+  reload() {
+    this._loaded = false;
+    return this._preload();
+  },
+
   /**
    * Load the next ad only once this one has closed. The plugin keeps one ad
    * per ad unit and drops it on close, so an ad loaded while another is still
@@ -216,7 +232,7 @@ const Interstitial = {
    */
   _listenForClose(plugin) {
     if (!this._closeListeners) {
-      const reload = () => { this._loaded = false; this._preload(); };
+      const reload = () => this.reload();
       this._closeListeners = Promise.all([
         plugin.addListener('interstitialAdDismissed', reload),
         plugin.addListener('interstitialAdFailedToShow', reload),
@@ -230,7 +246,7 @@ const Interstitial = {
     if (!plugin || !window.Capacitor?.isNativePlatform?.()) return false;
     if (!this._isReady) {
       await Promise.race([
-        this._preload(),
+        Consent.check().then(() => RewardedAd.init()).then(() => this._preload()),
         new Promise((resolve) => setTimeout(resolve, INTERSTITIAL_WAIT_MS)),
       ]);
     }
@@ -287,7 +303,7 @@ const RewardedInterstitial = {
 
   async _preload() {
     const plugin = this._plugin;
-    if (!plugin || this._loading || this._loaded) return;
+    if (!plugin || !Consent.canRequestAds || this._loading || this._loaded) return;
     this._loading = true;
     try {
       await plugin.prepareRewardInterstitialAd({
@@ -422,6 +438,7 @@ window.ATT = ATT;
  */
 async function _maybeRunATTFlow() {
   if (!window.ATT || !ATT.isIOSNative()) return; // Android/web — no-op
+  if (Consent.isUnder16) return; // never tracked, so nothing to ask
 
   let alreadyShown = false;
   try { alreadyShown = localStorage.getItem(ATT.STORAGE_KEY) === '1'; } catch (_) {}

@@ -68,6 +68,8 @@
 	<true/>
 
 	<!-- AdMob — required App ID for the iOS SDK to initialize -->
+	<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
+	<false/>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-4922314688440658~9734257469</string>
 

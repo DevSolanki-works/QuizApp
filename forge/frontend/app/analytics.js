@@ -17,11 +17,16 @@
 
 const Analytics = {
   _ready: false,
+  _userId: null,
 
   get _plugin() {
     return window.Capacitor?.Plugins?.FirebaseAnalytics || null;
   },
 
+  /**
+   * Starts collecting. Only consent.js calls this: collection is off in both
+   * native projects until the player's privacy choice allows it.
+   */
   async init() {
     if (this._ready) return;
     const plugin = this._plugin;
@@ -29,8 +34,19 @@ const Analytics = {
     try {
       await plugin.setEnabled({ enabled: true });
       this._ready = true;
+      if (this._userId) await this.identify(this._userId);
     } catch (e) {
       console.warn('[Analytics] init failed:', e);
+    }
+  },
+
+  /** Stops collecting. The phone remembers it for later launches. */
+  async disable() {
+    this._ready = false;
+    try {
+      await this._plugin?.setEnabled({ enabled: false });
+    } catch (e) {
+      console.warn('[Analytics] disable failed:', e);
     }
   },
 
@@ -50,12 +66,16 @@ const Analytics = {
     return this.track(eventName, params);
   },
 
-  /** Tag events with the signed-in Google account. */
+  /**
+   * Tag events with the signed-in account. Not where players choose about
+   * their data: they can refuse, and this app is not told what they picked.
+   */
   async identify(userId) {
+    this._userId = userId; // init() sends it if collection starts later
     const plugin = this._plugin;
     if (!plugin || !this._ready || !userId) return;
     try {
-      await plugin.setUserId({ userId });
+      await plugin.setUserId({ userId: Consent.hasOptions ? null : userId });
     } catch (e) {
       console.warn('[Analytics] identify failed:', e);
     }
@@ -63,6 +83,7 @@ const Analytics = {
 
   /** Call on sign-out so subsequent events aren't misattributed. */
   async reset() {
+    this._userId = null;
     const plugin = this._plugin;
     if (!plugin || !this._ready) return;
     try {

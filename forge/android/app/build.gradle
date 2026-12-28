@@ -65,10 +65,9 @@ dependencies {
 
     // AdMob Mediation — Unity Ads adapter. Hosted on Google's Maven repo
     // (already present via google() in the project-level build.gradle),
-    // no extra repository needed. Version uses a Gradle "+" wildcard to
-    // always pull the latest compatible patch release, matching how
-    // Google's own mediation docs recommend declaring this dependency.
-    implementation 'com.google.ads.mediation:unity:4.18.1.0'
+    // no extra repository needed. Don't go below 4.19.0.1, the first
+    // version that passes the player's consent choice on to Unity.
+    implementation 'com.google.ads.mediation:unity:4.19.0.1'
 
     // Crash reports for native code. Without this, Crashlytics only sees
     // Java/Kotlin crashes and misses the WebView dying, which takes the whole

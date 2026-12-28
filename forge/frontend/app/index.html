@@ -81,6 +81,7 @@
        no-ops with zero error output. These are small local bundle files
        (not real network requests), so dropping `defer` costs nothing. -->
   <script src="app-update.js"></script>
+  <script src="consent.js"></script>
   <script src="admob.js"></script>
     <!-- Sign in with Apple wrapper — Guideline 4.8 -->
   <script src="appleauth.js"></script>
@@ -174,6 +175,17 @@
       </div>
       <button class="btn" onclick="_notifRequestPermission()">Allow notifications</button>
       <button class="btn-text" onclick="_notifModalDismiss(false)">Not now. I can turn them on in Settings</button>
+    </div>
+  </div>
+
+  <!-- AGE QUESTION, only where privacy law asks for consent (see consent.js).
+       Keep it neutral: both answers look the same, and neither is better. -->
+  <div id="age-modal" class="sheet-back" style="z-index:8100;">
+    <div class="sheet">
+      <h1>How old are you?</h1>
+      <p class="sheet-text">Privacy rules where you live depend on your age. Your answer stays on this device.</p>
+      <button class="btn" onclick="Sound.click(); Consent._answerAge('under16')">Under 16</button>
+      <button class="btn" onclick="Sound.click(); Consent._answerAge('16plus')">16 or older</button>
     </div>
   </div>
 
@@ -1191,6 +1203,20 @@ function spawnConfetti(container) {
   ══════════════════════════════════════════════════════════ */
 const NOTIF_ASKED_KEY = 'forge_notif_asked_v1';
 
+/**
+ * One question at a time, in the order the rules ask for: the privacy message
+ * (Europe and the UK, which also starts analytics), Apple's tracking prompt,
+ * then ads. show() catches up on its own if an ad was not loaded here.
+ */
+async function _startAdsAndPrompts() {
+  await Consent.check({ ask: true });
+  await _maybeRunATTFlow();
+  _maybeShowNotifPermission().catch(() => {});
+  await RewardedAd.init();
+  Interstitial._preload();
+  // RewardedInterstitial is not preloaded: nothing shows it at the moment.
+}
+
 async function _maybeShowNotifPermission() {
   // Only in native app — web has no local notifications
   if (!IS_NATIVE_APP) return;
@@ -1730,34 +1756,9 @@ function waitForSupabase(timeoutMs = 3000) {
     // server can take a while to wake up, and the prompts below don't need it.
     Invite.init();
 
-    // ── ATT (iOS only) — must resolve BEFORE any AdMob init/ad request. ──
-    // On Android or web this is an instant no-op (see _maybeRunATTFlow).
-    // Splash is already dismissed by this point (above), so this can take
-    // as long as it needs — including waiting on our own pre-explainer
-    // tap and Apple's real system prompt — without blocking app usability.
-    if (typeof _maybeRunATTFlow === 'function') {
-      await _maybeRunATTFlow();
-    }
-
-    // Notification permission comes after ATT on first iOS install so the
-    // tracking prompt cannot be crowded out during App Review or onboarding.
-    _maybeShowNotifPermission().catch(() => {});
-
-    // AdMob — fire-and-forget init + preload, now guaranteed to run AFTER
-    // the user has responded to tracking authorization (or on Android,
-    // where ATT doesn't apply). If this races the deferred admob.js
-    // script and misses, show() self-heals by preloading on its own
-    // first call, so a missed early init here is non-fatal.
-    if (typeof RewardedAd !== 'undefined') RewardedAd.init().catch(() => {});
-    if (typeof Interstitial !== 'undefined') Interstitial._preload().catch(() => {});
-    // RewardedInterstitial is intentionally NOT preloaded at boot — the
-    // custom-topic decline flow now uses the plain Interstitial instead
-    // (see results.html). The RewardedInterstitial wrapper itself stays
-    // in admob.js, dormant and ready to revive later, but auto-preloading
-    // it here would just be a 100% wasted ad request every session.
-
-    // Analytics — fire-and-forget init. Config lives in capacitor.config.json.
-    if (typeof Analytics !== 'undefined') Analytics.init().catch(() => {});
+    // Privacy questions, then ads. Not awaited: a slow answer from Google
+    // must not hold up the profile sync below.
+    _startAdsAndPrompts();
 
     // In-app update check — fire-and-forget for flexible updates (won't
     // block boot). Immediate/critical updates will show their own native
