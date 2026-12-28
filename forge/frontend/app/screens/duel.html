@@ -138,6 +138,7 @@ function onDuelShow() {
   if (State._duelRematchPick) {
     State._duelRematchPick = false;
     _duelRegisterRoomHandlers();   // re-install pick/QUESTION handlers (game.html owned QUESTION)
+    if (!State.ws) return;         // the rival left on the way here: already going home
     _duelRenderTop(true);
     _duelRenderPick(State._duelPickOptions || []);
     return;

@@ -168,6 +168,7 @@ class Room(BaseModel):
     duel_topic_options: list[str] = Field(default_factory=list)
     duel_picks: dict[str, str] = Field(default_factory=dict)
     duel_vs_shown: bool = False  # the VS screen pause has been started
+    duel_waits: int = 0          # how often someone started waiting for an absent rival
     # Rematch handshake: names of players who have requested a rematch.
     duel_rematch_votes: set[str] = Field(default_factory=set)
 
