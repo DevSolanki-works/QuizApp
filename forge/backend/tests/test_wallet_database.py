@@ -21,6 +21,7 @@ import pytest
 
 from app.core.config import settings
 from app.models.quiz import Question
+from app.routers import friends as friends_router
 from app.services import bank, daily, powerups, profiles, reports, tickets
 from tests.test_economy import play_classic
 
@@ -58,7 +59,7 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -265,3 +266,33 @@ def test_ended_streaks_of_the_older_kind_are_cleared_once_a_day(db, monkeypatch)
     sql(old)
     daily.clear_ended_streaks()
     assert sql(streak) == "9"
+
+
+def test_friends_see_each_others_daily_results(db, client, monkeypatch):
+    _, sql = db
+
+    async def owner(authorization, user_id):
+        assert authorization == user_id  # tests sign in with the account's name
+
+    monkeypatch.setattr(friends_router, "require_owner", owner)
+    monkeypatch.setattr(settings, "FRIENDS", True)
+    sql("delete from daily_results; insert into leaderboard (google_id, display_name) values ('dia', 'Dia')")
+    call = lambda who, path="", **body: client.post(
+        f"/friends{path}", json={"user_id": who, **body}, headers={"Authorization": who})
+
+    code = call("ana").json()["code"]
+    assert len(code) == 8 and call("ana").json()["code"] == code
+    asked = call("dia", "/ask", code=f" {code[:4]} {code[4:]} ".lower()).json()
+    assert asked["result"] == "asked" and [p["name"] for p in asked["sent"]] == ["Ana"]
+    assert call("dia", "/ask", code="WRONG").json()["result"] == "unknown"
+
+    request = call("ana").json()["requests"][0]
+    assert request["name"] == "Dia"
+    daily.save_result(daily.today(), "dia", 7000, 9)
+    board = call("ana", "/accept", id=request["id"]).json()
+    dia = next(p for p in board["players"] if not p["you"])
+    assert (dia["name"], dia["today"], dia["week"]) == ("Dia", {"score": 7000, "correct": 9}, {"score": 7000, "days": 1})
+
+    assert call("ana", "/new-code").json()["code"] != code
+    assert len(call("ana", "/remove", id=request["id"]).json()["players"]) == 1
+    assert len(call("dia").json()["players"]) == 1
