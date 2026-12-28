@@ -19,7 +19,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Room invites. The https one opens the app without asking only if
+            <!-- Room invites and friend links. The https one opens the app without asking only if
                  the website's /.well-known/assetlinks.json lists this app's
                  Play signing key. -->
             <intent-filter android:autoVerify="true">
@@ -27,12 +27,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="www.forgetrivia.online" android:pathPrefix="/join/" />
+                <data android:pathPrefix="/friend/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="forgetrivia" android:host="join" />
+                <data android:host="friend" />
             </intent-filter>
         </activity>
 

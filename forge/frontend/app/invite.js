@@ -9,6 +9,8 @@
  *     autoVerify filter plus /.well-known/assetlinks.json on the website).
  *   - Otherwise the website's join page shows an Open button, which uses the
  *     app's own address: forgetrivia://join/AB12.
+ *
+ * Friend links (friends.js) come in the same two ways, as /friend/ABCD2345.
  */
 
 const Invite = {
@@ -17,7 +19,7 @@ const Invite = {
 
   // Android reports the launch link twice: getLaunchUrl() and appUrlOpen.
   _REPEAT_MS: 5000,
-  _lastCode: '',
+  _lastUrl: '',
   _lastAt: 0,
 
   /** Room code in an invite link, or '' if the link is something else. */
@@ -42,11 +44,13 @@ const Invite = {
 
   async open(url) {
     const code = this.codeFromUrl(url);
-    if (!code) return;
+    const friend = Friends.codeFromUrl(url);
+    if (!code && !friend) return;
     const now = Date.now();
-    if (code === this._lastCode && now - this._lastAt < this._REPEAT_MS) return;
-    this._lastCode = code;
+    if (url === this._lastUrl && now - this._lastAt < this._REPEAT_MS) return;
+    this._lastUrl = url;
     this._lastAt = now;
+    if (friend) { Friends.open(friend); return; }
 
     if (State.currentScreen === 'lobby' && State.roomCode === code) return;
     if (State.currentScreen === 'game' || State.currentScreen === 'duel') {
@@ -92,29 +96,39 @@ const Invite = {
   },
 
   /** Open the share sheet for a room; copies the link where there isn't one. */
-  async share(code) {
-    const url  = this.BASE_URL + code;
-    const text = `Play trivia with me on Forge! Room code: ${code}`;
+  share(code) {
+    return this.send({
+      title: 'Join my Forge room',
+      text: `Play trivia with me on Forge! Room code: ${code}`,
+      url: this.BASE_URL + code,
+      dialogTitle: 'Invite friends',
+      event: 'invite_shared',
+      fallback: `Room code: ${code}`,
+    });
+  },
+
+  /** Share a link. `event` is logged; `fallback` is shown where nothing else works. */
+  async send({ title, text, url, dialogTitle, event, fallback }) {
     const plugin = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.Share;
     try {
-      if (plugin) await plugin.share({ title: 'Join my Forge room', text, url, dialogTitle: 'Invite friends' });
-      else if (navigator.share) await navigator.share({ title: 'Join my Forge room', text, url });
-      else return this._copy(text, url);
+      if (plugin) await plugin.share({ title, text, url, dialogTitle });
+      else if (navigator.share) await navigator.share({ title, text, url });
+      else return this._copy(text, url, event, fallback);
     } catch (e) {
       if (e?.name === 'AbortError' || /cancel/i.test(e?.message || '')) return;  // they closed the sheet
       console.warn('[Invite] Share sheet failed:', e);
-      return this._copy(text, url);
+      return this._copy(text, url, event, fallback);
     }
-    Analytics.logEvent('invite_shared', { method: 'share_sheet' });
+    Analytics.logEvent(event, { method: 'share_sheet' });
   },
 
-  async _copy(text, url) {
+  async _copy(text, url, event, fallback) {
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`);
       Toast.success('Invite copied. Paste it to your friends!');
-      Analytics.logEvent('invite_shared', { method: 'copy' });
+      Analytics.logEvent(event, { method: 'copy' });
     } catch (_) {
-      Toast.info(`Room code: ${State.roomCode}`);
+      Toast.info(fallback);
     }
   },
 };

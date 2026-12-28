@@ -5,7 +5,7 @@ import logging
 import random
 import string
 
-from fastapi import APIRouter, HTTPException, Request, Header
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Header
 from pydantic import BaseModel
 from typing import Any, Callable, Optional, TypeVar
 
@@ -176,15 +176,33 @@ async def get_room(code: str):
     }
 
 
-@router.get("/daily")
-async def daily_challenge(user_id: str | None = None):
-    """Today's challenge: how long it lasts, who is leading, and this player's result."""
+async def _daily(action: Callable[..., T], user_id: str | None) -> T:
+    """Run a daily challenge function for today, off the event loop."""
     if not settings.DAILY_CHALLENGE:
         raise HTTPException(status_code=404, detail="There is no daily challenge.")
     try:
-        return await asyncio.to_thread(daily.standing, daily.today(), user_id)
+        return await asyncio.to_thread(action, daily.today(), user_id)
     except daily.DailyError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.get("/daily")
+async def daily_challenge(background: BackgroundTasks, user_id: str | None = None):
+    """Today's challenge: how long it lasts, who is leading, and this player's result."""
+    background.add_task(daily.clear_ended_streaks)
+    return await _daily(daily.standing, user_id)
+
+
+@router.post("/daily/rescue-streak")
+async def rescue_daily_streak(
+    body: TicketUserRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Give back a streak lost by missing yesterday, after a rewarded ad. Returns today's challenge."""
+    await require_owner(authorization, body.user_id)
+    if not await _daily(daily.rescue_streak, body.user_id):
+        raise HTTPException(status_code=409, detail="There is no streak to get back.")
+    return await _daily(daily.standing, body.user_id)
 
 
 @router.get("/tickets/{user_id}")

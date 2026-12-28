@@ -177,121 +177,6 @@ async function donationSubmit(displayName, googleId, amountInr, upiTxnId) {
     throw new Error(error.message);
   }
 }
-/**
- * Call once at the end of every game (any mode).
- * - If last_played_date is today         → streak unchanged (already played today)
- * - If last_played_date was yesterday    → streak + 1
- * - If last_played_date was 2+ days ago  → streak resets to 1
- * - If never played before               → streak = 1
- *
- * Returns the new streak value, or null on error.
- *
- * @param {string} googleId - The player's Google sub
- */
-async function lbUpdateDailyStreak(googleId) {
-  const db = _initSupabase();
-  if (!db || !googleId) return null;
-
-  try {
-    const todayStr     = _todayDateString();
-    const yesterdayStr = _yesterdayDateString();
-
-    // Fetch current streak state — handle missing row gracefully
-    const { data, error } = await db
-      .from('leaderboard')
-      .select('daily_streak, last_played_date, display_name, coins, trophies')
-      .eq('google_id', googleId)
-      .maybeSingle();                    // ← maybeSingle() returns null data instead of error when no row
-
-    if (error) {
-      console.error('[Streak] Fetch failed:', error.message);
-      return null;
-    }
-
-    const lastPlayed    = data?.last_played_date || null;
-    const currentStreak = Number(data?.daily_streak || 0);
-
-    // Already played today — nothing to do
-    if (lastPlayed === todayStr) {
-      return currentStreak;
-    }
-
-    const newStreak = lastPlayed === yesterdayStr
-      ? currentStreak + 1   // consecutive day
-      : 1;                  // missed a day or first game ever
-
-    // Build full upsert payload — include all non-null columns
-    // so this works even if the row doesn't exist yet
-    const payload = {
-      google_id:        googleId,
-      daily_streak:     newStreak,
-      last_played_date: todayStr,
-      updated_at:       new Date().toISOString(),
-      display_name:     data?.display_name || window.State?.user?.name  || 'PLAYER',
-    };
-    const coins = Number(data?.coins ?? window.State?.user?.coins);
-    const trophies = Number(data?.trophies ?? window.State?.user?.trophies);
-    if (Number.isFinite(coins)) payload.coins = coins;
-    if (Number.isFinite(trophies)) payload.trophies = trophies;
-
-    const { error: upsertErr } = await db
-      .from('leaderboard')
-      .upsert(payload, { onConflict: 'google_id' });
-
-    if (upsertErr) {
-      console.error('[Streak] Upsert failed:', upsertErr.message);
-      return null;
-    }
-
-    console.log(`[Streak] Updated to ${newStreak} for ${googleId}`);
-    return newStreak;
-
-  } catch (e) {
-    console.error('[Streak] Unexpected error:', e);
-    return null;
-  }
-}
-
-/**
- * Fetch the current daily streak for a player without modifying it.
- * Used on home screen load to display the streak badge.
- *
- * @param {string} googleId
- * @returns {number} streak count, or 0 on error/not found
- */
-async function lbGetDailyStreak(googleId) {
-  const db = _initSupabase();
-  if (!db || !googleId) return { streak: 0, lastPlayedDate: null };
-
-  try {
-    const { data, error } = await db
-      .from('leaderboard')
-      .select('daily_streak, last_played_date')
-      .eq('google_id', googleId)
-      .maybeSingle();
-
-    if (error || !data) return { streak: 0, lastPlayedDate: null };
-
-    // If they haven't played today or yesterday, streak is effectively broken
-    // but we still show what's stored — the reset happens on next game end
-    return { streak: Number(data.daily_streak || 0), lastPlayedDate: data.last_played_date || null };
-  } catch (e) {
-    return { streak: 0, lastPlayedDate: null };
-  }
-}
-
-/** Returns today's date as YYYY-MM-DD in local time */
-function _todayDateString() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-}
-
-/** Returns yesterday's date as YYYY-MM-DD in local time */
-function _yesterdayDateString() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-}
 
 /**
  * Signed proof of account for the game sockets, or '' when there is none
@@ -335,7 +220,5 @@ window.lbFetch         = lbFetch;
 window.lbFetchDonors   = lbFetchDonors;
 window.donationSubmit  = donationSubmit;
 window._initSupabase   = _initSupabase;
-window.lbUpdateDailyStreak = lbUpdateDailyStreak;
-window.lbGetDailyStreak    = lbGetDailyStreak;
 window.lbDeleteProfile = lbDeleteProfile;
 window.getPlayTicket   = getPlayTicket;

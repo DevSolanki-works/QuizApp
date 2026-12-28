@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Friend links from the app: /friend/ABCD2345 (see the rewrite in vercel.json). -->
+  <title>Add me as a friend on Forge</title>
+  <meta name="description" content="Ten new questions every day, the same for everyone. Can you beat your friends?" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#13235B" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Add me as a friend on Forge" />
+  <meta property="og:description" content="Ten new questions every day. Let's see who does better. Free on iPhone and Android." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; min-height: 100dvh;
+      display: flex; align-items: center; justify-content: center;
+      padding: 32px 20px;
+      background: #13235B; color: #fff;
+      font: 600 18px/1.45 'Bricolage Grotesque', system-ui, sans-serif;
+      text-align: center;
+    }
+    main { width: 100%; max-width: 380px; }
+    .logo { font-size: 26px; font-weight: 800; color: #fff; text-decoration: none; }
+    h1 { font-size: 42px; font-weight: 800; line-height: 1.05; letter-spacing: -1px; color: #FFD9A0; margin: 32px 0 14px; }
+    p { margin-bottom: 30px; }
+    .btn {
+      display: block; padding: 16px; border-radius: 20px; margin-bottom: 18px;
+      font-weight: 800; text-decoration: none;
+      background: #FFC22E; color: #1B1A1D; box-shadow: 0 6px 0 #CF9408;
+    }
+    .code { font-size: 38px; font-weight: 800; letter-spacing: 2px; background: #1B3180; border-radius: 20px; padding: 14px; }
+    .store { background: #2643A6; color: #fff; box-shadow: 0 6px 0 #0C1842; }
+    [hidden] { display: none !important; }
+    .btn:focus-visible, .logo:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="logo" href="/">Forge</a>
+    <h1 id="title">Can you beat your friend?</h1>
+    <p>Ten new questions every day, the same for everyone. Add your friend on Forge and see who comes out on top.</p>
+    <p class="code" id="code" hidden></p>
+    <a class="btn" id="open" href="#" hidden>Add my friend</a>
+    <p id="help">Open this link on your phone, or get Forge and type the code under Ranks, Friends.</p>
+    <a class="btn store" id="ios" href="https://apps.apple.com/app/id6798197821">Get it on the App Store</a>
+    <a class="btn store" id="android" href="https://play.google.com/store/apps/details?id=com.devsolanki.forge">Get it on Google Play</a>
+  </main>
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var match = /^\/friend\/([a-z0-9]{8})\/?$/i.exec(location.pathname);
+      if (!match) {
+        $('title').textContent = "This link isn't complete";
+        $('help').textContent = 'Ask your friend to send it again.';
+        return;
+      }
+      var code = match[1].toUpperCase();
+      $('code').textContent = code.slice(0, 4) + ' ' + code.slice(4);
+      $('code').hidden = false;
+
+      var isAndroid = /Android/i.test(navigator.userAgent);
+      // iPads call themselves Macs, but Macs have no touch screen.
+      var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!isAndroid && !isIOS) return;
+
+      // On Android, one address does both jobs: it opens Forge, or Google Play without it.
+      $('open').href = isAndroid
+        ? 'intent://friend/' + code + '#Intent;scheme=forgetrivia;package=com.devsolanki.forge;' +
+          'S.browser_fallback_url=' + encodeURIComponent($('android').href) + ';end'
+        : 'forgetrivia://friend/' + code;
+      $('open').hidden = false;
+      $(isAndroid ? 'ios' : 'android').hidden = true;
+      $('help').textContent = "Don't have Forge yet, or nothing happens? Get the newest version, then come back here and tap Add my friend.";
+    })();
+  </script>
+</body>
+</html>

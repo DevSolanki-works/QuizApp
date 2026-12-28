@@ -15,6 +15,8 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `06_question_reports.sql` | Adds `question_reports`, where the server saves questions players flag as wrong. | Before players get the app version with the report button. Until then the server logs an error and tells the player it was not sent. |
 | `07_question_bank.sql` | Adds the question bank: saved AI questions, what players typed for each topic, and who had which question. | **Before** deploying the server with `QUESTION_BANK=true`. Until then the server logs an error and AI writes every quiz. |
 | `08_daily_challenge.sql` | Adds the daily challenge: each day's ten questions and players' results. | **Before** deploying the server with `DAILY_CHALLENGE=true`. Until then the app finds no challenge and hides its card. |
+| `09_daily_streak.sql` | Counts each player's days in a row on the daily challenge, keeps the missed days they got back with an ad, and lets the server set ended streaks of the older kind to 0. | **Before** deploying a server that calls `daily_save`. Until then daily results can't be saved. |
+| `10_friends.sql` | Adds friends: each player's private code, who asked whom, and the friends' board of the daily challenge. | **Before** deploying the server with `FRIENDS=true`. Until then the deploy stops. |
 
 `01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 

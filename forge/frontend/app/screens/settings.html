@@ -40,7 +40,7 @@
       <div class="list">
       <label><svg class="ico c-green"><use href="#i-done"/></svg><span class="grow"><b>Show the right answer</b><br><span class="small muted">After every question</span></span>
         <span class="switch"><input type="checkbox" id="toggle-reveal" onchange="settingsToggle('reveal', this.checked)"><span></span></span></label>
-      <label><svg class="ico c-fire"><use href="#i-fire"/></svg><span class="grow"><b>Streak reminders</b><br><span class="small muted">So you don't lose your streak</span></span>
+      <label id="settings-reminder"><svg class="ico c-fire"><use href="#i-fire"/></svg><span class="grow"><b>Daily reminder</b><br><span class="small muted">For the daily challenge, at 6 pm</span></span>
         <span class="switch"><input type="checkbox" id="toggle-streak-notif" onchange="settingsToggle('streak-notif', this.checked)"><span></span></span></label>
       <label><svg class="ico c-ticket"><use href="#i-ranks"/></svg><span class="grow"><b>Count my games</b><br><span class="small muted">For your win rate, kept on this device</span></span>
         <span class="switch"><input type="checkbox" id="toggle-stats" onchange="settingsToggle('stats', this.checked)"><span></span></span></label>
@@ -69,7 +69,7 @@
 <div class="sheet-back" id="clear-data-modal" onclick="settingsCloseSheet(event)">
   <div class="sheet" onclick="event.stopPropagation()">
     <h1>Clear data on this device?</h1>
-    <p class="sheet-text">Your settings, win rate and duel record go back to zero. Your coins, trophies and streak are safe in your account.</p>
+    <p class="sheet-text">Your settings, win rate and duel record go back to zero. Your coins, trophies and days in a row are safe in your account.</p>
     <button class="btn btn-danger" onclick="settingsClearData()">Clear</button>
     <button class="btn-text" onclick="settingsCloseSheet()">Cancel</button>
   </div>
@@ -83,8 +83,8 @@
     <div class="list sheet-list">
       <div><svg class="ico c-coin"><use href="#i-coin"/></svg><span>Your coins and trophies are deleted</span></div>
       <div><svg class="ico c-ticket"><use href="#i-ticket"/></svg><span>So are your tickets</span></div>
-      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Your streak and sign-in history go too</span></div>
-      <div><svg class="ico c-green"><use href="#i-globe"/></svg><span>You leave the world ranks</span></div>
+      <div><svg class="ico c-fire"><use href="#i-fire"/></svg><span>Your days in a row and sign-in history go too</span></div>
+      <div><svg class="ico c-green"><use href="#i-globe"/></svg><span>You leave the world ranks and your friends' lists</span></div>
     </div>
     <p class="sheet-text">This can't be undone.</p>
     <button class="btn btn-danger" id="delete-account-confirm-btn" onclick="settingsConfirmDeleteAccount()">Delete my account</button>
@@ -145,6 +145,7 @@ function _settingsApplyAll() {
   ['sfx', 'bgm', 'reveal', 'streak-notif', 'stats'].forEach(key => {
     document.getElementById(`toggle-${key}`).checked = !!_settings[key];
   });
+  document.getElementById('settings-reminder').style.display = IS_NATIVE_APP ? '' : 'none';
   _settingsActivatePill('difficulty', _settings.difficulty);
 }
 
@@ -180,12 +181,22 @@ function settingsToggle(key, isOn) {
   }
 
   if (key === 'streak-notif') {
-    if (isOn) StreakNotif.schedule();
-    else      StreakNotif.cancel();
+    _settingsReminder(isOn);
   }
 
   // Click after setting flags so SFX respects the new state
   if (key !== 'sfx' || isOn) Sound.click();
+}
+
+/** The reminder needs the phone's permission, so the switch goes back off without it. */
+async function _settingsReminder(isOn) {
+  if (isOn && !await DailyReminder.allow()) {
+    _settings['streak-notif'] = false;
+    _settingsSave();
+    document.getElementById('toggle-streak-notif').checked = false;
+    Toast.error('Allow notifications for Forge in your phone\'s settings first.');
+  }
+  DailyReminder.refresh();
 }
 
 /* ── PILLS ────────────────────────────────────────────────── */
@@ -259,6 +270,7 @@ function settingsClearData() {
   // Reset settings to defaults
   _settings = { ..._settingsDefaults };
   _settingsSave();
+  DailyReminder.refresh();
   _settingsApplyAll();
 
   Toast.success('Data on this device is cleared.');

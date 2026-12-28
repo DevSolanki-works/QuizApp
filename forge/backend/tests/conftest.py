@@ -29,6 +29,7 @@ def _clean_state(monkeypatch):
     duel_queue.clear()
     daily._local_questions.clear()
     daily._local_results.clear()
+    daily._local_rescues.clear()
     monkeypatch.setattr(daily, "_loaded", None)
     monkeypatch.setattr(settings, "DAILY_CHALLENGE", True)
     store = os.environ["PROFILE_STORE_PATH"]
