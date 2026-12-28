@@ -137,12 +137,20 @@ const Sound = {
     this._syncMusic();
   },
 
+  /**
+   * The iPhone app shell serves media files without an HTTP status, so there
+   * `status` is 0 and `ok` is false although the file is fine. A missing file
+   * makes fetch itself fail.
+   */
+  async _read(name) {
+    const res = await fetch(`audio/${name}.mp3`);
+    if (!res.ok && res.status !== 0) throw new Error(`HTTP ${res.status}`);
+    return res.arrayBuffer();
+  },
+
   _fetch(name) {
     if (!this._files[name]) {
-      this._files[name] = fetch(`audio/${name}.mp3`).then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      });
+      this._files[name] = this._read(name);
       this._files[name].catch(() => { delete this._files[name]; });
     }
     return this._files[name];
@@ -374,9 +382,7 @@ const Sound = {
   async _loadMusic(name) {
     if (this._music?.name === name) return this._music.buffer;
     try {
-      const res = await fetch(`audio/${name}.mp3`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buffer = await this._ctx.decodeAudioData(await res.arrayBuffer());
+      const buffer = await this._ctx.decodeAudioData(await this._read(name));
       this._music = { name, buffer };
       return buffer;
     } catch (e) {
