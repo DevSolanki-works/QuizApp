@@ -10,7 +10,7 @@ Forge is a real-time multiplayer quiz game for Android and iPhone.
 
 [**Google Play**](https://play.google.com/store/apps/details?id=com.devsolanki.forge) · [**App Store**](https://apps.apple.com/app/id6798197821) · [**Website**](https://forgetrivia.online)
 
-<img src="docs/images/lobby.webp" width="19%" alt="Lobby with a room code, an invite button and four players"> <img src="docs/images/topic.webp" width="19%" alt="Choosing a quiz topic and difficulty"> <img src="docs/images/question.webp" width="19%" alt="A question with four coloured answers and a countdown"> <img src="docs/images/results.webp" width="19%" alt="Results with a podium and leaderboard"> <img src="docs/images/duel.webp" width="19%" alt="The one-on-one duel screen">
+<img src="docs/images/home.webp" width="16%" alt="Home screen with illustrated topic covers"> <img src="docs/images/lobby.webp" width="16%" alt="Room with a code, an invite button and four players"> <img src="docs/images/question.webp" width="16%" alt="A question with a countdown and four answer blocks with faces"> <img src="docs/images/results.webp" width="16%" alt="Results screen showing first place and the final scores"> <img src="docs/images/duel.webp" width="16%" alt="The one-on-one duel screen"> <img src="docs/images/daily.webp" width="16%" alt="Daily Challenge with the day's best scores">
 
 </div>
 
@@ -20,6 +20,7 @@ Forge is a real-time multiplayer quiz game for Android and iPhone.
 - **Play your way.** Solo, a room of friends, teams, or a ranked 1v1 duel with matchmaking.
 - **Join in seconds.** Share a four-character code or an invite link.
 - **Use power-ups.** 50/50, extra time and double points, plus stealing time from your opponent in a duel.
+- **Come back for the Daily Challenge.** Ten questions a day, the same for everyone, with one try and a board of the day's best scores.
 - **Keep your progress.** Coins, trophies, daily rewards and a global leaderboard, with Google or Apple sign-in.
 
 ## How it's built
@@ -44,7 +45,7 @@ flowchart LR
 | Data and sign-in | Supabase (Postgres, Auth, row-level security) |
 | AI | Claude Haiku 5.5 through the Anthropic API |
 | Builds and deploys | GitHub Actions for the server, Codemagic for iPhone |
-| Ads, analytics and notifications | AdMob, Firebase |
+| Ads, analytics, crash reports and notifications | AdMob, Firebase |
 
 ## The AI part
 
@@ -80,7 +81,8 @@ The code is in [`ai.py`](forge/backend/app/services/ai.py), [`bank.py`](forge/ba
 - **The server decides what counts.** It scores answers, pays out coins and applies power-ups. Balances live in a table that only the server can change, so changing the numbers in the app does nothing.
 - **Dropped connections are expected.** Players who lose signal get their seat back and catch up with the current question. If the host leaves the lobby, another player takes over.
 - **One server, on purpose.** Live rooms are kept in memory, which is simple and fast at today's size. Running more than one server would mean moving rooms to a shared store such as Redis.
-- **Tested against a real database.** The backend has more than 100 automated tests. Some run against real Postgres and PostgREST, the software Supabase uses.
+- **Tested against a real database.** The backend has about 150 automated tests. Some run against real Postgres and PostgREST, the software Supabase uses.
+- **Checked on the newest iPhone software.** Before an App Store submission, a cloud Mac opens the app on the latest iOS simulator, after a launch crash that older devices didn't show.
 - **Backed up every night** to private storage, with a [written way to restore](forge/supabase/README.md#backups).
 
 ## Run it on your computer
@@ -125,6 +127,7 @@ The tests that need Postgres and PostgREST are skipped if those aren't installed
 | [`forge/backend`](forge/backend) | The game server and its tests |
 | [`forge/supabase`](forge/supabase) | Database tables, access rules and backups |
 | [`forge/android`](forge/android), [`forge/ios`](forge/ios) | The Android and iPhone projects |
+| [`forge/tools/art`](forge/tools/art) | The scripts that make the app icon and in-game icons |
 | [`forge/tools/audio`](forge/tools/audio) | The script that generates the game's music and most of its sounds |
 
 ---
