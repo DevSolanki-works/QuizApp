@@ -32,6 +32,7 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
     "quiz":     (3,  60),   # 3 quiz generations per minute  
     "auth":     (10, 60),   # 10 auth attempts per minute
     "ws_join":  (15, 60),   # 15 WS connections per minute
+    "friend_ask": (10, 60),  # 10 friend codes tried per minute, by account
     "answer":   (60, 60),   # 60 answers per minute (10 questions × 6 reconnects)
 }
 

@@ -62,7 +62,7 @@ def today() -> str:
     return _now().date().isoformat()
 
 
-def _seconds_left() -> int:
+def seconds_left() -> int:
     now = _now()
     midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return int((midnight - now).total_seconds())
@@ -183,7 +183,7 @@ def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
     streak = _streak(day, user_id) if user_id else 0
     return {
         "day": day,
-        "seconds_left": _seconds_left(),
+        "seconds_left": seconds_left(),
         "coins_per_correct": COINS_PER_CORRECT,
         "streak": streak,
         "lost_streak": _lost_streak(day, user_id) if user_id and not streak else 0,

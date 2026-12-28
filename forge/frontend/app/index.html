@@ -88,6 +88,7 @@
   <script src="sound.js"></script>
   <script src="push.js"></script>
   <script src="invite.js"></script>
+  <script src="friends.js"></script>
   <script src="review.js"></script>
   <script src="daily.js"></script>
   <script src="daily-share.js"></script>
@@ -634,13 +635,13 @@ const TABS = [
 
 /** Draws the bottom tabs into a screen's <nav class="tabbar">, marking `active`. */
 function renderTabs(active) {
-  const bar = document.querySelector(`#${Screens[active].id} .tabbar`);
+  const bar = document.querySelector(`#${Screens[active]?.id} .tabbar`);
   if (!bar) return;
   bar.innerHTML = TABS.map(([screen, icon, label]) => {
     const on = screen === active;
     const text = screen === 'profile' && !State.user ? 'Sign in' : label;
     return `<button class="${on ? 'active' : ''}" data-tab="${screen}" onclick="openTab('${screen}')">
-      <svg class="ico"><use href="#i-${icon}${on ? '-on' : ''}"/></svg>${text}</button>`;
+      <svg class="ico"><use href="#i-${icon}${on ? '-on' : ''}"/></svg>${text}${screen === 'leaderboard' && Friends.waiting ? '<span class="dot" aria-label="Friend request"></span>' : ''}</button>`;
   }).join('');
 }
 
@@ -1575,6 +1576,7 @@ async function nativeAppleSignIn() {
   try {
     const result = await AppleAuth.signIn();
     await handleAppleLogin(result);
+    if (State.user && State.currentScreen === 'home') hSignedIn();
   } catch (e) {
     console.error('[AppleAuth] native sign-in failed:', e);
     // ASAuthorizationErrorCanceled — user dismissed the sheet, not a real error.
@@ -1607,6 +1609,7 @@ async function nativeGoogleSignIn() {
     }
     const result = await plugin.signIn();
     await handleGoogleLogin({ credential: result.idToken });
+    if (State.user && State.currentScreen === 'home') hSignedIn();
   } catch (e) {
     console.error('[GoogleSignIn] native sign-in failed:', e);
     Toast.error('Google Sign-In failed.');
