@@ -1,0 +1,71 @@
+# Temporary: proves on an iPhone simulator that sound files load. Removed before merging.
+name: tmp iOS sound check
+on:
+  push:
+    branches: [claude/project-thread-9rr3dk]
+    paths: [.github/workflows/tmp-ios-sound.yml]
+permissions:
+  contents: read
+jobs:
+  sound:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        run: |
+          xcodebuild -version
+          cd forge && npm install --ignore-scripts --no-audit --no-fund && npx cap sync ios
+          cd ios/App && (ruby -e 'require "xcodeproj"' 2>/dev/null || gem install xcodeproj --no-document) && ruby ../register_plist.rb
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath /tmp/b CODE_SIGNING_ALLOWED=NO build > /tmp/x.log 2>&1 || { grep -n "error:" /tmp/x.log | head; tail -40 /tmp/x.log; exit 1; }
+      - name: Open the app and ask it about its sounds
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          r=json.load(sys.stdin)['devices']
+          k=max((x for x in r if '.iOS-' in x and any('iPhone' in d['name'] for d in r[x])),key=lambda x:[int(n) for n in x.split('.iOS-')[1].split('-')][:2])
+          d=next(d for d in r[k] if 'iPhone' in d['name']); print(k,d['name'],file=sys.stderr); print(d['udid'])")
+          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" > /dev/null
+          APP=$(ls -d /tmp/b/Build/Products/Debug-iphonesimulator/App.app)
+          cat > /tmp/probe.js <<'JS'
+          ;setTimeout(async () => {
+            const say = (...a) => console.log('PROBE ' + a.join(' '));
+            for (const f of ['audio/win.mp3', 'sound.js', 'audio/nothere.mp3']) {
+              try { const r = await fetch(f); const b = await r.arrayBuffer(); say(f, 'status', r.status, 'ok', r.ok, 'bytes', b.byteLength); }
+              catch (e) { say(f, 'fetch failed', e.message); }
+            }
+            const peak = async () => {
+              if (!Sound._ctx) return 'no context';
+              const a = Sound._ctx.createAnalyser(); a.fftSize = 32768; Sound._musicBus.connect(a);
+              await new Promise(r => setTimeout(r, 1500));
+              const d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d);
+              return Math.max(...d.map(Math.abs)).toFixed(3);
+            };
+            for (const place of ['menu', 'game', 'menu', 'game', 'menu', 'game']) {
+              place === 'menu' ? Sound.startBgMusic() : Sound.startGameMusic();
+              await new Promise(r => setTimeout(r, 2500));
+              say('music', place, Sound._music && Sound._music.name, 'playing', !!Sound._playing, 'context', Sound._ctx && Sound._ctx.state, 'peak', await peak());
+            }
+            say('effects loaded', Object.values(Sound._buffers).filter(Boolean).length, 'of 16');
+            say('END');
+          }, 9000);
+          JS
+          run() {
+            echo "=== $1"
+            cp "$2" "$APP/public/sound.js"; cat /tmp/probe.js >> "$APP/public/sound.js"
+            xcrun simctl uninstall "$DEVICE" com.devsolanki.forge || true
+            xcrun simctl install "$DEVICE" "$APP"
+            (xcrun simctl launch --console-pty "$DEVICE" com.devsolanki.forge > "/tmp/$3.log" 2>&1 &)
+            for i in $(seq 1 90); do sleep 1; grep -q "PROBE END" "/tmp/$3.log" && break; done
+            grep -a "PROBE\|Could not load" "/tmp/$3.log" | head -60 || tail -40 "/tmp/$3.log"
+            xcrun simctl terminate "$DEVICE" com.devsolanki.forge || true
+          }
+          git show 6bccc7f:forge/frontend/app/sound.js > /tmp/live.js
+          # The live version plays the old loops, so put those back for its run
+          for f in menu dawn drift focus glow game; do git show 6bccc7f:forge/frontend/app/audio/music_$f.mp3 > "$APP/public/audio/music_$f.mp3"; done
+          run "1.1.5, live now" /tmp/live.js live
+          run "with the fix" forge/frontend/app/sound.js fixed
