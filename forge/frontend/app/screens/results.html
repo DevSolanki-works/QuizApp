@@ -79,6 +79,7 @@
   <div class="page-foot results-foot">
     <p class="results-note" id="results-note"></p>
     <div class="reactions" id="duel-reactions"></div>
+    <button class="btn" id="results-share-btn" onclick="resultsShareDaily()"><svg class="ico"><use href="#i-share"/></svg>Share my score</button>
     <button class="btn btn-secondary" id="results-ad-btn" style="display:none;" onclick="resultsWatchAd()"></button>
     <div class="row">
       <button class="btn btn-secondary" onclick="resultsBackToHome()">Home</button>
@@ -145,6 +146,8 @@ function onResultsShow() {
   show('play-again-btn', !isDuel);
   show('duel-rematch-btn', isDuel);
   show('duel-reactions', isDuel);
+  show('results-share-btn', Daily.isOn());
+  document.getElementById('play-again-btn').classList.toggle('btn-secondary', Daily.isOn());
   document.getElementById('play-again-btn').textContent = Daily.isOn() ? "Today's best" : 'Play again';
 
   // Duel keeps the room socket alive for rematch/reactions; every other
@@ -360,13 +363,29 @@ function _renderSoloResult() {
 
 /** The daily challenge is a Solo game with a place on the day's board instead of a high score. */
 function _renderDailyResult() {
-  const { score, correct, total, streak, coins } = _myNumbers();
+  const { score, correct, total, coins } = _myNumbers();
   Daily.finished(score, correct);
   const day = State.resultStats?.daily;
+  const streak = State.user ? day?.streak || 0 : 0;
+  const bonus = State.resultStats?.economy?.[State.playerName]?.streak_bonus || 0;
   document.getElementById('results-hero').classList.remove('split');
   _hero('Daily challenge', `${correct}/${total}`, `${score.toLocaleString()} points`);
-  _stats([day?.mine && [_ordinal(day.mine.rank), `of ${day.players} today`], streak, coins]);
-  if (day) _word('wow', `The next ten arrive in ${Daily.timeLeft(day.seconds_left)}.`);
+  _stats([day?.mine && [_ordinal(day.mine.rank), `of ${day.players} today`],
+    streak && [`<span class="row" style="justify-content:center;gap:4px;"><svg class="ico c-fire"><use href="#i-fire"/></svg>${streak}</span>`, streak === 1 ? 'Day in a row' : 'Days in a row'],
+    coins]);
+  if (bonus) {
+    _word('grin', `${streak} days in a row! Here are ${bonus} bonus coins.`);
+    spawnConfetti(document.getElementById('results-confetti'));
+  } else if (day) {
+    _word('wow', `The next ten arrive in ${Daily.timeLeft(day.seconds_left)}.${streak ? ' Come back to keep your days going.' : ''}`);
+  }
+}
+
+function resultsShareDaily() {
+  Sound.click();
+  const { score, correct } = _myNumbers();
+  const day = State.resultStats?.daily;
+  Daily.share(State.user ? day?.day : Daily._guestTry()?.day, { score, correct }, State.user ? day?.streak : 0);
 }
 
 function _ordinal(n) {

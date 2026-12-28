@@ -1,5 +1,5 @@
 <!--
-  RANKS — the world's top 50 by coins, trophies or streak, read from Supabase
+  RANKS — the world's top 50 by coins or trophies, read from Supabase
   when a tab is opened. Top three on the podium, the rest in a list, and your
   own place pinned above the tabs.
 -->
@@ -42,7 +42,6 @@
     <div class="pick">
       <button id="lbtab-coins" onclick="lbSwitchTab('coins')">Coins</button>
       <button id="lbtab-trophies" onclick="lbSwitchTab('trophies')">Trophies</button>
-      <button id="lbtab-streak" onclick="lbSwitchTab('streak')">Streak</button>
     </div>
   </div>
   <!-- All screens share one page, so this id must differ from the in-game
@@ -54,8 +53,8 @@
 
 <script>
 // Which tabs have already been fetched this session
-const _lbLoaded  = { coins: false, trophies: false, streak: false };
-const _lbCache   = { coins: null,  trophies: null,  streak: null  };
+const _lbLoaded  = { coins: false, trophies: false };
+const _lbCache   = { coins: null,  trophies: null  };
 
 let _lbActiveTab = 'coins';
 
@@ -65,14 +64,12 @@ function onLeaderboardShow() {
   _lbActiveTab = 'coins';
   _lbLoaded.coins    = false;
   _lbLoaded.trophies = false;
-  _lbLoaded.streak   = false;
   _lbCache.coins     = null;
   _lbCache.trophies  = null;
-  _lbCache.streak    = null;
 
   // Immediately show a loading state so the screen is never blank while
   // Supabase's client finishes initializing — this matters most right
-  // after a game ends, when other async work (streak update, profile
+  // after a game ends, when other async work (profile
   // refresh) may still be settling from the previous screen.
   _lbShowLoading();
   _lbApplyTabStyles('coins');
@@ -97,7 +94,7 @@ function lbSwitchTab(tab) {
 }
 
 function _lbApplyTabStyles(tab) {
-  ['coins', 'trophies', 'streak'].forEach(t => {
+  ['coins', 'trophies'].forEach(t => {
     document.getElementById(`lbtab-${t}`).classList.toggle('selected', t === tab);
   });
 }
@@ -117,14 +114,10 @@ async function _lbLoad(tab) {
       return;
     }
 
-    const col = tab === 'coins'    ? 'coins'
-              : tab === 'trophies' ? 'trophies'
-              :                      'daily_streak';
-
     const queryPromise = db
       .from('leaderboard')
-      .select('google_id, display_name, coins, trophies, daily_streak')
-      .order(col, { ascending: false })
+      .select('google_id, display_name, coins, trophies')
+      .order(tab, { ascending: false })
       .limit(50);
 
     // Hard timeout — a stalled request must never leave the screen stuck
@@ -157,11 +150,8 @@ async function _lbLoad(tab) {
 
 /* ── RENDER ───────────────────────────────────────────────── */
 
-const _LB_COLUMN = { coins: 'coins', trophies: 'trophies', streak: 'daily_streak' };
-
-function _lbValue(amount, tab) {
-  const n = Number(amount || 0);
-  return tab === 'streak' ? `${n} day${n === 1 ? '' : 's'}` : n.toLocaleString();
+function _lbValue(amount) {
+  return Number(amount || 0).toLocaleString();
 }
 
 function _lbRender(data, tab) {
@@ -169,8 +159,7 @@ function _lbRender(data, tab) {
   if (!list) return;
   if (!data.length) { _lbShowEmpty('Nobody is here yet. Be the first.'); return; }
 
-  const col = _LB_COLUMN[tab];
-  const player = (row) => ({ name: row.display_name || 'Player', value: _lbValue(row[col], tab) });
+  const player = (row) => ({ name: row.display_name || 'Player', value: _lbValue(row[tab]) });
 
   const podium = [[1, 'second'], [0, 'first'], [2, 'third']].map(([i, cls]) => {
     if (!data[i]) return '<div></div>';
@@ -198,11 +187,10 @@ function _lbRenderMyCard(tab) {
 
   const data = _lbCache[tab];
   const at = data ? data.findIndex(r => r.google_id === State.user.id) : -1;
-  const mine = at >= 0 ? data[at][_LB_COLUMN[tab]]
-    : tab === 'streak' ? State._homeStreak : State.user[tab];
+  const mine = at >= 0 ? data[at][tab] : State.user[tab];
   const note = at < 0 && data ? '<span class="small muted">Outside the top 50</span>' : '';
   card.innerHTML = `${at >= 0 ? `<b>${at + 1}</b>` : ''}${Art.avatar(State.user.name, 36, 'happy')}
-    <span class="grow"><b>You</b><br>${note}</span><b>${_lbValue(mine, tab)}</b>`.replace('<br></span>', '</span>');
+    <span class="grow"><b>You</b><br>${note}</span><b>${_lbValue(mine)}</b>`.replace('<br></span>', '</span>');
 }
 
 /* ── LOADING / EMPTY STATES ───────────────────────────────── */

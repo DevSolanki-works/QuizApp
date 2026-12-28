@@ -8,12 +8,23 @@
   .dc-card .date { font-weight: 700; font-size: 16px; }
   .dc-card .title { font-size: 43px; line-height: 1; letter-spacing: -1.5px; margin: 8px 0 10px; }
   .dc-card .rules { max-width: 210px; font-weight: 600; }
+  .dc-streak { margin-top: 14px; }
+  .dc-streak .row { gap: 12px; min-height: 56px; }
+  .dc-streak .c-out { color: #B9B7C2; }
+  .dc-streak .flame { width: 56px; display: flex; justify-content: center; flex-shrink: 0; }
+  .dc-streak .btn { margin-top: 12px; }
+  .dc-goals { display: flex; gap: 8px; margin-top: 10px; }
+  .dc-goals > div { flex: 1; min-width: 0; border-radius: 13px; background: var(--paper); padding: 8px 4px; font-weight: 700; font-size: 14px; text-align: center; }
+  .dc-goals .amount { display: flex; justify-content: center; font-size: 15px; margin-top: 2px; }
+  .dc-goals .amount .ico { font-size: 17px; }
+  .dc-goals .done { background: var(--yellow-soft); }
   .dc-board-head { justify-content: space-between; gap: 12px; margin: 20px 0 10px; }
   .dc-empty { text-align: center; padding: 26px 10px; color: var(--muted); }
   .dc-foot-note { text-align: center; font-weight: 600; }
   @media (max-height: 700px) { .dc-card { min-height: 170px; padding: 16px; } .dc-card .title { font-size: 34px; } }
   @media (min-width: 1000px) and (min-height: 700px) and (orientation: landscape) {
     #dc-body { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    .dc-card { min-height: 190px; }
     .dc-board-head { margin-top: 4px; }
   }
 </style>
@@ -24,13 +35,18 @@
     <h1>Daily challenge</h1>
   </header>
   <div class="page-body" id="dc-body">
-    <div class="dc-card" id="dc-panel"></div>
+    <div>
+      <div class="dc-card" id="dc-panel"></div>
+      <div class="card dc-streak" id="dc-streak" style="display:none;"></div>
+    </div>
     <div id="dc-board"></div>
   </div>
   <div class="page-foot" id="dc-foot"></div>
 </div>
 
 <script>
+let _dcToday = null;
+let _dcAdWatched = false;  // an ad seen for a streak that isn't back yet
 let _dcShown = 0;  // tells an answer for an earlier visit from the current one
 
 async function onDailyShow() {
@@ -42,6 +58,8 @@ async function onDailyShow() {
   foot.innerHTML = '';
   const today = await Daily.load();
   if (visit !== _dcShown) return;
+  _dcToday = today;
+  _dcStreak(today);
   if (!today) {
     board.innerHTML = '<p class="dc-empty">Couldn\'t load today\'s challenge.<br>Check your internet.</p>';
     foot.innerHTML = '<button class="btn" onclick="Sound.click(); onDailyShow()">Try again</button>';
@@ -78,9 +96,67 @@ function _dcShowResult(today, foot) {
   const signIn = today.asGuest && !State.user;
   foot.innerHTML = signIn
     ? `<p class="dc-foot-note">Sign in before the next one to earn coins and get on the board.</p>
-       <button class="btn" onclick="dcSignIn()">Sign in</button>`
-    : `<p class="dc-foot-note muted">Next ten in ${Daily.timeLeft(today.seconds_left)}</p>
-       <button class="btn btn-secondary" onclick="dcBack()">Home</button>`;
+       <button class="btn" onclick="dcSignIn()">Sign in</button>
+       ${mine ? '<button class="btn btn-secondary" onclick="dcShare()"><svg class="ico"><use href="#i-share"/></svg>Share my score</button>' : ''}`
+    : `<div class="row" style="gap:12px;"><button class="btn btn-secondary" onclick="dcBack()">Home</button>
+       ${mine ? '<button class="btn" style="flex:1 0 62%;" onclick="dcShare()"><svg class="ico"><use href="#i-share"/></svg>Share my score</button>' : ''}</div>`;
+}
+
+/** Days in a row, and the bonuses along the way. Only for accounts: a guest's days aren't kept. */
+function _dcStreak(today) {
+  const card = document.getElementById('dc-streak');
+  const bonuses = today?.streak_bonuses;  // missing on an older server
+  card.style.display = State.user && bonuses ? '' : 'none';
+  if (!State.user || !bonuses) return;
+  const lost = Daily.lost(today);
+  if (lost) {
+    const days = `${lost} ${lost === 1 ? 'day' : 'days'}`;
+    card.innerHTML = `
+      <div class="row"><span class="flame">${Daily.flame(0)}</span>
+        <div class="grow"><h2>You missed a day</h2><p class="small muted">Get your ${days} back before you play. You can only do it today.</p></div></div>
+      <button class="btn" id="dc-rescue" onclick="dcRescue()"><svg class="ico"><use href="#i-video"/></svg>${_dcAdWatched ? 'Get' : 'Watch an ad to get'} ${lost === 1 ? 'it' : 'them'} back</button>`;
+    return;
+  }
+  const { streak } = today;
+  const next = bonuses.find(({ days }) => days > streak);
+  const left = next && next.days - streak;
+  const title = streak ? Daily.daysText(streak) : 'Start a streak';
+  const line = streak && !today.played ? (left === 1 ? `Play today for ${next.coins} bonus coins.` : 'Play today to keep it going.')
+    : next ? `${left} more ${left === 1 ? 'day' : 'days'} for ${next.coins} bonus coins.`
+      : 'You collected every bonus. Keep it burning!';
+  card.innerHTML = `
+    <div class="row"><span class="flame">${Daily.flame(streak)}</span>
+      <div class="grow"><h2>${title}</h2><p class="small muted">${line}</p></div></div>
+    <div class="dc-goals">${bonuses.map(({ days, coins }) => `
+      <div class="${streak >= days ? 'done' : ''}">${days} days
+        <span class="amount"><svg class="ico ${streak >= days ? 'c-green' : 'c-coin'}"><use href="#i-${streak >= days ? 'done' : 'coin'}"/></svg>${coins}</span></div>`).join('')}
+    </div>`;
+}
+
+async function dcRescue() {
+  Sound.click();
+  const visit = _dcShown;
+  const button = document.getElementById('dc-rescue');
+  const play = document.getElementById('dc-play');  // playing first would end the offer
+  button.disabled = play.disabled = true;
+  button.textContent = _dcAdWatched ? 'Getting your days back…' : 'Loading the ad…';
+  try {
+    _dcAdWatched = _dcAdWatched || await RewardedAd.show();
+    if (!_dcAdWatched) {
+      Toast.error('The ad did not finish, so your days are not back.');
+      return;
+    }
+    const today = await API.rescueDailyStreak(State.user.id);
+    _dcAdWatched = false;
+    Analytics.track('ad_reward_granted', { trigger: 'streak_rescue', amount: 1 });
+    Sound.reward();
+    Toast.success(`Your ${today.streak === 1 ? '1 day is' : `${today.streak} days in a row are`} back. Play today to keep going.`);
+  } catch (e) {
+    console.error('[Daily] Could not get the streak back:', e);
+    Toast.error('Could not get your days back. Try again, no second ad needed.');
+  } finally {
+    if (visit === _dcShown) onDailyShow();
+  }
 }
 
 function _dcOrdinal(n) {
@@ -110,6 +186,11 @@ function dcPlay() {
   button.disabled = true;
   button.textContent = 'Starting…';
   Daily.play(() => { if (State.currentScreen === 'daily') onDailyShow(); });
+}
+
+function dcShare() {
+  Sound.click();
+  Daily.share(_dcToday.day, _dcToday.mine, _dcToday.streak);
 }
 
 function dcSignIn() {

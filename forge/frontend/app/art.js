@@ -239,6 +239,14 @@ const Art = (() => {
     return `<span class="block" style="--size:${size}px;--fill:${fill};--edge:${edge};${tilt ? `transform:rotate(${tilt}deg)` : ''}">${face(mood)}</span>`;
   }
 
+  /** The same block as SVG, for pictures drawn in code. (x, y) is its top left corner. */
+  function blockSvg(color, mood, x, y, size, tilt = 0) {
+    const [fill, edge] = BLOCKS[color];
+    const box = (dy, paint) => `<rect x="${x}" y="${y + dy}" width="${size}" height="${size}" rx="${size * 0.27}" fill="${paint}"/>`;
+    return `<g transform="rotate(${tilt} ${x + size / 2} ${y + size / 2})">${box(size * 0.08, edge)}${box(0, fill)}
+      <g transform="translate(${x + size / 2} ${y + size / 2}) scale(${size * 0.72 / 52}) translate(0 -4)" fill="#2b2f3a">${FACES[mood]}</g></g>`;
+  }
+
   /** The character that belongs to a player's name. `mood` overrides their usual face. */
   function avatar(name, size, mood) {
     const h = hash(plain(name) || 'player');
@@ -261,7 +269,7 @@ const Art = (() => {
     setTimeout(() => el.remove(), 1600);
   }
 
-  return { reactionButtons, floatReaction, cover, lettering, quickPick, recentTopics, rememberTopic, face, block, avatar };
+  return { reactionButtons, floatReaction, cover, lettering, quickPick, recentTopics, rememberTopic, face, block, blockSvg, avatar };
 })();
 
 window.Art = Art;
