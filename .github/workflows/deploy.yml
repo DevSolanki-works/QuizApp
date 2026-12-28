@@ -67,6 +67,16 @@ jobs:
             "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/daily_results?select=day&limit=1" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
 
+      # And its streaks: run forge/supabase/09_daily_streak.sql first.
+      - name: Check that daily streaks work
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/rpc/daily_streak" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -d '{"p_day": "2027-01-01", "p_google_id": ""}'
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not

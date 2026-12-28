@@ -136,6 +136,8 @@ LOBBY_DROP_GRACE_SECONDS         = 60    # e.g. the host switched to WhatsApp to
 MISSED_RESULT_SECONDS            = 60    # how long a dropped player can still collect a result
 TEAM_REVEAL_SECONDS              = 3.2   # the app's countdown on the picked topic
 DUEL_VS_SECONDS                  = 3.0   # VS screen time before the topic picker replaces it
+DUEL_RIVAL_GRACE_SECONDS         = 20    # before the game: time to connect, or to come back
+DUEL_RIVAL_POLL_SECONDS          = 0.5   # how often a duel about to start looks for an absent player
 
 # Close codes the app sends when a player deliberately leaves. Anything else is
 # a lost connection (1006), a closed app (1001) or the server's own doing.
@@ -449,14 +451,14 @@ def _pot_winners(room, final_scores: dict[str, int]) -> list[str]:
     return stayed or payers
 
 
-async def _save_daily_result(room, player: Player) -> bool:
-    """Put a finished daily challenge on the day's board. False if it doesn't count."""
+async def _save_daily_result(room, player: Player) -> int | None:
+    """Put a finished daily challenge on the day's board. Returns the streak, or None if it doesn't count."""
     try:
         return await asyncio.to_thread(
             daily.save_result, room.daily_day, player.user_id, player.score, player.correct_answers
         )
     except daily.DailyError:
-        return False
+        return None
 
 
 async def _daily_standing(room) -> dict[str, Any] | None:
@@ -485,13 +487,17 @@ async def _finalize_economy(
                 continue
             correct = int(correct_answers.get(name, 0))
             coins_delta, trophies_delta = solo_rewards(correct)
+            streak_bonus = 0
             if room.daily_day:
                 coins_delta = float(correct * daily.COINS_PER_CORRECT)
-                if not await _save_daily_result(room, player):
+                streak = await _save_daily_result(room, player)
+                if streak is None:
                     continue
+                streak_bonus = daily.STREAK_BONUSES.get(streak, 0)
             deltas_to_apply[player.user_id] = {
                 "coins_delta":    coins_delta,
                 "trophies_delta": trophies_delta,
+                "streak_bonus":   streak_bonus,  # paid on top; an ad doesn't double it
                 "ad_bonus":       coins_delta,  # "2x coins" on the results screen
                 "player_name":    name,
             }
@@ -591,7 +597,8 @@ async def _finalize_economy(
         results = await asyncio.gather(
             *(
                 asyncio.to_thread(
-                    apply_delta, uid, info["coins_delta"], info["trophies_delta"], info.get("ad_bonus", 0)
+                    apply_delta, uid, info["coins_delta"] + info.get("streak_bonus", 0),
+                    info["trophies_delta"], info.get("ad_bonus", 0),
                 )
                 for uid, info in deltas_to_apply.items()
             ),
@@ -602,12 +609,13 @@ async def _finalize_economy(
             if isinstance(profile_after, BaseException):
                 logger.error(
                     "Payout of %s coins, %s trophies to '%s' failed in room '%s': %r",
-                    info["coins_delta"], info["trophies_delta"], name, room.code, profile_after,
+                    info["coins_delta"] + info.get("streak_bonus", 0), info["trophies_delta"], name, room.code, profile_after,
                 )
                 continue
             if room.play_mode == PlayMode.SOLO:
                 economy[name] = {
                     "coins_delta":    info["coins_delta"],
+                    "streak_bonus":   info["streak_bonus"],
                     "trophies_delta": profile_after["trophies_delta"],
                     "coins":          profile_after["coins"],
                     "trophies":       profile_after["trophies"],
@@ -890,13 +898,13 @@ def _reset_room_for_rematch(room) -> None:
         p.answered = False; p.last_answer = None
 
 
-async def _open_duel_topic_pick(room, delay: float = 0) -> None:
-    """Show both players the topic choices, after time to read the VS screen."""
+async def _open_duel_topic_pick(room, delay: float = 0, only: WebSocket | None = None) -> None:
+    """Show both players (or `only` one) the topic choices, after time to read the VS screen."""
     if delay:
         await asyncio.sleep(delay)
         if room.status != GameStatus.WAITING or room.duel_picks:
             return
-    await broadcast(room.code, {
+    message = {
         "type": "DUEL_TOPIC_PICK",
         "data": {
             "options":       list(room.duel_topic_options),
@@ -904,7 +912,66 @@ async def _open_duel_topic_pick(room, delay: float = 0) -> None:
             "bot_name":      room.duel_bot_name,
             "time_limit_ms": room.time_limit_ms,
         },
-    })
+    }
+    if only:
+        await send_to(only, message)
+    else:
+        await broadcast(room.code, message)
+
+
+def _duel_rival_missing(room) -> bool:
+    """Whether a duel between two people has only one of them (or nobody) here."""
+    return (
+        room.play_mode == PlayMode.DUEL
+        and not room.duel_is_bot
+        and len(_connected_players(room)) < 2
+    )
+
+
+async def _call_off_duel(room) -> None:
+    """End a duel that hasn't started, because one player is gone. Nothing was charged yet.
+
+    Every released app answers an ERROR here by showing it and going home.
+    """
+    rooms.pop(room.code, None)
+    logger.info("Duel room '%s' called off: a player is gone", room.code)
+    for player in _connected_players(room):
+        try:
+            await send_to(player.websocket, {
+                "type": "ERROR",
+                "data": {"message": "Your rival left. No coins were taken.", "closed": True},
+            })
+        except Exception:
+            pass  # they are gone too
+        await _close_quietly(player.websocket)
+
+
+async def _wait_for_duel_rival(room) -> None:
+    """Call the duel off if the absent player doesn't turn up in time."""
+    room.duel_waits += 1
+    this_wait = room.duel_waits
+    await asyncio.sleep(DUEL_RIVAL_GRACE_SECONDS)
+    if (
+        rooms.get(room.code) is room
+        and room.status == GameStatus.WAITING
+        and room.duel_waits == this_wait
+        and _duel_rival_missing(room)
+        and _connected_players(room)  # an empty room has its own timer
+    ):
+        await _call_off_duel(room)
+
+
+async def _tell_rival_left_results(room) -> None:
+    """Tell the player still on the duel results that there will be no rematch."""
+    for player in _connected_players(room):
+        if player.name in room.duel_rematch_votes:
+            # Apps without DUEL_RIVAL_LEFT show this, so they don't wait in silence.
+            await send_to(player.websocket, {
+                "type": "ERROR",
+                "data": {"message": "Your rival left, so there's no rematch."},
+            })
+        await send_to(player.websocket, {"type": "DUEL_RIVAL_LEFT", "data": {}})
+    room.duel_rematch_votes.clear()
 
 
 async def _start_duel_game(room_code: str, delay: float) -> None:
@@ -917,6 +984,13 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
     room = rooms.get(room_code)
     if not room or room.status != GameStatus.WAITING or room.play_mode != PlayMode.DUEL:
         return
+
+    # Never charge or start with one player. If the other stays away,
+    # _wait_for_duel_rival removes the room.
+    while _duel_rival_missing(room):
+        await asyncio.sleep(DUEL_RIVAL_POLL_SECONDS)
+        if rooms.get(room_code) is not room:
+            return
 
     if not room.duel_is_bot:
         room.status = GameStatus.STARTING
@@ -1133,6 +1207,10 @@ async def _finish_game(room_code: str) -> None:
             for p in room.players.values() if p.websocket is None and not p.left
         }
     await broadcast(room_code, {"type": "GAME_OVER", "data": game_over})
+    if _duel_rival_missing(room) and (
+        room.duel_forfeit_winner or any(p.left for p in room.players.values())
+    ):
+        await _tell_rival_left_results(room)
     logger.info("Game over in room '%s'. Scores: %s", room_code, final_scores)
 
 
@@ -1399,6 +1477,22 @@ async def _close_quietly(websocket: Any) -> None:
         pass
 
 
+async def _receive_text(websocket: WebSocket) -> str:
+    """Wait for the next message; a lost connection always raises with code 1006.
+
+    uvicorn's current websocket code reports a connection that just vanished as
+    1005, the same as an app that closed without giving a code. Only a real
+    close comes with a "reason", so that is what tells the two apart.
+    """
+    message = await websocket.receive()
+    if message["type"] == "websocket.disconnect":
+        code = message["code"]
+        if code == 1005 and "reason" not in message:
+            code = 1006
+        raise WebSocketDisconnect(code, message.get("reason"))
+    return message["text"]
+
+
 async def _handle_disconnect(
     room_code: str, room, player_name: str, websocket: WebSocket, left: bool = False
 ) -> None:
@@ -1438,6 +1532,19 @@ async def _handle_disconnect(
             _spawn(_remove_if_still_away(room, player))
         return
 
+    # ── Duel: before the topic is settled, or on the results ──────────────────
+    if _duel_rival_missing(room):
+        if room.status == GameStatus.WAITING:
+            if left:
+                await _call_off_duel(room)
+            else:
+                _spawn(_wait_for_duel_rival(room))
+            return
+        if room.status == GameStatus.FINISHED:
+            # The app doesn't reconnect from the results, so a drop is final too.
+            await _tell_rival_left_results(room)
+            return
+
     # ── Duel forfeit ──────────────────────────────────────────────────────────
     # Head-to-head has no "play on without them": if the leaver does not
     # reconnect within the grace window, the player who stayed wins the pot
@@ -1446,7 +1553,7 @@ async def _handle_disconnect(
     if (
         room.play_mode == PlayMode.DUEL
         and not room.duel_is_bot
-        and room.status == GameStatus.ACTIVE
+        and room.status in (GameStatus.STARTING, GameStatus.ACTIVE)
     ):
         _spawn(_duel_forfeit_check(room_code, player_name))
 
@@ -1601,6 +1708,19 @@ async def websocket_endpoint(
             else:
                 room.duel_vs_shown = True
                 _spawn(_open_duel_topic_pick(room, delay=DUEL_VS_SECONDS))
+        elif _duel_rival_missing(room):
+            if any(p.left for p in room.players.values()):
+                await _call_off_duel(room)
+            else:
+                _spawn(_wait_for_duel_rival(room))
+        elif len(room.duel_picks) == 1:
+            # Back in the middle of the topic pick.
+            if player_name not in room.duel_picks:
+                await _open_duel_topic_pick(room, only=websocket)
+            await send_to(websocket, {
+                "type": "DUEL_PICKS_UPDATE",
+                "data": {"picks": dict(room.duel_picks)},
+            })
 
     # If this is a reconnect into a game already underway, resync the
     # reconnecting socket with the current round state instead of leaving
@@ -1616,7 +1736,7 @@ async def websocket_endpoint(
     left = False
     try:
         while True:
-            raw = await websocket.receive_text()
+            raw = await _receive_text(websocket)
 
             seat = room.players.get(player_name)
             if not seat or seat.websocket is not websocket:
@@ -1852,6 +1972,9 @@ async def websocket_endpoint(
                     "type": "DUEL_REMATCH_UPDATE",
                     "data": {"votes": sorted(room.duel_rematch_votes)},
                 })
+                if _duel_rival_missing(room):
+                    await _tell_rival_left_results(room)
+                    continue
                 if len(room.duel_rematch_votes) >= 2:
                     # Same two players, fresh room state — skip matchmaking.
                     if not room.duel_is_bot:
@@ -1863,6 +1986,8 @@ async def websocket_endpoint(
                             })
                             room.duel_rematch_votes.clear()
                             continue
+                        if room.status != GameStatus.FINISHED or _duel_rival_missing(room):
+                            continue  # they left during the check, and the other was told
                     _reset_room_for_rematch(room)
                     await _open_duel_topic_pick(room)
 

@@ -2,9 +2,13 @@
 
 import asyncio
 import json
+import subprocess
+import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
+import anthropic
 import httpx
 import pytest
 
@@ -84,7 +88,7 @@ def claude(monkeypatch):
             parts, stop_reason = reply if isinstance(reply, tuple) else (reply, "end_turn")
             return FakeStream(parts, stop_reason)
 
-    monkeypatch.setattr(ai.anthropic, "AsyncAnthropic", Client)
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", Client)
     monkeypatch.setattr(ai, "FIRST_QUESTION_SECONDS", 0.05)
     monkeypatch.setattr(ai, "NEXT_QUESTION_SECONDS", 0.05)
     monkeypatch.setattr(ai.settings, "ANTHROPIC_API_KEY", "test")
@@ -280,3 +284,8 @@ def test_a_report_that_was_not_saved_says_so_and_can_be_retried(client, monkeypa
         for expected in (False, True):
             sock.send_json({"action": "report_question", "index": 0})
             assert until(sock, "QUESTION_REPORTED")["saved"] is expected
+
+
+def test_the_server_starts_without_loading_the_ai_library():
+    code = "import main, sys; sys.exit('anthropic' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1]).returncode == 0

@@ -2,8 +2,8 @@
  * admob.js — Rewarded Ad wrapper for Forge
  *
  * WHY A WRAPPER:
- *   Every rewarded-ad trigger (Entry Fee Recovery, Daily Lucky Draw, Streak
- *   Saver, Double Winnings) needs the same load → show → reward-or-fail
+ *   Every rewarded-ad trigger (Entry Fee Recovery, Daily Lucky Draw,
+ *   Double Winnings) needs the same load → show → reward-or-fail
  *   flow. Centralising it here means each trigger site only calls
  *   RewardedAd.show() and handles the boolean result.
  *

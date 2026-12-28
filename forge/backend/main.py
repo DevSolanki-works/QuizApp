@@ -17,6 +17,7 @@ from app.routers import auth as auth_router            # Milestone 17
 from app.routers import duel_queue as duel_queue_router   # Duel Phase 2 (1v1 queue)
 from app.routers import push as push_router               # Push notifications
 from app.core.config import settings
+from app.services import ai
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,11 @@ async def lifespan(_app: FastAPI):
     # Balance reads and saves wait on the network in threads. Python's default
     # on one CPU is 5 threads, so one full room would hold up everyone else.
     asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=32))
+    # Get this ready for the first AI quiz while already answering players.
+    loading = asyncio.create_task(ai.load_sdk()) if settings.ANTHROPIC_API_KEY else None
     yield
+    if loading:
+        loading.cancel()
 
 
 app = FastAPI(

@@ -724,6 +724,7 @@ function _onAnswerReveal(data) {
   const correctIdx = data.correct_index;
   const isCorrect  = _chosenIndex === correctIdx;
   const didAnswer  = _chosenIndex !== null;
+  if (Daily.isOn()) Daily.mark(_qIndex, isCorrect);
 
   // Update local streak from server source-of-truth
   const serverStreak = (data.streaks && data.streaks[State.playerName]) ?? _myStreak;
@@ -1143,14 +1144,6 @@ async function _onGameOver(data) {
   }
 
   
-
-  // ── Daily streak update — background, never blocks the results screen ──
-  if (State.user?.id && typeof lbUpdateDailyStreak === 'function') {
-    lbUpdateDailyStreak(State.user.id)
-      .then(newStreak => { if (newStreak !== null) State._homeStreak = newStreak; })
-      .catch(e => console.warn('[Streak] Update failed silently:', e));
-  }
-  StreakNotif.markPlayedToday();
 
   // ─────────────────────────────────────────────────────────
   if (data.team_scores)  State.teamScores  = data.team_scores;
