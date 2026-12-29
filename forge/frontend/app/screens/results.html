@@ -145,7 +145,7 @@ function onResultsShow() {
   const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
   show('play-again-btn', !isDuel);
   show('duel-rematch-btn', isDuel);
-  show('duel-reactions', isDuel);
+  show('duel-reactions', isDuel && !State.duelSaved);
   show('results-share-btn', Daily.isOn());
   document.getElementById('play-again-btn').classList.toggle('btn-secondary', Daily.isOn());
   document.getElementById('play-again-btn').textContent = Daily.isOn() ? "Today's best" : 'Play again';
@@ -584,6 +584,7 @@ function _renderDuelResult() {
   let why = '';
   if (stats.is_forfeit)              why = iWon ? 'Your rival left' : 'You left the duel';
   else if (stats.sudden_death_count) why = `Sudden death, round ${stats.sudden_death_count}`;
+  else if (stats.is_saved_match)     why = `Against ${_escHtml(oppName)}'s earlier game, no trophies`;
   else if (isBot)                    why = 'Practice match, no trophies';
   const mood = (won) => (tie ? 'happy' : won ? 'grin' : 'sad');
   _splitHero(tie ? "It's a draw!" : iWon ? 'You won!' : 'You lost', why, [
@@ -601,8 +602,9 @@ function _duelResultsBind() {
   note.textContent = '';
   const btn = document.getElementById('duel-rematch-btn');
   const alive = State.ws && State.ws.readyState === WebSocket.OPEN;
-  btn.disabled = !alive;
-  btn.textContent = alive ? 'Rematch' : 'Your rival left';
+  btn.disabled = !alive && !State.duelSaved;
+  btn.textContent = State.duelSaved ? 'New rival' : alive ? 'Rematch' : 'Your rival left';
+  if (State.duelSaved) return;  // nobody is there to play again
 
   WS.on('DUEL_RIVAL_LEFT', () => {
     note.textContent = '';
@@ -644,6 +646,12 @@ function _duelResultsUnbind() {
 function duelRequestRematch() {
   if (_duelRematchAsked) return;
   Sound.click();
+  if (State.duelSaved) {
+    if (State.ws) { State.ws.close(); State.ws = null; }
+    State.scores = {}; State.resultStats = null;
+    goTo('duel');
+    return;
+  }
   if (!State.ws || State.ws.readyState !== WebSocket.OPEN) {
     Toast.error('You lost the connection. Find a new rival from Duel.');
     return;

@@ -96,6 +96,16 @@ jobs:
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
             -d '{"p_day": "2027-01-01", "p_by": "streak"}'
 
+      # And duels against earlier games: run forge/supabase/12_saved_duels.sql first.
+      - name: Check that saved duels work
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/rpc/duel_rivals" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -d '{"p_google_id": "", "p_name": "", "p_trophies": 0}'
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not
@@ -108,7 +118,7 @@ jobs:
             --platform managed \
             --region us-central1 \
             --allow-unauthenticated \
-            --set-env-vars ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }},ANTHROPIC_MODEL=claude-haiku-5-5,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false,WALLETS_IN_DATABASE=true,QUESTION_BANK=true,DAILY_CHALLENGE=true,FRIENDS=true \
+            --set-env-vars ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }},ANTHROPIC_MODEL=claude-haiku-5-5,GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},SUPABASE_SECRET_KEY=${{ secrets.SUPABASE_SECRET_KEY }},WS_REQUIRE_TICKET=false,WALLETS_IN_DATABASE=true,QUESTION_BANK=true,DAILY_CHALLENGE=true,FRIENDS=true,SAVED_DUELS=true \
             --update-secrets FIREBASE_SERVICE_ACCOUNT_JSON=FIREBASE_SERVICE_ACCOUNT_JSON:latest,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest \
             --min-instances 0 \
             --max-instances 1 \

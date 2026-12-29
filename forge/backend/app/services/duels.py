@@ -14,7 +14,8 @@ ECONOMY:
   Trophies move ONLY here (Solo no longer grants them): +8 win / −5 loss,
   floored at zero by apply_batch_deltas. Bot practice matches charge no fee,
   move no trophies, and pay a small consolation coin reward on a win so the
-  mode stays playable (and rewarding) when the queue is empty.
+  mode stays playable (and rewarding) when the queue is empty. A duel against
+  another player's earlier game (saved_duels.py) has the bot's terms.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import Any, Optional
 from app.core import state
 from app.models.quiz import GameMode, GameStatus, PlayMode, Player, Room
 from app.services.quick_picks import QUICK_PICK_TOPICS, bank_topics_with_questions
+from app.services.saved_duels import SavedRival
 
 # ── Tunables ──────────────────────────────────────────────────────────────────
 
@@ -68,6 +70,7 @@ class QueueEntry:
     websocket: Any
     proto: int = 1  # app generation, sent as ?proto=
     joined_at: float = field(default_factory=time.time)
+    saved_rival: Optional[SavedRival] = None  # an earlier game they could play against
 
 
 # { user_id → QueueEntry } — dict keys double as the "already queued" guard.
@@ -219,6 +222,17 @@ def create_bot_duel_room(entry: QueueEntry) -> Room:
     room.players[entry.name] = Player(name=entry.name, user_id=entry.user_id)
     room.players[bot_name] = Player(name=bot_name, user_id=None)
     state.rooms[code] = room
+    return room
+
+
+def create_saved_duel_room(entry: QueueEntry, rival: SavedRival) -> Room:
+    """Create a duel against another player's earlier game: its topic and questions, nothing at stake."""
+    room = create_bot_duel_room(entry)
+    del room.players[room.duel_bot_name]
+    room.duel_bot_name = rival.name
+    room.duel_saved = rival
+    room.topic = rival.topic
+    room.players[rival.name] = Player(name=rival.name, user_id=None)
     return room
 
 
