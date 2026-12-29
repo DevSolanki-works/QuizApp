@@ -40,7 +40,7 @@ _BANK_PATH = Path(__file__).resolve().parents[1] / "data" / "quick_picks_questio
 _lock = RLock()
 _bank_cache: dict[str, list[dict[str, Any]]] | None = None
 _bank_unavailable: bool = False          # set True after first failed load
-_recent_questions: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=120))
+_recent_questions: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=400))
 
 
 def question_id(text: str) -> str:
