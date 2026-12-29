@@ -24,6 +24,9 @@
     font-weight: 700; font-size: 14px;
   }
   .h-mode-card .ico { font-size: 29px; }
+  .h-mode-duel { position: relative; }
+  #h-duel-waiting { position: absolute; top: -9px; right: -3px; padding: 3px 8px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; }
+  #h-duel-waiting:empty { display: none; }
   .h-mode-duel   { --fill: var(--red);    --edge: var(--red-edge);    --on: #fff; }
   .h-mode-team   { --fill: var(--pink);   --edge: var(--pink-edge);   --on: var(--ink); }
   .h-mode-create { --fill: var(--green);  --edge: var(--green-edge);  --on: #fff; }
@@ -95,7 +98,7 @@
       <div>
         <button class="btn h-any h-solo-card" onclick="hStartSolo('', true)">Or name any topic</button>
         <div class="h-play">
-          <button class="press h-mode-card h-mode-duel" onclick="hEnterDuel()"><svg class="ico"><use href="#i-duel"/></svg>Duel</button>
+          <button class="press h-mode-card h-mode-duel" onclick="hEnterDuel()"><svg class="ico"><use href="#i-duel"/></svg>Duel<span id="h-duel-waiting"></span></button>
           <button class="press h-mode-card h-mode-team" onclick="hCreateTeamRoom()"><svg class="ico"><use href="#i-team"/></svg>Teams</button>
           <button class="press h-mode-card h-mode-create" onclick="hCreateRoom()"><svg class="ico"><use href="#i-host"/></svg>Host</button>
           <button class="press h-mode-card h-mode-join" onclick="hJoinRoom()"><svg class="ico"><use href="#i-join"/></svg>Join</button>
@@ -677,6 +680,11 @@ async function _hLoadDaily() {
   else if (!today.played) desc.textContent = today.streak ? 'Play to keep it' : 'One try a day';
   else desc.textContent = `Next in ${Daily.timeLeft(today.seconds_left)}`;
 }
+
+/** Someone is waiting for a duel right now: say so on the button. */
+Online.onChange(({ waiting }) => {
+  document.getElementById('h-duel-waiting').textContent = waiting ? `${waiting} waiting` : '';
+});
 
 function hEnterDuel() {
   Sound.click();

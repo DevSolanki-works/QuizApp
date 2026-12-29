@@ -66,6 +66,7 @@ class QueueEntry:
     trophies: int
     ip: str
     websocket: Any
+    proto: int = 1  # app generation, sent as ?proto=
     joined_at: float = field(default_factory=time.time)
 
 
@@ -74,11 +75,6 @@ duel_queue: dict[str, QueueEntry] = {}
 
 # Head-to-head win records, per instance: { "uidA|uidB" (sorted) → {uid: wins} }
 _h2h_records: dict[str, dict[str, int]] = {}
-
-
-def queue_size() -> int:
-    """Return how many players are currently waiting for a duel."""
-    return len(duel_queue)
 
 
 def add_to_queue(entry: QueueEntry) -> bool:
