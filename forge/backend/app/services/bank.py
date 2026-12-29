@@ -34,7 +34,7 @@ class Draw:
 
     topic: str | None = None  # None: nobody has typed this wording before
     questions: list[Question] = field(default_factory=list)
-    known: list[str] = field(default_factory=list)  # saved questions the AI should not write again
+    known: list[str] = field(default_factory=list)  # what is saved, as Covered.line(): not to be written again
 
 
 def normalise(text: str) -> str:
@@ -49,6 +49,70 @@ def normalise(text: str) -> str:
 def topic_key(name: str, language: str) -> str:
     """The key a topic is saved under, from the name and language the AI gave it."""
     return f"{normalise(name)}|{normalise(language)}"
+
+
+# Words that say nothing about which fact a question asks for.
+_COMMON = set(
+    "a an and are as at be been being by called can did do does famous first for from had has have he her his how "
+    "in into is it its known main many much name of on or s she that the their them they this to used was were what "
+    "when where which who whom whose why will with you".split()
+)
+
+
+class Covered:
+    """
+    The questions a topic already has, to recognise one that comes back in new words.
+
+    The AI is told not to repeat them, but on a small topic it still asked the
+    same famous facts again. Two questions count as the same when they share
+    enough telling words: fewer when they have the same answer, and none when that
+    answer is more than one word. The limits were
+    set on repeats from real games and on the ready-made questions. Calling two
+    different questions the same costs one question; missing a repeat annoys a player.
+    """
+
+    SAME_ANSWER = 0.4
+    OTHER_ANSWER = 0.75  # "Who drove for Arjuna?" and "Whom did Krishna drive for?"
+
+    def __init__(self, topic: str, lines: list[str]) -> None:
+        self._topic = self._stems(topic)
+        self.lines: list[str] = []
+        self._facts: list[tuple[str, str, set[str]]] = []
+        for line in lines:
+            question, _, answer = line.rpartition(" → ")
+            self.add(question or answer, answer if question else "")
+
+    @staticmethod
+    def line(question: str, answer: str) -> str:
+        return f"{question} → {answer}" if answer else question
+
+    @staticmethod
+    def _stems(text: str) -> set[str]:
+        # The start of a word, so "Kaurava" and "Kauravas" are the same.
+        return {word[:5] for word in normalise(text).split() if word not in _COMMON}
+
+    def _fact(self, question: str, answer: str) -> tuple[str, str, set[str]]:
+        return normalise(question), normalise(answer), self._stems(f"{question} {answer}") - self._topic
+
+    def add(self, question: str, answer: str) -> None:
+        self.lines.append(self.line(question, answer))
+        self._facts.append(self._fact(question, answer))
+
+    def has(self, question: str, answer: str) -> bool:
+        text, result, words = self._fact(question, answer)
+        given = self._stems(answer)
+        for other_text, other_result, other_words in self._facts:
+            if text == other_text:
+                return True
+            # The same answer counts once, as the lower limit.
+            same = result == other_result
+            a, b = (words - given, other_words - given) if same else (words, other_words)
+            if same and len(given) > 1:
+                return True  # a name or phrase, such as "Central Perk", is asked for once
+            limit = self.SAME_ANSWER if same else self.OTHER_ANSWER
+            if len(a & b) >= max(2, limit * min(len(a), len(b))):
+                return True
+        return False
 
 
 def _wording(topic: str) -> str:
