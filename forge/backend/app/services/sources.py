@@ -3,7 +3,7 @@ sources.py — finds text about a topic on Wikipedia, for the AI to write from.
 
 The cheap model mixes up names and events when it writes from memory, and asking
 it to check itself doesn't help: it makes the same mistake twice. Reading is free,
-and the text adds only a few paise worth of tokens to a quiz.
+and the text adds about 2 paise worth of tokens to a quiz.
 
 Only the topic is sent, never a player's name or id. When nothing fits, or
 Wikipedia is slow or down, the text is empty and the AI writes from memory.
@@ -17,20 +17,21 @@ from typing import Any
 
 import httpx
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
 API = "https://en.wikipedia.org/w/api.php"
-USER_AGENT = "trivia-quiz-server/1.0"
 SECONDS = 2.5  # players are waiting
 PAGES = 3
-TEXT_LENGTH = 14_000  # letters, about 3,500 tokens
+TEXT_LENGTH = 10_000  # letters, about 2,500 tokens
 SHORTEST_PARAGRAPH = 120
 
 # Sections about the business around a topic, or about nothing: dull questions.
 _SKIPPED = re.compile(
     r"references|notes|footnotes|citations|sources|bibliography|further reading|external links|see also|"
     r"reception|critical res|ratings|broadcast|distribution|home media|release|syndication|merchandise|"
-    r"sales|remaster|awards and nom|box office|marketing|historiography|explanatory", re.I)
+    r"translations|sales|remaster|awards and nom|box office|marketing|historiography|explanatory", re.I)
 _HEADING = re.compile(r"^(==+)\s*(.*?)\s*==+$")
 
 
@@ -87,7 +88,7 @@ async def _extract(client: httpx.AsyncClient, title: str) -> tuple[str, str]:
 async def find(topic: str) -> str:
     """Return text about the topic, or "" when there is none in time."""
     try:
-        async with asyncio.timeout(SECONDS), httpx.AsyncClient(headers={"User-Agent": USER_AGENT}) as client:
+        async with asyncio.timeout(SECONDS), httpx.AsyncClient(headers={"User-Agent": settings.WIKIPEDIA_USER_AGENT}) as client:
             hits = [h["title"] for h in (await _query(client, list="search", srsearch=topic, srlimit=8))["search"]]
             hits = [h for h in hits if "(disambiguation)" not in h]
             if not hits:
