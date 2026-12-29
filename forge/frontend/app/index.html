@@ -91,6 +91,7 @@
   <script src="friends.js"></script>
   <script src="review.js"></script>
   <script src="daily.js"></script>
+  <script src="online.js"></script>
   <script src="daily-share.js"></script>
   <script src="daily-reminder.js"></script>
 
@@ -1057,7 +1058,7 @@ const WS = {
 
   // Tells the server this version understands LOBBY_ROLE, so it can be made
   // host of a room it joined. Released apps up to 1.6.9 / 1.1.3 don't send it.
-  PROTO: 2,
+  PROTO: 3,  // 3: sends its own ID to /online (online.js)
 
   /** `playAgain`: return to the same room, with the same group, after a game. */
   async connect(roomCode, playerName, _isReconnect = false, playAgain = false) {
@@ -1302,6 +1303,7 @@ async function checkAndShowDailyReward() {
   Sound.preload();
   Sound.watchAds();
   Sound.autoStart();
+  Online.start();
 
   const _unlock = () => Sound.unlock();
   document.addEventListener('touchend', _unlock, false);
