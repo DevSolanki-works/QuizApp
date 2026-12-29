@@ -1,115 +1,70 @@
 <!--
-  TUTORIAL INTRO — the first screen on a new install: sign in or play as a
-  guest, then a guided first game. Signing in here earns a reward when the
-  tutorial is finished; guests can sign in any time later from Home.
+  FIRST SCREEN on a new install: pick a deck and you're playing.
+  The game itself is first-game.js; signing in is offered after it, on
+  tutorial-summary.html, once there's something to keep.
 -->
 <style>
   /* Navy all the way up, like the launch screen it follows */
   #screen-tutorial-intro { background: var(--navy); color: #fff; }
-  .tut-top { flex: 1; min-height: 0; padding: 20px var(--pad); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
-  .tut-blocks { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
-  .tut-top .splash-name { font-size: 60px; }
-  .tut-top p { font-size: 18px; max-width: 300px; }
-  .tut-gift { justify-content: center; gap: 9px; font-weight: 600; }
-  .tut-gift .ico { font-size: 24px; color: var(--yellow); }
-  #tut-google-btn-container { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  .tut-login { --edge: #A9B6E3; background: #fff; color: var(--ink); }
-  .tut-apple { background: #000; color: #fff; --edge: #55555c; }
-  .tut-foot p { text-align: center; }
+  .tut { flex: 1; min-height: 0; padding: 14px var(--pad); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .tut-blocks { display: flex; align-items: flex-end; gap: 9px; margin-bottom: 14px; }
+  .tut h1 { font-size: 32px; margin-top: 20px; }
+  .tut p { font-size: 17px; margin: 6px 0 18px; }
+  .tut-covers { width: 100%; max-width: 420px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+  .tut-covers button { transition: transform 0.1s; animation: fade-up 0.35s ease both; }
+  .tut-covers button:active { transform: scale(0.95); }
+  .tut-covers button:nth-child(n+7) { display: none; }
+  .tut-foot { align-items: center; }
+  .tut-foot .btn-text { color: #fff; }
+  @media (max-height: 740px) {
+    .tut-blocks { display: none; }
+    .tut { padding: 6px var(--pad); }
+    .tut .splash-name { font-size: 34px; letter-spacing: -1px; }
+    .tut h1 { font-size: 25px; margin-top: 10px; }
+    .tut p { font-size: 15px; margin: 3px 0 12px; }
+    .tut-covers { gap: 9px; max-width: 330px; }
+  }
+  @media (min-width: 700px) and (min-height: 700px) {
+    .tut-covers { max-width: 620px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .tut-covers button:nth-child(n+7) { display: block; }
+  }
+  @media (min-width: 1000px) and (orientation: landscape) {
+    .tut-blocks { display: none; }
+    .tut-covers { max-width: 560px; }
+  }
 </style>
 
 <div class="page">
-  <div class="tut-top">
+  <div class="tut">
     <div class="tut-blocks" id="tut-blocks"></div>
-    <h1 class="splash-name">Forge</h1>
-    <p>A quiz on anything. Let's play a quick one so you know how it works.</p>
+    <div class="splash-name">Forge</div>
+    <h1>What do you know best?</h1>
+    <p>Pick one for five quick questions.</p>
+    <div class="tut-covers" id="tut-covers"></div>
   </div>
   <div class="page-foot narrow tut-foot">
-    <p class="row tut-gift"><svg class="ico"><use href="#i-gift"/></svg>Sign in to earn 20 coins for this first game</p>
-    <!-- Filled by _tutRenderSigninButton() -->
-    <div id="tut-google-btn-container"></div>
-    <button class="btn-text" onclick="tutContinueAsGuest()">Play as a guest</button>
+    <button class="btn-text" onclick="tutSignIn()">Already play Forge? Sign in</button>
   </div>
 </div>
 
 <script>
+document.getElementById('tut-blocks').innerHTML =
+  Art.block('red', 'grin', 44) + Art.block('yellow', 'happy', 56) + Art.block('green', 'wink', 44) + Art.block('blue', 'look', 38);
+document.getElementById('tut-covers').innerHTML = FirstGame.decks.map((topic, i) =>
+  `<button data-topic="${_escHtml(topic)}" aria-label="${_escHtml(topic)}" style="animation-delay:${i * 40}ms" onclick="tutPick(this.dataset.topic)">${Art.cover(topic)}</button>`).join('');
+
 function onTutorialIntroShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
-  document.getElementById('tut-blocks').innerHTML =
-    Art.block('red', 'grin', 62) + Art.block('yellow', 'happy', 78) + Art.block('green', 'wink', 62) + Art.block('blue', 'look', 54);
-  _tutRenderSigninButton();
 }
 
-function _tutRenderSigninButton() {
-  const container = document.getElementById('tut-google-btn-container');
-  if (!container) return;
-
-  if (IS_FIRE_OS) {
-    container.innerHTML = '<p>Google sign-in doesn\'t work on this device, but you can play as a guest.</p>';
-    return;
-  }
-
-  if (IS_NATIVE_APP) {
-    const appleBtnHtml = (typeof _isNativeIOS === 'function' && _isNativeIOS())
-      ? `<button class="btn tut-login tut-apple" onclick="_tutNativeAppleSignIn()">
-           <span style="font-size:20px;line-height:1;">&#63743;</span>
-           Sign in with Apple
-         </button>`
-      : '';
-    container.innerHTML = `
-      ${appleBtnHtml}
-      <button class="btn tut-login" onclick="_tutNativeSignIn()">
-        <img src="google-g.svg" alt="Google" style="width:22px;height:22px;" />
-        Continue with Google
-      </button>`;
-  } else {
-    container.innerHTML = `<div id="tut-gsi-btn"></div>`;
-    if (window.google?.accounts?.id) {
-      google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: async (response) => {
-          await handleGoogleLogin(response);
-          _tutProceed();
-        },
-      });
-      google.accounts.id.renderButton(
-        document.getElementById('tut-gsi-btn'),
-        { theme: 'outline', size: 'large', width: 280 }
-      );
-    } else {
-      container.innerHTML = '<p>Google sign-in isn\'t available. Check your connection.</p>';
-    }
-  }
+function tutPick(topic) {
+  if (FirstGame.isOn()) return;  // a second tap while the game loads
+  Sound.gameStart();
+  FirstGame.start(topic);
 }
 
-async function _tutNativeSignIn() {
-  try {
-    await nativeGoogleSignIn();
-    if (State.user) _tutProceed();
-  } catch (e) {
-    console.error('[Tutorial] Native sign-in failed:', e);
-  }
-}
-
-async function _tutNativeAppleSignIn() {
-  try {
-    await nativeAppleSignIn();
-    if (State.user) _tutProceed();
-  } catch (e) {
-    console.error('[Tutorial] Apple sign-in failed:', e);
-  }
-}
-
-function tutContinueAsGuest() {
+function tutSignIn() {
   Sound.click();
-  _tutProceed();
-}
-
-function _tutProceed() {
-  // Start the guided tutorial flow from Home (mode highlight -> Solo tap).
-  // Reward is claimed only after that tutorial game ends.
-  State._lobbyTutorialGuideDone = false;
-  try { localStorage.setItem('forge_show_mode_highlight', '1'); } catch (_) {}
-  goTo('home', true);
+  openSignIn();  // on Home; hSignedIn() then marks the start as done
 }
 </script>

@@ -116,6 +116,12 @@
   .revealed .report-btn { display: block; }
   .report-btn:disabled { text-decoration: none; }
   .reactions { margin-bottom: 14px; }
+  /* First game: a line of help with 50/50 under it, no report button */
+  #game-tip { display: none; }
+  .is-first #game-tip { display: block; min-height: 22px; text-align: center; font-weight: 700; font-size: 16px; line-height: 1.35; text-wrap: balance; }
+  .is-first .game-bottom { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; min-height: 90px; }
+  .is-first .powerup-bar { width: 100%; max-width: 320px; align-self: center; }
+  .is-first .report-btn { display: none; }
 
   /* ── FULL-SCREEN MOMENTS (on <body>) ── */
   .game-flash { position: fixed; inset: 0; z-index: 640; background: var(--red); color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; pointer-events: none; animation: flash-through 2.2s ease both; }
@@ -158,6 +164,8 @@
     .option-btn .face { width: 36px; }
     .game-bottom { min-height: 46px; }
     .powerup-btn { height: 46px; }
+    .is-first .game-bottom { min-height: 76px; gap: 6px; }
+    .is-first #game-tip { font-size: 14px; min-height: 19px; }
     .is-duel .option-btn { grid-row: auto; }
     .is-duel .question-box { min-height: 120px; }
     .long-answers .question-box { min-height: 0; padding: 40px 12px 11px; }
@@ -250,6 +258,7 @@
   <div class="game-foot">
     <div class="reactions" id="duel-emoji-bar"></div>
     <div class="game-bottom">
+      <p id="game-tip"></p>
       <div class="powerup-bar" id="powerup-bar"></div>
       <button class="report-btn" id="report-btn" onclick="gameReportQuestion()"></button>
     </div>
@@ -301,112 +310,16 @@ let _myStreak       = 0;       // local streak mirror (updated from server broad
 let _streakTimeout  = null;    // used to time the shatter → hide transition
 let _finalStretchAnnounced = false; // duel: 2X banner shown once per match
 
-/* ── TUTORIAL MODE ────────────────────────────────────────────────────
-   When State._inTutorial is true, this game was launched from the Home
-   highlight tour's final "tap Solo" step. Adds a few lightweight
-   one-time tooltips over real UI as it naturally appears, grants two
-   demo-only power-ups (never touches the real inventory/backend), and
-   suppresses ALL ad calls for the duration. Ends by routing to the
-   tutorial completion screen instead of the normal results screen. */
-const TUTORIAL_DEMO_POWERUPS = { fifty_fifty: 1, time_freeze: 1 };
-let _tutTooltipsShown = { question: false, streak: false };
-let _tutPowerupCoachTimers = { fifty_fifty: null, time_freeze: null };
+/* ── FIRST GAME (first-game.js) ─────────────────────────── */
 
-function _tutIsActive() {
-  return !!State._inTutorial;
+/** A line of help above the power-ups. Never blocks a tap; '' clears it. */
+function _tip(text) {
+  const el = document.getElementById('game-tip');
+  el.textContent = text;
+  el.classList.toggle('fade-up', !!text);
 }
 
-function _tutShowTooltip(key, targetSel, text, anchorBelow = true) {
-  if (_tutTooltipsShown[key]) return;
-  _tutTooltipsShown[key] = true;
-  const target = document.querySelector(targetSel);
-  if (!target) return;
-  const rect = _lobbyMeasureTarget(target);
-  const tip = document.createElement('div');
-  tip.className = 'tip';
-  tip.style.left = tip.style.right = '16px';
-  tip.innerHTML = `<span class="center">${_escHtml(text)}</span>`;
-  document.body.appendChild(tip);
-  const top = anchorBelow ? rect.bottom + 10 : rect.top - tip.offsetHeight - 10;
-  tip.style.top = `${Math.max(10, Math.min(top, window.innerHeight - tip.offsetHeight - 10))}px`;
-  setTimeout(() => tip.remove(), 3200);
-}
-
-/** Grants the two demo power-ups into State.user.powerups WITHOUT
-    touching the backend — purely local, purely for this one tutorial
-    game, so there is nothing to claw back afterward. */
-function _tutGrantDemoPowerups() {
-  if (!State.user) State.user = {};
-  State.user.powerups = { ...(State.user.powerups || {}), ...TUTORIAL_DEMO_POWERUPS };
-  State._tutDemoPowerupsActive = true;
-}
-
-function _tutClearPowerupCoachTimers() {
-  Object.keys(_tutPowerupCoachTimers).forEach((key) => {
-    if (_tutPowerupCoachTimers[key]) {
-      clearTimeout(_tutPowerupCoachTimers[key]);
-      _tutPowerupCoachTimers[key] = null;
-    }
-  });
-}
-
-function _tutCoachPowerup(id, text, fallbackDelayMs) {
-  if (!_tutIsActive() || !State._tutDemoPowerupsActive) return;
-  const bar = document.getElementById('powerup-bar');
-  if (!bar) return;
-
-  _tutClearPowerupCoachTimers();
-  _tutShowTooltip(`powerup-${id}`, '#powerup-bar', text, false); // bar sits at the bottom edge, so tip goes above
-  _tutPowerupCoachTimers[id] = setTimeout(() => {
-    if (!_answered && !_puUsedThisQuestion[id] && State._tutDemoPowerupsActive) {
-      puUse(id);
-    }
-    _tutPowerupCoachTimers[id] = null;
-  }, fallbackDelayMs);
-}
-
-/** Strips the demo power-ups back out once the tutorial game ends, so
-    a guest/new signed-in user's real (empty) inventory is what actually
-    persists afterward — the demo grant never touches Session.save(). */
-function _tutRevokeDemoPowerups() {
-  if (!State._tutDemoPowerupsActive) return;
-  _tutClearPowerupCoachTimers();
-  if (State.user?.powerups) {
-    delete State.user.powerups.fifty_fifty;
-    delete State.user.powerups.time_freeze;
-  }
-  // _tutGrantDemoPowerups() gives guests a placeholder user to hold the demo
-  // items. Drop it, or they count as signed in with no account behind it.
-  if (State.user && !State.user.id) State.user = null;
-  State._tutDemoPowerupsActive = false;
-}
-
-/** Called instead of onGameOver's normal goTo('results') when the
-    tutorial game finishes. */
-function _tutFinishGame() {
-  _tutRevokeDemoPowerups();
-  State._inTutorial = false;
-  State._lobbyTutorialGuideDone = true;
-  goTo('tutorial-summary');
-}
-
-/** Called by every ad-trigger site in this file — no-ops during the
-    tutorial so the guided game never shows an ad. */
-function _tutBlocksAds() {
-  return _tutIsActive();
-}
-
-/** Called by router when screen becomes active */
 function onGameShow() {
-  // Defensive guard (belt-and-suspenders for the Milestone 77 tutorial-
-  // loop bug): if a stray demo power-up grant ever survived into this
-  // screen because State._inTutorial was incorrectly left true from a
-  // previous screen, strip it before this game starts — real games must
-  // never show phantom power-ups the player doesn't actually own.
-  if (!_tutIsActive() && State._tutDemoPowerupsActive) {
-    _tutRevokeDemoPowerups();
-  }
-
   // Stop any stale interval from a previous game session.
   // On Android/Capacitor, screen scripts persist in memory across games,
   // so _timerInterval from game 1 is still live when game 2 starts unless
@@ -465,10 +378,8 @@ function onGameShow() {
   _hideLB();
   _hideStreak(true);
 
-  if (_tutIsActive()) {
-    _tutTooltipsShown = { question: false, streak: false };
-    _tutGrantDemoPowerups();
-  }
+  _tip('');
+  wrapEl?.classList.toggle('is-first', FirstGame.isOn());
 
   WS.on('QUESTION',                _onQuestion);
   WS.on('ANSWER_REVEAL',           _onAnswerReveal);
@@ -618,15 +529,7 @@ function _onQuestion(data) {
   State.timeLimitMs = roundLimitMs;
   _startTimer(roundLimitMs, data._receivedAt);
 
-  if (_tutIsActive() && data.index === 0) {
-    setTimeout(() => {
-      _tutShowTooltip('question', '.game-question-card', 'Answer before the timer runs out. Faster answers score more.');
-    }, 500);
-    _puRenderBar(); // surface the demo power-up bar immediately on Q1
-    _tutCoachPowerup('fifty_fifty', 'Tap 50/50 first. It removes two wrong answers and keeps the correct one.', 4500);
-  } else if (_tutIsActive() && data.index === 1) {
-    _tutCoachPowerup('time_freeze', 'Now tap Time Freeze to add extra seconds and slow the timer down.', 4500);
-  }
+  if (FirstGame.isOn()) _tip(FirstGame.questionTip(data.index));
 }
 
 /* ── TIMER ───────────────────────────────────────────────── */
@@ -719,7 +622,7 @@ function _onAnswerReveal(data) {
   _hideLB();
   State.phase = data.phase || 'answer_reveal';
   document.getElementById('game-wrap').classList.add('revealed');
-  _setReportButton(_tutIsActive() ? '' : 'Report a wrong answer', !_tutIsActive());
+  _setReportButton('Report a wrong answer', true);
 
   const correctIdx = data.correct_index;
   const isCorrect  = _chosenIndex === correctIdx;
@@ -742,17 +645,14 @@ function _onAnswerReveal(data) {
   // Streak badge update
   if (isCorrect && _myStreak >= 1) {
     _showStreak(_myStreak);
-    if (_tutIsActive() && _myStreak === 1) {
-      setTimeout(() => {
-        _tutShowTooltip('streak', '#streak-badge', 'A streak of right answers earns you more points.');
-      }, 400);
-    }
   } else if (!isCorrect || !didAnswer) {
     // Wrong answer or timeout → shatter badge if it was showing
     if (document.getElementById('streak-badge')?.classList.contains('active')) {
       _hideStreak(false);   // ← FIX: shatter animation, then disappear
     }
   }
+
+  if (FirstGame.isOn()) _tip(FirstGame.revealTip(_myStreak));
 
   // Under the question: what this answer earned
   const gained = (data.points_gained && data.points_gained[State.playerName]) || 0;
@@ -945,12 +845,12 @@ let _puUsedThisDuel     = [];   // ids used across the whole duel (max 2, distin
 function _puRenderBar() {
   const bar = document.getElementById('powerup-bar');
   if (!bar) return;
-  const inv = State.user?.powerups || {};
+  const inv = (FirstGame.isOn() ? FirstGame.powerups() : State.user?.powerups) || {};
   const isDuel = State.playMode === 'duel';
   const usable = PU_CATALOG.filter(p =>
     (isDuel || !p.duelOnly) && Number(inv[p.id] || 0) > 0
   );
-  const show = !!State.user && usable.length > 0 && !Daily.isOn();
+  const show = (!!State.user || FirstGame.isOn()) && usable.length > 0 && !Daily.isOn();
   if (!show) { bar.style.display = 'none'; return; }
 
   bar.innerHTML = usable.map(p => {
@@ -958,7 +858,7 @@ function _puRenderBar() {
       || _puUsedThisQuestion[p.id]
       || (isDuel && (_puUsedThisDuel.length >= 2 || _puUsedThisDuel.includes(p.id)));
     return `<button class="powerup-btn" ${disabled ? 'disabled' : ''} aria-label="${p.label}" onclick="puUse('${p.id}')">
-      <svg class="ico"><use href="#i-${p.icon}"/></svg>${inv[p.id]}
+      <svg class="ico"><use href="#i-${p.icon}"/></svg>${FirstGame.isOn() ? p.label : inv[p.id]}
     </button>`;
   }).join('');
   bar.style.display = 'flex';
@@ -970,23 +870,10 @@ function puUse(id) {
   _puUsedThisQuestion[id] = true;
   if (State.playMode === 'duel') _puUsedThisDuel.push(id);
 
-  // Tutorial demo power-ups are now REAL, server-authoritative uses —
-  // free and one-shot-per-question (gated server-side to before
-  // onboarding completes), not a client-side simulation. This is what
-  // makes 50/50 actually safe: the server (the only place correct_index
-  // is known pre-reveal) decides which two WRONG options to remove,
-  // exactly like a paid use — it can never hide the real answer the way
-  // a client-side guess could.
-  if (State._tutDemoPowerupsActive) {
-    if (_tutPowerupCoachTimers[id]) {
-      clearTimeout(_tutPowerupCoachTimers[id]);
-      _tutPowerupCoachTimers[id] = null;
-    }
-    if (State.user?.powerups) {
-      State.user.powerups[id] = Math.max(0, Number(State.user.powerups[id] || 0) - 1);
-    }
-    WS.send({ action: 'use_powerup', powerup_id: id, tutorial_demo: true, user_id: State.user?.id });
+  if (FirstGame.isOn()) {
+    WS.send({ action: 'use_powerup', powerup_id: id });
     _puRenderBar();
+    _tip('');
     return;
   }
 
@@ -1150,8 +1037,9 @@ async function _onGameOver(data) {
   if (data.team_names)   State.teamNames   = data.team_names;
   if (data.teams)        State.teams       = data.teams;
 
-  if (_tutIsActive()) {
-    _tutFinishGame();
+  if (FirstGame.isOn()) {
+    FirstGame.stop();
+    goTo('tutorial-summary');
     return;
   }
   goTo('results');
@@ -1173,7 +1061,7 @@ function leaveModalOpen() {
   }
   if (Daily.isOn()) items.push(['daily', 'c-trophy', "Today's one try. Your score so far is what counts"]);
   else items.push(['target', 'c-green', 'Your points from this game']);
-  if (isSolo && !Daily.isOn()) items.push(['coin', 'c-coin', 'The coins for this game']);
+  if (isSolo && State.user && !Daily.isOn() && !FirstGame.isOn()) items.push(['coin', 'c-coin', 'The coins for this game']);
   if (isMulti) items.push(['trophy', 'c-trophy', 'Your share of the prize']);
 
   document.getElementById('leave-warning-items').innerHTML = items.map(([icon, color, text]) =>
@@ -1195,7 +1083,6 @@ function leaveModalConfirm() {
   _stopTimer();
   _clearLeaderboardTimers();
   _hideStreak(true);
-  _tutRevokeDemoPowerups();
   WS.off('QUESTION');
   WS.off('ANSWER_REVEAL');
   WS.off('INTERMISSION_LEADERBOARD');

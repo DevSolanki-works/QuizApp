@@ -302,19 +302,6 @@ h2 { font: 800 19px/1.15 var(--font); letter-spacing: -0.4px; }
 .reaction-float.theirs { right: 14%; }
 @keyframes react-float { 0% { transform: translateY(30px) scale(0.4); opacity: 0; } 20% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-120px); opacity: 0; } }
 
-/* ── TUTORIAL TIPS (on <body>, outside .screen's zoom) ──── */
-.tip {
-  position: fixed; z-index: 870; margin: 0 auto;
-  background: var(--paper); color: var(--ink);
-  border-radius: 20px; padding: 14px 16px;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.3);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  font-weight: 600;
-}
-.tip > * { zoom: var(--ui-zoom); }
-.tip > span { flex: 1; font-size: 15px; line-height: 1.35; }
-.tip .btn { width: auto; min-height: 40px; padding: 4px 18px; margin-bottom: 4px; border-radius: 15px; font-size: 15px; box-shadow: 0 4px 0 var(--edge); }
-
 /* ── WAITING DOTS ──────────────────────────────────────── */
 .dot-loader { display: flex; gap: 7px; align-items: center; justify-content: center; }
 .dot-loader span { width: 9px; height: 9px; border-radius: 3px; background: currentColor; animation: dot-bounce 1.2s infinite ease-in-out; }

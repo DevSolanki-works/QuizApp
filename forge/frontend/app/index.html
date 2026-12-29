@@ -90,6 +90,7 @@
   <script src="invite.js"></script>
   <script src="friends.js"></script>
   <script src="review.js"></script>
+  <script src="first-game.js"></script>
   <script src="daily.js"></script>
   <script src="daily-share.js"></script>
   <script src="daily-reminder.js"></script>
@@ -174,6 +175,20 @@
       </div>
       <button class="btn" onclick="_notifRequestPermission()">Allow notifications</button>
       <button class="btn-text" onclick="_notifModalDismiss(false)">Not now. I can turn them on in Settings</button>
+    </div>
+  </div>
+
+  <!-- A GUEST'S NAME — asked once, before their first room with friends -->
+  <div id="name-sheet" class="sheet-back" style="z-index:720;" onclick="nameSheetDone(false)">
+    <div class="sheet has-block" onclick="event.stopPropagation()">
+      <span class="on-edge" id="name-block"></span>
+      <h1>What should friends call you?</h1>
+      <p class="sheet-text">Everyone in your room sees this. A nickname is best.</p>
+      <label class="field"><svg class="ico"><use href="#i-pencil"/></svg>
+        <input id="name-input" type="text" placeholder="Your nickname" aria-label="Your nickname" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
+          oninput="nameSheetInput()" onkeydown="if(event.key==='Enter')nameSheetDone(true)" /></label>
+      <button class="btn" id="name-save" onclick="nameSheetDone(true)">Save</button>
+      <button class="btn-text" onclick="nameSheetDone(false)">Cancel</button>
     </div>
   </div>
 
@@ -480,70 +495,6 @@ if (_savedSession) {
   }
 }
 
-/**
- * On-screen box of an element inside a zoomed .screen, in viewport pixels.
- * Engines disagree on getBoundingClientRect() under CSS `zoom`: current
- * Chromium returns real viewport pixels, older WebKit returns them divided
- * by the zoom. Measuring a probe of known size tells us which one this is.
- */
-const _screenRectScale = {}; // zoom level -> correction, so the probe runs once per level
-function screenRect(target) {
-  const r = target.getBoundingClientRect();
-  const screen = target.closest('.screen');
-  const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
-  let k = zoom === 1 ? 1 : _screenRectScale[zoom];
-  if (!k) {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:0;visibility:hidden;';
-    screen.appendChild(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    k = width ? (100 * zoom) / width : 1;
-    if (width) _screenRectScale[zoom] = k;
-  }
-  return {
-    top: r.top * k, left: r.left * k, right: r.right * k, bottom: r.bottom * k,
-    width: r.width * k, height: r.height * k, x: r.left * k, y: r.top * k,
-  };
-}
-
-/** Scrolls `target` into its scrolling parents, if any part of it is cut off. */
-function revealTarget(target) {
-  const screen = target.closest('.screen');
-  const zoom = screen ? parseFloat(getComputedStyle(screen).zoom) || 1 : 1;
-  for (let box = target.parentElement; box && screen?.contains(box); box = box.parentElement) {
-    if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
-    const t = screenRect(target);
-    const b = screenRect(box);
-    if (t.top >= b.top + 8 && t.bottom <= b.bottom - 8) continue;
-    const delta = t.height > b.height - 16
-      ? t.top - b.top - 8
-      : (t.top + t.bottom) / 2 - (b.top + b.bottom) / 2;
-    box.scrollTop += delta / zoom;
-  }
-}
-
-/**
- * Calls `onMove(rect)` now and every time `target` moves or resizes, or the
- * visible area changes. Scrolling, rotation, the keyboard, late data and
- * fonts all move things, and no single event covers them, so this compares
- * the position once per frame. Returns a stop function.
- */
-function followTarget(target, onMove) {
-  let last = '';
-  let frame = 0;
-  const check = () => {
-    if (!target.isConnected) return;
-    const rect = screenRect(target);
-    const vv = window.visualViewport;
-    const key = [rect.top, rect.left, rect.width, rect.height, vv?.height, vv?.offsetTop, window.innerWidth, window.innerHeight].map(Math.round).join();
-    if (key !== last) { last = key; onMove(rect); }
-    frame = requestAnimationFrame(check);
-  };
-  check();
-  return () => cancelAnimationFrame(frame);
-}
-
 // iOS ignores touch-action in some views, and can leave the page shifted
 // after the keyboard closes.
 document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -551,37 +502,81 @@ document.addEventListener('focusout', () => setTimeout(() => {
   if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) window.scrollTo(0, 0);
 }, 100));
 
-/**
- * clip-path for a full-screen tutorial dim layer with a hole over `rect`.
- * The dim layers sit on document.body, above every .screen, so raising the
- * target's z-index can't lift it over them (.screen is its own stacking
- * context). Clipping leaves the target visible AND tappable, because
- * clipped-out areas don't receive pointer events.
- */
-function tutorialDimHole(rect, inset = 6, radius = 14) {
-  const l = Math.round(rect.left - inset), t = Math.round(rect.top - inset);
-  const r = Math.round(rect.right + inset), b = Math.round(rect.bottom + inset);
-  const c = Math.min(radius, (r - l) / 2, (b - t) / 2);
-  const arc = (x, y) => `A${c} ${c} 0 0 1 ${x} ${y}`;
-  const rounded = `path(evenodd, "M0 0H9999V9999H0ZM${l + c} ${t}H${r - c}${arc(r, t + c)}V${b - c}${arc(r - c, b)}H${l + c}${arc(l, b - c)}V${t + c}${arc(l + c, t)}Z")`;
-  if (CSS.supports('clip-path', rounded)) return rounded;
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${l}px ${t}px, ${r}px ${t}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${t}px)`;
+/** The time per question this player last chose: 'easy', 'medium' or 'hard'. */
+const Difficulty = {
+  _KEY: 'forge_settings_v1',
+  _all() { try { return JSON.parse(localStorage.getItem(this._KEY)) || {}; } catch (_) { return {}; } },
+  get() {
+    const saved = this._all().difficulty;
+    return ['easy', 'medium', 'hard'].includes(saved) ? saved : 'medium';
+  },
+  set(difficulty) {
+    try { localStorage.setItem(this._KEY, JSON.stringify({ ...this._all(), difficulty })); } catch (_) {}
+  },
+};
+
+/* ── A GUEST'S NAME ───────────────────────────────────────
+   Friends in a room need to know who is who, so a guest picks a nickname
+   before their first one. Solo games never ask. Kept on this device. */
+const GUEST_NAME_KEY = 'forge_guest_name';
+const GUEST_NAME_MAX = 16;
+let _nameSheetResolve = null;
+
+/** As the server cleans it, or the app would no longer recognise its own player. */
+function _cleanName(text) {
+  const plain = String(text || '').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim();
+  return [...plain].slice(0, GUEST_NAME_MAX).join('').trim();
 }
 
-/** Corner radius for a ring drawn `inset` px around `target`, in real pixels like screenRect(). */
-function tutorialRingRadius(target, inset = 6) {
-  const zoom = target.offsetWidth ? screenRect(target).width / target.offsetWidth : 1;
-  return Math.max(14, Math.round((parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0) * zoom + inset));
+function guestName() {
+  try { return _cleanName(localStorage.getItem(GUEST_NAME_KEY)); } catch (_) { return ''; }
+}
+
+/** The name for a room with friends. Asks a guest who has none yet; '' if they cancel. */
+async function roomPlayerName() {
+  if (!State.user && !guestName() && !await askGuestName()) return '';
+  return ensurePlayerName();
+}
+
+/** Show the nickname sheet. True once a name is saved. */
+function askGuestName() {
+  _nameSheetResolve?.(false);
+  const input = document.getElementById('name-input');
+  input.value = guestName();
+  nameSheetInput();
+  document.getElementById('name-sheet').style.display = 'flex';
+  setTimeout(() => input.focus(), 100);
+  return new Promise((resolve) => { _nameSheetResolve = resolve; });
+}
+
+function nameSheetInput() {
+  const name = _cleanName(document.getElementById('name-input').value);
+  document.getElementById('name-save').disabled = !name;
+  document.getElementById('name-block').innerHTML = name ? Art.avatar(name, 72, 'happy') : Art.block('yellow', 'think', 72);
+}
+
+function nameSheetDone(save) {
+  const input = document.getElementById('name-input');
+  const name = _cleanName(input.value);
+  if (save && !name) return;
+  Sound.click();
+  if (save) { try { localStorage.setItem(GUEST_NAME_KEY, name); } catch (_) {} State.playerName = name; }
+  input.blur();
+  document.getElementById('name-sheet').style.display = 'none';
+  _nameSheetResolve?.(save);
+  _nameSheetResolve = null;
 }
 
 /**
  * Name to play under. Guests have no account to take one from, so they get
- * a generated "GuestNNNN" that sticks for the session. Without it, every
+ * the nickname they chose for rooms, or a generated "GuestNNNN". Without it, every
  * guest dead-ended on "No player name set." when starting any game,
- * including the tutorial's own guided Solo round.
+ * including the very first one.
  */
 function ensurePlayerName() {
-  if (!State.playerName) {
+  if (!State.user && guestName()) {
+    State.playerName = guestName();
+  } else if (!State.playerName) {
     State.playerName = State.user?.name || `Guest${Math.floor(1000 + Math.random() * 9000)}`;
   }
   return State.playerName;
@@ -669,14 +664,6 @@ function trophyRank(trophies) {
 }
 
 async function goTo(name, skipHash = false) {
-  // Any screen navigation, no matter what triggered it, must tear down
-  // the Home highlight tour's overlay + global click-blocker. Without
-  // this, a stray tap during the tour's step-to-step transition can
-  // leave the blocker permanently attached to a screen it no longer
-  // applies to — which is what made Back stop responding entirely.
-  if (typeof _hClearHighlight === 'function') {
-    try { _hClearHighlight(); } catch (_) {}
-  }
   const guard = SCREEN_GUARDS[name];
   if (guard && !guard()) {
     console.warn(`[Router] Guard blocked '${name}' → redirecting to 'home'`);
@@ -724,6 +711,35 @@ async function goTo(name, skipHash = false) {
   const hook = `on${name.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('')}Show`;
   if (typeof window[hook] === 'function') window[hook]();
   if (typeof Analytics !== 'undefined') Analytics.screen(name).catch(() => {});
+  askThenStartAds();
+}
+
+/** The first game has been played, or skipped by someone who already plays: don't show it again. */
+function tutorialDone() {
+  try { localStorage.setItem('forge_tutorial_completed', '1'); } catch (_) {}
+}
+function isTutorialDone() {
+  try { return localStorage.getItem('forge_tutorial_completed') === '1'; }
+  catch (_) { return true; }  // no storage: don't trap anyone on the first screen
+}
+
+/**
+ * Tracking (iPhone only), then notifications, then the ad SDK, in that order
+ * and once per launch. Waits for the splash to go, and on a new install for the
+ * first game to be over: nothing pops up over someone's first minute.
+ */
+let _splashGone = false, _asked = false;
+async function askThenStartAds() {
+  if (_asked || !_splashGone || State._inTutorial || State.currentScreen.startsWith('tutorial-')) return;
+  _asked = true;
+  // Tracking must be answered before any ad request (Apple), and before the
+  // notification prompt can crowd it out.
+  if (typeof _maybeRunATTFlow === 'function') await _maybeRunATTFlow();
+  if (isTutorialDone()) _maybeShowNotifPermission().catch(() => {});
+  // Ads preload themselves on first use if these run before admob.js is ready.
+  // RewardedInterstitial isn't preloaded: nothing shows it at the moment.
+  if (typeof RewardedAd !== 'undefined') RewardedAd.init().catch(() => {});
+  if (typeof Interstitial !== 'undefined') Interstitial._preload().catch(() => {});
 }
 
 window.addEventListener('hashchange', () => {
@@ -1698,11 +1714,6 @@ function waitForSupabase(timeoutMs = 3000) {
     //    now unconditional and the permission prompt is asked afterward,
     //    on top of the now-visible home screen where it can actually be
     //    tapped.) ──
-    const _tutorialDone = (() => {
-      try { return localStorage.getItem('forge_tutorial_completed') === '1'; }
-      catch (_) { return true; } // if localStorage is unavailable, don't block boot on it
-    })();
-
     if (_savedSession?.roomCode && hash !== 'home') {
       try {
         await API.getRoom(_savedSession.roomCode);
@@ -1715,7 +1726,7 @@ function waitForSupabase(timeoutMs = 3000) {
         Session.clear();
         await goTo('home', true);
       }
-    } else if (!_tutorialDone && hash === 'home') {
+    } else if (!isTutorialDone() && hash === 'home') {
       // First-ever open (or tutorial was never completed) — only takes
       // over the default landing hash, never interrupts a deep link or
       // a resumed session.
@@ -1730,31 +1741,8 @@ function waitForSupabase(timeoutMs = 3000) {
     // server can take a while to wake up, and the prompts below don't need it.
     Invite.init();
 
-    // ── ATT (iOS only) — must resolve BEFORE any AdMob init/ad request. ──
-    // On Android or web this is an instant no-op (see _maybeRunATTFlow).
-    // Splash is already dismissed by this point (above), so this can take
-    // as long as it needs — including waiting on our own pre-explainer
-    // tap and Apple's real system prompt — without blocking app usability.
-    if (typeof _maybeRunATTFlow === 'function') {
-      await _maybeRunATTFlow();
-    }
-
-    // Notification permission comes after ATT on first iOS install so the
-    // tracking prompt cannot be crowded out during App Review or onboarding.
-    _maybeShowNotifPermission().catch(() => {});
-
-    // AdMob — fire-and-forget init + preload, now guaranteed to run AFTER
-    // the user has responded to tracking authorization (or on Android,
-    // where ATT doesn't apply). If this races the deferred admob.js
-    // script and misses, show() self-heals by preloading on its own
-    // first call, so a missed early init here is non-fatal.
-    if (typeof RewardedAd !== 'undefined') RewardedAd.init().catch(() => {});
-    if (typeof Interstitial !== 'undefined') Interstitial._preload().catch(() => {});
-    // RewardedInterstitial is intentionally NOT preloaded at boot — the
-    // custom-topic decline flow now uses the plain Interstitial instead
-    // (see results.html). The RewardedInterstitial wrapper itself stays
-    // in admob.js, dormant and ready to revive later, but auto-preloading
-    // it here would just be a 100% wasted ad request every session.
+    _splashGone = true;
+    await askThenStartAds();
 
     // Analytics — fire-and-forget init. Config lives in capacitor.config.json.
     if (typeof Analytics !== 'undefined') Analytics.init().catch(() => {});
