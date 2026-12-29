@@ -188,290 +188,9 @@ function onHomeShow() {
   _hRenderCurrency();
   _hLoadStats();
 
-  // Daily Reward is suppressed while the tutorial highlight tour is
-  // queued to run or the guided game is in progress — it would hijack
-  // navigation away from the tutorial flow otherwise. Runs normally on
-  // every Home landing afterward, same as before.
-  const tutorialPending = (() => {
-    try { return localStorage.getItem('forge_show_mode_highlight') === '1'; }
-    catch (_) { return false; }
-  })();
-  // First, because a friend's link also keeps the daily reward away
-  if (!tutorialPending && !State._inTutorial) Friends.onHome();
-  const skipDailyRewardOnce = !!State._skipDailyRewardOnce;
-  if (skipDailyRewardOnce) State._skipDailyRewardOnce = false;
-  if (!tutorialPending && !State._inTutorial && !skipDailyRewardOnce) {
-    checkAndShowDailyReward();
-  }
-
-  _hMaybeShowModeHighlight();
-}
-
-/* ── ONE-TIME MODE HIGHLIGHT (right after tutorial completion) ────────
-   Spotlights the real mode cards already on screen, in sequence, with
-   a short label each. Runs exactly once — set by tutorial-summary.html,
-   cleared here the moment it starts. */
-const HOME_HIGHLIGHT_STEPS = [
-  { sel: '#screen-home [data-tab="leaderboard"]', label: 'Ranks shows how you compare with the world.' },
-  { sel: '#screen-home [data-tab="shop"]', label: 'Spend coins on tickets and power-ups in the Shop.' },
-  { sel: '.h-mode-card.h-mode-create',    label: 'Host a room and invite your friends.' },
-  { sel: '.h-mode-card.h-mode-duel',      label: 'Duel one rival. The winner takes the coins.' },
-  {
-    sel: '.h-solo-card',
-    label: 'Name any topic and play it. Tap here to try one.',
-    isFinal: true,
-  },
-];
-
-function _hMaybeShowModeHighlight() {
-  let shouldShow = false;
-  try { shouldShow = localStorage.getItem('forge_show_mode_highlight') === '1'; } catch (_) {}
-  if (!shouldShow) return;
-  try { localStorage.removeItem('forge_show_mode_highlight'); } catch (_) {}
-
-  // Give layout a moment to settle (currency pills etc. render async).
-  setTimeout(() => _hRunHighlightStep(0), 400);
-}
-
-/**
- * Retry-based target lookup. The old version called querySelector ONCE
- * and skipped the step immediately on a miss — if Home's cards hadn't
- * finished painting yet (or a selector no longer matches), the whole
- * tour cascaded through every step in one synchronous pass with nothing
- * ever rendered — which looks exactly like "no boxes show up at all."
- */
-function _hFindHighlightTarget(step, index, attempt = 0) {
-  const homeEl = document.getElementById('screen-home');
-  if (!homeEl || !homeEl.classList.contains('active')) {
-    _hClearHighlight();
-    return;
-  }
-  const target = document.querySelector(step.sel);
-  if (target) {
-    revealTarget(target);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      _hPaintHighlightStep(step, target, index);
-    }));
-    return;
-  }
-  if (attempt < 10) {
-    setTimeout(() => _hFindHighlightTarget(step, index, attempt + 1), 150);
-    return;
-  }
-  console.warn(`[HomeHighlight] Target not found for step ${index} ('${step.sel}') after retries — skipping.`);
-  _hRunHighlightStep(index + 1);
-}
-
-function _hRunHighlightStep(index) {
-  _hClearHighlight();
-  if (index >= HOME_HIGHLIGHT_STEPS.length) return;
-  _hFindHighlightTarget(HOME_HIGHLIGHT_STEPS[index], index);
-}
-
-function _hGetViewportInsets() {
-  const vv = window.visualViewport;
-  const topInset = Math.max(12, vv?.offsetTop || 0);
-  const bottomInset = Math.max(12, window.innerHeight - ((vv?.height || window.innerHeight) + (vv?.offsetTop || 0)));
-  return { topInset, bottomInset };
-}
-
-function _hClamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function _hMeasureTarget(target) {
-  return { ...screenRect(target), target };
-}
-
-function _hGetHighlightMetrics(rect) {
-  const viewportWidth = window.visualViewport?.width || window.innerWidth || 390;
-  const ringInset = Math.round(_hClamp(viewportWidth * 0.016, 4, 8));
-  const tooltipMargin = Math.round(_hClamp(viewportWidth * 0.035, 10, 18));
-  const tooltipGap = Math.round(_hClamp(viewportWidth * 0.03, 10, 16));
-  const tooltipMaxWidth = Math.round(Math.min(420, viewportWidth - (tooltipMargin * 2)));
-  const rectRadius = tutorialRingRadius(rect.target, ringInset);
-  return { ringInset, tooltipMargin, tooltipGap, tooltipMaxWidth, rectRadius };
-}
-
-function _hPlaceTooltip(rect, tooltip) {
-  const { tooltipMargin: margin, tooltipGap: gap } = _hGetHighlightMetrics(rect);
-  const { topInset, bottomInset } = _hGetViewportInsets();
-  const viewportHeight = window.visualViewport?.height || window.innerHeight;
-  const topLimit = topInset + margin;
-  const bottomLimit = viewportHeight - bottomInset - margin;
-  const tooltipHeight = Math.ceil(tooltip.getBoundingClientRect().height || tooltip.offsetHeight || 0);
-  const spaceBelow = bottomLimit - (rect.bottom + gap);
-  const spaceAbove = (rect.top - gap) - topLimit;
-
-  let top;
-  if (spaceBelow >= tooltipHeight || spaceBelow >= spaceAbove) {
-    top = rect.bottom + gap;
-  } else {
-    top = rect.top - gap - tooltipHeight;
-  }
-
-  if (top + tooltipHeight > bottomLimit) top = bottomLimit - tooltipHeight;
-  if (top < topLimit) top = topLimit;
-  tooltip.style.top = `${Math.round(top)}px`;
-}
-
-function _hSyncHighlightLayout(target, ring, tooltip) {
-  if (!target?.isConnected || !ring?.isConnected || !tooltip?.isConnected) return;
-  const rect = _hMeasureTarget(target);
-
-  const { ringInset, tooltipMargin, tooltipMaxWidth, rectRadius } = _hGetHighlightMetrics(rect);
-  const dim = document.getElementById('h-highlight-dim');
-  if (dim) dim.style.clipPath = tutorialDimHole(rect, ringInset, rectRadius);
-  ring.style.top = `${Math.round(rect.top - ringInset)}px`;
-  ring.style.left = `${Math.round(rect.left - ringInset)}px`;
-  ring.style.width = `${Math.round(rect.width + (ringInset * 2))}px`;
-  ring.style.height = `${Math.round(rect.height + (ringInset * 2))}px`;
-  ring.style.borderRadius = `${rectRadius}px`;
-  tooltip.style.left = `${tooltipMargin}px`;
-  tooltip.style.right = `${tooltipMargin}px`;
-  tooltip.style.maxWidth = `${tooltipMaxWidth}px`;
-  _hPlaceTooltip(rect, tooltip);
-}
-
-function _hBindHighlightInteractionGuard(allowedTargets = []) {
-  const allowed = allowedTargets.filter(Boolean);
-  const block = (event) => {
-    const insideAllowed = allowed.some((node) => node && (node === event.target || node.contains(event.target)));
-    if (insideAllowed) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-  };
-
-  const events = ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend'];
-  events.forEach((type) => document.addEventListener(type, block, true));
-
-  return () => {
-    events.forEach((type) => document.removeEventListener(type, block, true));
-  };
-}
-
-function _hStartTutorialSoloFromHighlight() {
-  State._inTutorial = true;
-  State._lobbyTutorialGuideDone = false;
-  _hClearHighlight();
-  hStartSolo();
-}
-
-function _hPaintHighlightStep(step, target, index) {
-  const homeEl = document.getElementById('screen-home');
-  if (!homeEl || !homeEl.classList.contains('active') || !target.isConnected) {
-    _hClearHighlight();
-    return;
-  }
-  const rect = _hMeasureTarget(target);
-  const { ringInset, tooltipMargin, tooltipMaxWidth, rectRadius } = _hGetHighlightMetrics(rect);
-
-  const dim = document.createElement('div');
-  dim.id = 'h-highlight-dim';
-  dim.style.cssText = 'position:fixed; inset:0; z-index:850; background:rgba(27,26,29,0.67);';
-  dim.onclick = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (step.isFinal) {
-      _hStartTutorialSoloFromHighlight();
-    } else {
-      _hRunHighlightStep(index + 1);
-    }
-  };
-
-  const ring = document.createElement('div');
-  ring.id = 'h-highlight-ring';
-  ring.style.cssText = `
-    position:fixed; z-index:851; pointer-events:none;
-    top:${Math.round(rect.top - ringInset)}px; left:${Math.round(rect.left - ringInset)}px;
-    width:${Math.round(rect.width + (ringInset * 2))}px; height:${Math.round(rect.height + (ringInset * 2))}px;
-    border-radius:${rectRadius}px; box-shadow:0 0 0 4px var(--yellow);
-  `;
-
-  const tooltip = document.createElement('div');
-  tooltip.id = 'h-highlight-tooltip';
-  tooltip.className = 'tip';
-  tooltip.style.left = tooltip.style.right = `${tooltipMargin}px`;
-  tooltip.style.maxWidth = `${tooltipMaxWidth}px`;
-  // Last step: no Next button. Tapping the real thing is the way forward.
-  tooltip.innerHTML = `<span>${step.label}</span>${step.isFinal ? '' : '<button class="btn">Next</button>'}`;
-  const nextBtn = tooltip.querySelector('button');
-  if (nextBtn) {
-    nextBtn.onclick = (e) => {
-      Sound.click();
-      e.stopPropagation();
-      _hRunHighlightStep(index + 1);
-    };
-  }
-
-  document.body.appendChild(dim);
-  document.body.appendChild(ring);
-  document.body.appendChild(tooltip);
-  const releaseViewportTracking = followTarget(target, () => _hSyncHighlightLayout(target, ring, tooltip));
-
-  const releaseGuard = step.isFinal
-    ? _hBindHighlightInteractionGuard([target, tooltip, dim])
-    : _hBindHighlightInteractionGuard([target, tooltip, dim]); // target taps are caught by onTargetTap below
-
-  target._highlightReleaseViewportTracking = releaseViewportTracking;
-
-  if (step.isFinal) {
-    target.style.position = 'relative';
-    target.style.zIndex = '852';
-    target._highlightCleanupZ = true;
-
-    const onSoloTap = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      _hStartTutorialSoloFromHighlight();
-      target.removeEventListener('click', onSoloTap, true);
-    };
-    target.addEventListener('click', onSoloTap, true);
-    target._highlightReleaseGuard = () => {
-      target.removeEventListener('click', onSoloTap, true);
-      releaseGuard();
-    };
-  } else {
-    tooltip.onclick = (e) => { e.stopPropagation(); };
-
-    // Capturing click listener on target during non-final steps:
-    // Prevents target's native mode action (e.g. hCreateRoom -> Room Code)
-    // and advances the tutorial tour instead.
-    const onTargetTap = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      _hRunHighlightStep(index + 1);
-      target.removeEventListener('click', onTargetTap, true);
-    };
-    target.addEventListener('click', onTargetTap, true);
-    target._highlightReleaseGuard = () => {
-      target.removeEventListener('click', onTargetTap, true);
-      releaseGuard();
-    };
-  }
-}
-
-function _hClearHighlight() {
-  document.getElementById('h-highlight-dim')?.remove();
-  document.getElementById('h-highlight-ring')?.remove();
-  document.getElementById('h-highlight-tooltip')?.remove();
-  HOME_HIGHLIGHT_STEPS.forEach((step) => {
-    const el = document.querySelector(step.sel);
-    if (el && typeof el._highlightReleaseViewportTracking === 'function') {
-      el._highlightReleaseViewportTracking();
-      delete el._highlightReleaseViewportTracking;
-    }
-    if (el && typeof el._highlightReleaseGuard === 'function') {
-      el._highlightReleaseGuard();
-      delete el._highlightReleaseGuard;
-    }
-    if (el && el._highlightCleanupZ) {
-      el.style.position = '';
-      el.style.zIndex = '';
-      delete el._highlightCleanupZ;
-    }
-  });
+  Friends.onHome();  // first, because a friend's link also keeps the daily reward away
+  if (State._skipDailyRewardOnce) State._skipDailyRewardOnce = false;
+  else checkAndShowDailyReward();
 }
 
 /* ── TOP BAR AND TABS ─────────────────────────────────────── */
@@ -546,6 +265,7 @@ function hCloseSigninModal(e) {
 }
 
 function _hDismissSigninModal() {
+  State._topicAfterSignIn = '';
   const modal = document.getElementById('h-signin-modal');
   if (modal) modal.style.display = 'none';
 }
@@ -600,12 +320,15 @@ function _hRenderSigninButton() {
 
 /** Show the account that just signed in on this screen. */
 function hSignedIn() {
+  const topic = State._topicAfterSignIn;
+  tutorialDone();
   _hDismissSigninModal();
   _hRenderProfile();
   _hRenderNavProfile();
   _hRenderCurrency();
   _hLoadStats();
-  Friends.onHome();
+  if (topic) hStartSolo(topic);  // they signed in to play this one
+  else Friends.onHome();
 }
 
 function hSignOut() {
@@ -613,6 +336,7 @@ function hSignOut() {
   if (typeof Analytics !== 'undefined') Analytics.reset().catch(() => {});
   if (typeof Push !== 'undefined') Push._initialized = false; // re-register fresh if a different account signs in next
   State.user = null;
+  State.playerName = '';  // a guest on this phone doesn't play under the account's name
   State._dailyRewardCheckedThisSession = false;
   Session.save();
   // Revoke Google session silently
@@ -632,7 +356,7 @@ function hSignOut() {
 async function hStartSolo(topic = '', typing = false) {
   Sound.click();
   State._lobbyTopic = topic;
-  State._lobbyTyping = typing && !State._inTutorial;
+  State._lobbyTyping = typing;
   const name = ensurePlayerName();
   try {
     const data = await API.createRoom(name, 'solo');
@@ -644,7 +368,8 @@ async function hStartSolo(topic = '', typing = false) {
 
 async function hCreateRoom() {
   Sound.click();
-  const name = ensurePlayerName();
+  const name = await roomPlayerName();
+  if (!name) return;
   try {
     const data = await API.createRoom(name, 'classic');
     _hSetRoomState(data, name, 'classic');

@@ -1,6 +1,7 @@
 <!--
   PROFILE — name, trophy rank and how far to the next one, balances, days in
-  a row at the daily challenge, solo win rate and duel record (kept on this device, real rivals only).
+  a row at the daily challenge, share of right answers, games played and duel record (these three are
+  counted by results.html and kept on this device; duels against real rivals only).
   Signed-out visitors go Home with the sign-in sheet open.
 -->
 <style>
@@ -36,7 +37,7 @@
       <div class="card row"><svg class="ico c-trophy"><use href="#i-trophy"/></svg><div class="grow"><div class="big" id="pf-trophies">0</div><div class="small muted">Trophies</div></div></div>
       <div class="card row"><svg class="ico c-fire"><use href="#i-fire"/></svg><div class="grow"><div class="big" id="pf-streak">0</div><div class="small muted">Days in a row</div></div></div>
       <div class="card row"><svg class="ico c-ticket"><use href="#i-ticket"/></svg><div class="grow"><div class="big" id="pf-tickets">0</div><div class="small muted">Tickets</div></div></div>
-      <div class="card row"><svg class="ico c-green"><use href="#i-target"/></svg><div class="grow"><div class="big" id="pf-winrate">0</div><div class="small muted">Solo win rate</div></div></div>
+      <div class="card row"><svg class="ico c-green"><use href="#i-target"/></svg><div class="grow"><div class="big" id="pf-right">0</div><div class="small muted">Right answers</div></div></div>
       <div class="card row"><svg class="ico c-purple"><use href="#i-games"/></svg><div class="grow"><div class="big" id="pf-played">0</div><div class="small muted">Games played</div></div></div>
     </div>
     <div class="pf-duels" id="pf-duels"></div>
@@ -65,9 +66,9 @@ function onProfileShow() {
   set('pf-streak', '–');
   Daily.load().then((today) => { if (today?.streak != null) set('pf-streak', today.streak); });
 
-  const wins = stored('forge_stat_wins'), played = stored('forge_stat_played');
-  set('pf-winrate', played > 0 ? Math.round((wins / played) * 100) + '%' : '–');
-  set('pf-played', played.toLocaleString());
+  const asked = stored('forge_stat_questions');
+  set('pf-right', asked ? Math.round(stored('forge_stat_correct') / asked * 100) + '%' : '–');
+  set('pf-played', stored('forge_stat_played').toLocaleString());
 
   // Real rivals only, counted by results.html
   const duels = [['won', stored('forge_duel_wins'), 'var(--green)', '#fff'],

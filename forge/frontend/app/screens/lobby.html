@@ -37,6 +37,7 @@
   .room-code .row { gap: 10px; margin-top: 12px; }
   .room-code .btn { min-height: 46px; font-size: 16px; --fill: #fff; margin-bottom: 5px; box-shadow: 0 5px 0 var(--edge); }
   .room-code .btn:active { box-shadow: 0 1px 0 var(--edge); }
+  #lobby-entry { padding: 12px 4px 0; grid-column: 1; }
   .room-side { display: flex; flex-direction: column; gap: 14px; }
   .room-lock { justify-content: space-between; gap: 12px; padding: 0 4px; }
   .room-lock button { min-height: 44px; font-weight: 700; flex-shrink: 0; }
@@ -90,10 +91,6 @@
   #lobby-making h1 { font-size: 30px; }
   #lobby-making p { font-size: 17px; margin-top: 8px; }
 
-  /* ── TUTORIAL (moved to <body> while it runs) ── */
-  #lobby-tutorial-overlay { position: fixed; inset: 0; z-index: 860; background: rgba(27,26,29,0.67); display: none; }
-  #lobby-tutorial-ring { position: fixed; z-index: 861; pointer-events: none; border-radius: 16px; box-shadow: 0 0 0 4px var(--yellow); display: none; }
-  #lobby-tutorial-tip { z-index: 862; left: 16px; right: 16px; display: none; }
 
   @media (max-height: 700px) and (max-width: 699px) {
     .room-code .big { font-size: 42px; min-height: 46px; }
@@ -136,9 +133,6 @@
   <button class="btn-text" onclick="lobbyGoHome()">Cancel</button>
 </div>
 
-<div id="lobby-tutorial-overlay"></div>
-<div id="lobby-tutorial-ring"></div>
-<div id="lobby-tutorial-tip" class="tip"></div>
 
 <div class="page" id="lobby-page">
   <div class="page-head">
@@ -162,6 +156,7 @@
         <!-- Out of tickets, or not signed in, on a typed topic -->
         <div class="card topic-swap" id="ticket-suggest-banner">
           <span id="ticket-suggest-text"></span>
+          <button id="ticket-suggest-get" onclick="lobbyGetTicket()">Get a ticket</button>
           <button onclick="lobbyUseRandomQuickPick()">Pick a free one for me</button>
         </div>
         <h2>Free decks</h2>
@@ -197,6 +192,8 @@
         </div>
       </div>
     </div>
+
+    <p class="muted small" id="lobby-entry"></p>
 
     <!-- CLASSIC: who's here -->
     <div id="lobby-players-card">
@@ -274,42 +271,9 @@ let _pickFor    = 'room'; // whose topic the picker sets: 'room' (classic and so
 let _roomTopic  = '';     // the topic for classic and solo
 let _makingTimer = null;  // Team start: shows the writing screen if the start is slow
 let _pushTimer  = null;   // Debounce for set_team_info
-let _lobbyTutFinalCleanup = null;
-let _lobbyTutStopSync = null;
-
-const LOBBY_TUTORIAL_STEPS = [
-  {
-    sel: '#screen-lobby .field',
-    label: 'Type any topic you like, such as Marvel movies or world capitals.',
-  },
-  {
-    sel: '#difficulty-selector',
-    label: 'Choose how long you get for each question.',
-  },
-  {
-    sel: '#topic-chips',
-    label: 'These ten decks are always free and start right away.',
-  },
-  {
-    sel: '#btn-start-classic',
-    label: 'Ready? Tap here to play your first game.',
-    isFinal: true,
-  },
-];
-
 /* ─────────────────────────────────────────────────────────── */
 function onLobbyShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
-  // Tutorial flag survives the lobby screen untouched — just passing through.
-  // Defensive cleanup: the Home highlight tour's dim/ring/tooltip overlay
-  // elements are appended directly to document.body, not scoped to the
-  // home screen's container — if a stray one ever survives the
-  // navigation to Lobby (e.g. a race between the Solo tap handler and
-  // the screen transition), it would sit on top of the topic input and
-  // block typing. Belt-and-suspenders removal here costs nothing.
-  document.getElementById('h-highlight-dim')?.remove();
-  document.getElementById('h-highlight-ring')?.remove();
-  document.getElementById('h-highlight-tooltip')?.remove();
   document.getElementById('topic-randomizer-overlay').classList.remove('visible');
   document.getElementById('topic-sheet').style.display = 'none';
   _hideMaking();
@@ -325,9 +289,8 @@ function onLobbyShow() {
 
   const isSolo = State.playMode === 'solo';
 
-  if (isSolo && State._inTutorial) {
-    State.mode = 'easy';
-  }
+  // Also forgets the time limit of the last game, which may have been someone else's room
+  State.mode = Difficulty.get();
 
   _pickFor   = 'room';
   _roomTopic = State._lobbyTopic || '';
@@ -414,7 +377,6 @@ function onLobbyShow() {
   });
 
   WS.on('GAME_STARTING', (data) => {
-    _clearLobbyTutorialGuide();  // lives on <body>, so it would cover the game
     State.topic       = data.topic;
     State.playMode    = data.play_mode    || 'classic';
     State.mode        = data.mode         || 'medium';
@@ -440,167 +402,6 @@ function onLobbyShow() {
     _hideRandomizer();
     Toast.error(data.message || 'Something went wrong.');
     _resetStartBtns();  // e.g. not enough coins: let the host try again
-  });
-
-  setTimeout(_maybeStartLobbyTutorialGuide, 350);
-}
-
-function _maybeStartLobbyTutorialGuide() {
-  if (!State._inTutorial) {
-    _clearLobbyTutorialGuide();
-    return;
-  }
-  if (State._lobbyTutorialGuideDone) return;
-  if (State.playMode !== 'solo') return;
-  if (_lobbyMode !== 'classic') return;
-  _runLobbyTutorialStep(0);
-}
-
-function _runLobbyTutorialStep(index) {
-  _clearLobbyTutorialGuide();
-  if (index >= LOBBY_TUTORIAL_STEPS.length) {
-    State._lobbyTutorialGuideDone = true;
-    return;
-  }
-
-  const step = LOBBY_TUTORIAL_STEPS[index];
-  const target = document.querySelector(step.sel);
-  if (!target) { _runLobbyTutorialStep(index + 1); return; }
-  // START stays disabled without a topic, so someone who tapped NEXT all the
-  // way through would be told to press a dead button. Use the first quick pick.
-  if (step.isFinal && !document.getElementById('input-topic')?.value.trim()) {
-    document.querySelector('#topic-chips .topic-chip')?.click();
-  }
-  revealTarget(target);
-
-  // Wait two animation frames so iOS's CSS `zoom` scaling has fully
-  // settled before measuring the target's position. Measuring in the
-  // same frame as a screen transition can grab stale/pre-zoom
-  // coordinates — this is what threw the ring/tooltip out of alignment
-  // specifically on the zoomed iOS build.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    _paintLobbyTutorialStep(step, target, index);
-  }));
-}
-
-/** Zoom-safe target measurement — see screenRect() in index.html. */
-function _lobbyMeasureTarget(target) {
-  return screenRect(target);
-}
-
-function _paintLobbyTutorialStep(step, target, index) {
-  const overlay = document.getElementById('lobby-tutorial-overlay');
-  const ring = document.getElementById('lobby-tutorial-ring');
-  const tip = document.getElementById('lobby-tutorial-tip');
-  if (!overlay || !ring || !tip) return;
-
-  // These three elements are defined as static HTML inside #screen-lobby,
-  // which now carries iOS's `zoom` CSS property. WebKit computes
-  // position:fixed inconsistently for elements nested inside a zoomed
-  // ancestor — coordinates end up relative to the zoomed container
-  // instead of the real viewport, throwing every measurement off. The
-  // Home screen tour never had this problem because it creates its
-  // overlay elements fresh and appends them straight to document.body.
-  // Reparenting these out of the zoomed screen (once — appendChild moves
-  // rather than clones, so this is a no-op on subsequent calls) fixes it
-  // the same way.
-  if (overlay.parentElement !== document.body) document.body.appendChild(overlay);
-  if (ring.parentElement !== document.body) document.body.appendChild(ring);
-  if (tip.parentElement !== document.body) document.body.appendChild(tip);
-
-  overlay.style.display = 'block';
-  // The dim layer must never sit ON TOP of the real element being
-  // highlighted — every step (not just the final one) needs its target
-  // raised above it, or taps/typing on that element just hit the dim
-  // background instead (this was the actual bug: #input-topic sat
-  // BELOW the dim overlay on step 0, so tapping it advanced the
-  // tutorial step instead of focusing the field).
-  overlay.style.pointerEvents = 'auto';
-  overlay.onclick = () => _runLobbyTutorialStep(index + 1);
-
-  ring.style.display = 'block';
-  tip.style.display = 'flex';
-
-  // Elevate the real target above the dim overlay on EVERY step, so it
-  // stays genuinely interactive (typeable/tappable) the whole way
-  // through, not just on the final "tap Start" step.
-  target.style.position = 'relative';
-  target.style.zIndex = '863';
-  target._lobbyTutRaised = true;
-
-  if (step.isFinal) {
-    tip.innerHTML = `<span>${_escHtml(step.label)}</span>`;
-
-    const onFinalTap = () => {
-      State._lobbyTutorialGuideDone = true;
-      _clearLobbyTutorialGuide();
-      target.removeEventListener('click', onFinalTap, true);
-      _lobbyTutFinalCleanup = null;
-    };
-    _lobbyTutFinalCleanup = { target, onFinalTap };
-    target.addEventListener('click', onFinalTap, true);
-  } else {
-    tip.innerHTML = `
-      <span>${_escHtml(step.label)}</span>
-      <button class="btn">Next</button>`;
-    tip.querySelector('button')?.addEventListener('click', (e) => {
-      Sound.click();
-      e.stopPropagation();
-      _runLobbyTutorialStep(index + 1);
-    });
-  }
-
-  // Runs last: the tip needs its text before its height can be measured.
-  // Targets are live, so picking a topic mid-tour shows the cost hint and
-  // pushes everything below it down. Keep the hole, ring and tip on the
-  // target when that happens (and when the keyboard resizes the viewport).
-  _lobbyTutStopSync = followTarget(target, (rect) => {
-    const vv = window.visualViewport;
-    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    const radius = tutorialRingRadius(target);
-    overlay.style.clipPath = tutorialDimHole(rect, 6, radius);
-    ring.style.borderRadius = `${radius}px`;
-    ring.style.top = `${rect.top - 6}px`;
-    ring.style.left = `${rect.left - 6}px`;
-    ring.style.width = `${rect.width + 12}px`;
-    ring.style.height = `${rect.height + 12}px`;
-    const tipTop = rect.bottom + 14 + tip.offsetHeight < viewBottom - 14 ? rect.bottom + 14 : Math.max(14, rect.top - 14 - tip.offsetHeight);
-    tip.style.top = `${tipTop}px`;
-  });
-}
-
-function _clearLobbyTutorialGuide() {
-  _lobbyTutStopSync?.();
-  _lobbyTutStopSync = null;
-  const overlay = document.getElementById('lobby-tutorial-overlay');
-  const ring = document.getElementById('lobby-tutorial-ring');
-  const tip = document.getElementById('lobby-tutorial-tip');
-  if (overlay) {
-    overlay.style.display = 'none';
-    overlay.onclick = null;
-  }
-  if (ring) ring.style.display = 'none';
-  if (tip) {
-    tip.style.display = 'none';
-    tip.innerHTML = '';
-  }
-
-  if (_lobbyTutFinalCleanup?.target) {
-    const t = _lobbyTutFinalCleanup.target;
-    t.removeEventListener('click', _lobbyTutFinalCleanup.onFinalTap, true);
-  }
-  _lobbyTutFinalCleanup = null;
-
-  // Un-raise whichever element the just-finished step elevated — every
-  // step (not only the final one) can now raise its own target, so this
-  // must search generically rather than hardcode #btn-start-classic.
-  LOBBY_TUTORIAL_STEPS.forEach((step) => {
-    const el = document.querySelector(step.sel);
-    if (el && el._lobbyTutRaised) {
-      el.style.position = '';
-      el.style.zIndex = '';
-      delete el._lobbyTutRaised;
-    }
   });
 }
 
@@ -635,7 +436,7 @@ function _updateTicketHint() {
   if (isQuickPickTopic(topic)) { hint.textContent = 'Always free.'; return; }
 
   const note = 'AI writes this quiz and can make mistakes.';
-  if (!State.user) { hint.textContent = `${note} Sign in to play it.`; return; }
+  if (!State.user) { hint.textContent = note; return; }
 
   const freeLeft = _freeGenerationsLeft();
   if (freeLeft > 0) {
@@ -664,8 +465,13 @@ function _checkTicketSuggestBanner() {
 
   const freeLeft = _freeGenerationsLeft();
   const left = _ticketsLeft();
+  // Both ways out of here leave the room, so only solo offers them
+  const isSolo = State.playMode === 'solo';
+  document.getElementById('ticket-suggest-get').style.display = isSolo && State.user ? '' : 'none';
   if (!State.user) {
-    text.textContent = "You need to sign in to play a topic you typed. The decks below are free without signing in.";
+    text.textContent = isSolo
+      ? 'Sign in to play your own topics, with a new one free every day. The decks below never need an account.'
+      : 'Only a signed-in host can use their own topic. The decks below never need an account.';
     banner.classList.add('visible');
   } else if (freeLeft === 0 && left === 0) {
     text.textContent = "You've used today's free quiz and have no tickets. The decks below are always free.";
@@ -673,6 +479,19 @@ function _checkTicketSuggestBanner() {
   } else {
     banner.classList.remove('visible');
   }
+}
+
+/** To the Shop, where an ad or coins get a ticket. */
+function lobbyGetTicket() {
+  _lobbyLeave();
+  goTo('shop');
+}
+
+/** A guest's own topic: sign in on Home, which then comes back here with it. */
+async function _lobbySignInToPlay(topic) {
+  _lobbyLeave();
+  await openSignIn();
+  State._topicAfterSignIn = topic;
 }
 
 /** "Pick a free one for me" chooses a random Quick Pick. */
@@ -744,6 +563,9 @@ function _applyModeUI() {
 
   show('solo-picker', isSolo);
   show('lobby-room', !isSolo);
+  show('lobby-entry', !isSolo);
+  document.getElementById('lobby-entry').textContent = !State.user ? "Guests play free, but don't win coins."
+    : isTeam ? '25 coins each to play. The winning team shares them all.' : '25 coins each to play. The winner takes them all.';
   show('lobby-players-card', !isSolo && !isTeam);
   show('team-columns', isTeam);
   show('mode-toggle-wrap', !isSolo && isHost);
@@ -903,6 +725,7 @@ function lobbyPushTeamInfo() {
 function lobbyPickDifficulty(mode) {
   Sound.click();
   State.mode = mode;
+  Difficulty.set(mode);
   _syncDifficultyButtons();
   _renderRoomTopic();
 }
@@ -985,8 +808,9 @@ function _updateStartBtns() {
   const hasPlayers = State.players.length >= 1;
   const topic = _roomTopic.trim();
   const classicBtn = document.getElementById('btn-start-classic');
-  classicBtn.disabled = !(hasPlayers && topic);
-  classicBtn.innerHTML = `<span class="cut">${!isSolo ? 'Start game' : topic ? `Play ${_escHtml(topic)}` : 'Pick a deck to start'}</span>`;
+  const needsAccount = !!topic && !State.user && !isQuickPickTopic(topic);
+  classicBtn.disabled = !(hasPlayers && topic) || (needsAccount && !isSolo);
+  classicBtn.innerHTML = `<span class="cut">${!isSolo ? 'Start game' : needsAccount ? 'Sign in to play' : topic ? `Play ${_escHtml(topic)}` : 'Pick a deck to start'}</span>`;
 
   // The host must be on a team to start
   document.getElementById('btn-start-team').disabled =
@@ -1001,11 +825,7 @@ function _updateStartBtns() {
 function lobbyStartClassic() {
   const topic = _roomTopic.trim();
   if (!topic) { Toast.error('Pick a topic first.'); return; }
-  if (State._inTutorial) {
-    State._lobbyTutorialGuideDone = true;
-    State.mode = 'easy';
-    _clearLobbyTutorialGuide();
-  }
+  if (!State.user && !isQuickPickTopic(topic)) { _lobbySignInToPlay(topic); return; }
   const btn = document.getElementById('btn-start-classic');
   if (btn) { btn.textContent = 'Starting…'; btn.disabled = true; }
   Sound.gameStart();
@@ -1133,12 +953,15 @@ function lobbyCopyCode() {
     .catch(() => Toast.info(`Room code: ${State.roomCode}`));
 }
 function lobbyGoHome() {
+  _lobbyLeave();
+  goTo('home');
+}
+
+function _lobbyLeave() {
   Sound.click();
-  _clearLobbyTutorialGuide();
   _hideMaking();
   if (State.ws) { State.ws.close(); State.ws = null; }
   State.roomCode=''; State.isHost=false; State.playMode='classic'; State.players=[];
   WS.off('PLAYER_JOINED'); WS.off('LOBBY_ROLE'); WS.off('GAME_STARTING'); WS.off('ERROR'); WS.off('LOBBY_MODE_CHANGED');
-  goTo('home');
 }
 </script>

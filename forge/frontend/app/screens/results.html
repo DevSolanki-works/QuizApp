@@ -72,7 +72,7 @@
       <div class="stat-row" id="results-stats"></div>
       <div class="card word" id="results-word"></div>
       <div class="list" id="results-lb-list"></div>
-      <p class="small muted center" id="results-save-note"></p>
+      <button class="btn-text" id="results-sign-in" onclick="resultsSignIn()">Sign in to win coins next time</button>
     </div>
   </div>
 
@@ -157,10 +157,32 @@ function onResultsShow() {
   } else if (State.ws) { State.ws.close(); State.ws = null; }
   _watchForReturningPlayers();
   _renderAdOffer();
-  document.getElementById('results-save-note').textContent =
-    State.user ? '' : 'Sign in from Home to keep the coins and trophies you win.';
+  show('results-sign-in', !State.user);
+  _countGame();
   Review.gameFinished(won);
   setTimeout(() => { if (State.currentScreen !== 'game') Sound.startBgMusic(); }, 2200);
+}
+
+let _countedStats = null;
+
+/** Add this game to the numbers on Profile, once. */
+function _countGame() {
+  const stats = State.resultStats;
+  if (!stats || stats === _countedStats) return;
+  _countedStats = stats;
+  tutorialDone();  // came in through a friend's link and has played now
+  const { correct, total } = _myNumbers();
+  const add = (key, n) => localStorage.setItem(key, String((Number(localStorage.getItem(key)) || 0) + n));
+  try {
+    add('forge_stat_played', 1);
+    add('forge_stat_correct', correct);
+    add('forge_stat_questions', total);
+  } catch (_) {}
+}
+
+async function resultsSignIn() {
+  await resultsGoHome();
+  hOpenSigninModal();
 }
 
 /** A good moment to ask for a rating. Solo has no opponent, so 7 in 10 right counts. */
@@ -490,6 +512,8 @@ async function _playAgainWithGroup() {
 async function resultsPlayAgain() {
   Sound.click();
   if (Daily.isOn()) { goTo('daily'); return; }
+  // Same topic again, unless they pick another. Teams choose theirs in the lobby.
+  State._lobbyTopic = State.playMode === 'team' ? '' : State.topic;
   if (_isGroupMode() && State.roomCode) {
     if (_playAgainBusy) return;
     _playAgainBusy = true;
@@ -508,6 +532,7 @@ async function resultsPlayAgain() {
       await goTo('lobby');
     } catch(e) { Toast.error('Could not open a new room. Try again.'); }
   } else {
+    State._lobbyTopic = '';
     resultsGoHome();
   }
 }
@@ -516,7 +541,7 @@ function resultsGoHome() {
   State.roomCode = ''; State.players = []; State.scores = {};
   State.teams = {}; State.teamScores = {};
   if (State.ws) { State.ws.close(); State.ws = null; }
-  goTo('home');
+  return goTo('home');
 }
 
 /* ── DUEL RESULTS (banner + rematch + reactions) ─────────── */
