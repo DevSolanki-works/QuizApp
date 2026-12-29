@@ -58,6 +58,14 @@ def test_related_pages_are_read_once_the_topic_has_questions(wikipedia):
     assert "# Anvil" in text and "Bakery" not in text
 
 
+def test_a_topic_with_many_questions_moves_on_to_pages_not_asked_about(wikipedia):
+    pages, _ = wikipedia
+    pages.update({"Forge": PAGE} | {n: f"The Forge {n}. Forge, Forge. {LONG}" for n in
+                                    ("Hammer", "Anvil", "Bellows", "Tongs", "Apron", "Chimney", "Smith")})
+    text = find(known=[f"What does the hammer hit, number {i}? → Iron{i}" for i in range(sources.USED_UP)])
+    assert "# Forge" not in text and "# Hammer" not in text and text.count("# ") == sources.RELATED_PAGES
+
+
 def test_facts_already_asked_for_are_left_out():
     page = f"Vidura argued that blind Dhritarashtra could not rule. Yama was the stray dog. {LONG}"
     covered = bank.Covered("Mahabharat", ["Who argued that the blind Dhritarashtra could not rule? → Vidura"])

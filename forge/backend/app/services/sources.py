@@ -26,6 +26,7 @@ API = "https://en.wikipedia.org/w/api.php"
 SECONDS = 2.5  # players are waiting
 PAGES = 3
 RELATED_PAGES = 4  # more to read, once the topic has questions already
+USED_UP = 20  # questions after which the topic's own pages have little new to tell
 TEXT_LENGTH = 10_000  # letters, about 2,500 tokens
 SHORTEST_PARAGRAPH = 120
 
@@ -91,11 +92,11 @@ async def _extract(client: httpx.AsyncClient, title: str) -> tuple[str, str]:
     return title, page.get("extract", "")
 
 
-async def _related(client: httpx.AsyncClient, title: str, name: str) -> list[str]:
-    """Pages around a page, such as a show's characters and episodes, in random order."""
-    found = (await _query(client, list="search", srsearch=f'morelikethis:{title} "{name}"', srlimit=15))["search"]
+async def _related(client: httpx.AsyncClient, title: str, name: str, covered: Covered) -> list[str]:
+    """Pages around a page, such as a show's characters and episodes, least asked about first."""
+    found = (await _query(client, list="search", srsearch=f'morelikethis:{title} "{name}"', srlimit=30))["search"]
     titles = [h["title"] for h in found if not h["title"].startswith("List of")]
-    return random.sample(titles, len(titles))
+    return sorted(titles, key=lambda t: (covered.mentions(t), random.random()))
 
 
 async def find(topic: str, covered: Covered) -> str:
@@ -118,11 +119,14 @@ async def find(topic: str, covered: Covered) -> str:
             titles = hits[:1] + [h for h in hits[1:] if name in h.casefold()][:PAGES - 1]
             related = []
             if covered.lines:
-                related = [t for t in await _related(client, hits[0], name) if t not in titles][:RELATED_PAGES]
-            pages = await asyncio.gather(*(_extract(client, t) for t in titles + related))
+                related = [t for t in await _related(client, hits[0], name, covered) if t not in titles]
+            pages = await asyncio.gather(*(_extract(client, t) for t in titles + related[:RELATED_PAGES + 2]))
             # A related page that hardly names the topic is about something else.
-            pages = [p for p in pages if p[0] in titles or p[1].casefold().count(name) >= 3]
-            return choose(pages, covered)
+            own, others = pages[:len(titles)], pages[len(titles):]
+            others = [p for p in others if p[1].casefold().count(name) >= 3][:RELATED_PAGES]
+            if len(covered.lines) >= USED_UP and len(others) >= 2:
+                own = []
+            return choose(own + others, covered)
     except (TimeoutError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
         logger.warning("No source text for '%s': %s: %s", topic, type(e).__name__, e)
         return ""

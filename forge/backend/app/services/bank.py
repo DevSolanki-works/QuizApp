@@ -121,9 +121,14 @@ class Covered:
         """Whether a sentence gives away a fact that was already asked for."""
         words = self._stems(sentence)
         return any(
-            given and given <= words and len(words & fact) >= max(3, len(fact) / 2)
+            len(words & fact) >= max(2, len(fact) / (3 if given and given <= words else 2))
             for _, _, fact, _, given in self._facts
         )
+
+    def mentions(self, name: str) -> int:
+        """How many of the questions are about this person, place or thing."""
+        name_words = self._stems(name) - self._topic
+        return sum(1 for _, _, fact, _, _ in self._facts if name_words & fact)
 
 
 def _wording(topic: str) -> str:

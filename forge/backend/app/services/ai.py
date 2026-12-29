@@ -43,7 +43,9 @@ QUIZ_SIZE = 10
 # Reading stops at QUIZ_SIZE usable ones.
 QUESTIONS_REQUESTED = 12
 # More spares when the topic already has questions: some will be repeats.
-QUESTIONS_REQUESTED_AGAIN = 18
+QUESTIONS_REQUESTED_AGAIN = 24
+# With this many more repeats than new questions, the first reply is going nowhere.
+TOO_MANY_REPEATS = 9
 ATTEMPTS = 3
 # The first question usually takes a second or two, the others half a second each.
 FIRST_QUESTION_SECONDS = 7
@@ -294,6 +296,8 @@ async def write_questions(
         for attempt in range(ATTEMPTS):
             if attempt >= 2 and written + len(repeats) >= QUIZ_SIZE:
                 break  # it has little new to say, and players are waiting
+            if attempt and repeats:
+                source = await sources.find(topic, covered)  # that text had too little new
             try:
                 async with asyncio.timeout(FIRST_QUESTION_SECONDS) as limit, client.messages.stream(
                     **quiz_request(topic, covered.lines, level, source)
@@ -308,6 +312,8 @@ async def write_questions(
                         answer = question.options[question.correct_index]
                         if covered.has(question.question, answer):
                             repeats.append(question)
+                            if not attempt and len(repeats) - written >= TOO_MANY_REPEATS:
+                                break
                             continue
                         covered.add(question.question, answer)
                         quiz.add(question.question, answer)
