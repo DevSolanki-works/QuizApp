@@ -121,7 +121,7 @@ def test_a_second_request_asks_only_for_what_is_missing(claude, ending):
     replies.extend([[quiz(0, 3), *ending], [quiz(1)]])
     qs = write()
     assert len({q.question for q in qs}) == 10
-    assert len(requests) == 2 and "Q0?\nQ1?\nQ2?" in requests[1]
+    assert len(requests) == 2 and "Q0? → right0\nQ1? → right1\nQ2? → right2" in requests[1]
 
 
 def test_failing_every_time_is_an_error(claude):

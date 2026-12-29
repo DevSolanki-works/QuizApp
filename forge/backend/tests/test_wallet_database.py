@@ -61,7 +61,8 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks", "12_saved_duels"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks", "12_saved_duels",
+                     "13_known_answers"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
