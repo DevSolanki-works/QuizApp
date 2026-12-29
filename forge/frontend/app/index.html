@@ -1090,6 +1090,16 @@ const API = {
     return r.json();
   },
 
+  /** Send what a player thinks of Forge. Works for guests too, and doesn't say who they are. */
+  async sendFeedback(mood, message) {
+    const r = await fetch(`${API_BASE}/feedback`, {
+      method  : 'POST',
+      headers : { 'Content-Type': 'application/json' },
+      body    : JSON.stringify({ mood, message, platform: window.Capacitor?.getPlatform?.() || 'web' }),
+    });
+    if (!r.ok) throw Object.assign(new Error(await r.text()), { status: r.status });
+  },
+
   async deleteAccount(userId) {
     const credential = State.user?._credential;
     if (!credential) throw new Error('Not signed in');
@@ -1635,6 +1645,7 @@ async function handleGoogleLogin(response) {
     _watchSupabaseSession(db);
     if (typeof Analytics !== 'undefined') {
       Analytics.identify(user.id).catch(() => {});
+      Analytics.track(newName ? 'sign_up' : 'login', { method: 'google' });
     }
     const nameInput = document.getElementById('input-name');
     if (nameInput) nameInput.value = user.name;
@@ -1735,6 +1746,7 @@ async function handleAppleLogin({ identityToken, rawNonce, email }) {
     State.playerName = user.name;
     _watchSupabaseSession(db);
     if (typeof Analytics !== 'undefined') Analytics.identify(user.id).catch(() => {});
+    Analytics.track(newName ? 'sign_up' : 'login', { method: 'apple' });
     Session.save();
     if (newName && user.name === newName) await nameNewAccount();
     Toast.success(`Signed in as ${user.name}`);

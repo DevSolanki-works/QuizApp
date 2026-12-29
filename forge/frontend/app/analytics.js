@@ -19,6 +19,14 @@ const Analytics = {
   _ready: false,
   _userId: null,
 
+  /**
+   * What happens before Google has said whether this player must be asked for
+   * consent, which can take seconds on a slow phone. Sent once collection
+   * starts; thrown away (null) as soon as collection has to stay off.
+   */
+  _waiting: [],
+  MAX_WAITING: 50,
+
   get _plugin() {
     return window.Capacitor?.Plugins?.FirebaseAnalytics || null;
   },
@@ -35,6 +43,9 @@ const Analytics = {
       await plugin.setEnabled({ enabled: true });
       this._ready = true;
       if (this._userId) await this.identify(this._userId);
+      const waiting = this._waiting || [];
+      this._waiting = [];
+      for (const send of waiting) await send();
     } catch (e) {
       console.warn('[Analytics] init failed:', e);
     }
@@ -43,6 +54,7 @@ const Analytics = {
   /** Stops collecting. The phone remembers it for later launches. */
   async disable() {
     this._ready = false;
+    this._waiting = null;
     try {
       await this._plugin?.setEnabled({ enabled: false });
     } catch (e) {
@@ -50,12 +62,20 @@ const Analytics = {
     }
   },
 
+  _later(send) {
+    if (this._waiting && this._waiting.length < this.MAX_WAITING) this._waiting.push(send);
+  },
+
   /** Log a named event with optional params. */
   async track(eventName, params = {}) {
     const plugin = this._plugin;
-    if (!plugin || !this._ready) return;
+    if (!plugin) return;
+    if (!this._ready) return this._later(() => this.track(eventName, params));
+    // Firebase takes text and numbers only.
+    const clean = Object.fromEntries(Object.entries(params)
+      .map(([key, value]) => [key, typeof value === 'boolean' ? String(value) : value]));
     try {
-      await plugin.logEvent({ name: eventName, params });
+      await plugin.logEvent({ name: eventName, params: clean });
     } catch (e) {
       console.warn('[Analytics] track failed:', eventName, e);
     }
@@ -96,7 +116,8 @@ const Analytics = {
   /** Log a screen view — call this from the router. */
   async screen(screenName) {
     const plugin = this._plugin;
-    if (!plugin || !this._ready) return;
+    if (!plugin) return;
+    if (!this._ready) return this._later(() => this.screen(screenName));
     try {
       await plugin.setCurrentScreen({ screenName });
     } catch (e) {

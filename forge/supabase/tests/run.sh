@@ -42,5 +42,7 @@ sql -f "$here/../13_known_answers.sql" -f "$here/after_07.sql" -f "$here/after_1
 echo "ok: known answers"
 sql -f "$here/../14_question_levels.sql" -f "$here/after_07.sql" -f "$here/after_13.sql" -f "$here/after_14.sql"
 echo "ok: question levels"
+sql -f "$here/../15_feedback.sql" -f "$here/after_15.sql"
+echo "ok: feedback"
 sql -f "$here/names.sql"
 echo "ok: names"

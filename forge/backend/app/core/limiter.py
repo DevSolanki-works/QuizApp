@@ -19,6 +19,7 @@ Usage in routers:
     ip = extract_real_ip_from_ws(websocket) # for WebSocket endpoints
 """
 
+import ipaddress
 import time
 from fastapi import Request, WebSocket
 
@@ -33,6 +34,7 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
     "quiz":     (5,  60),   # AI quizzes started per minute, by account
     "ws_join":  (240, 60),  # a game is one connection, a dropped one a few more
     "friend_ask": (10, 60),  # 10 friend codes tried per minute, by account
+    "feedback": (10, 86400),  # by network, because guests can send it; the app allows one a day
     "online":   (120, 60),  # one app asks 2-4 times a minute; many can share a network
 }
 _PRUNE_ABOVE = 5000  # addresses remembered before the idle ones are forgotten
@@ -57,6 +59,17 @@ def extract_real_ip(request: Request) -> str:
         return request.client.host
 
     return "0.0.0.0"
+
+
+def network_of(ip: str) -> str:
+    """The address itself, or for IPv6 the /64 it is in: one home has billions of those."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 4:
+        return ip
+    return str(ipaddress.ip_network((address, 64), strict=False))
 
 
 def extract_real_ip_from_ws(websocket: WebSocket) -> str:
@@ -98,7 +111,7 @@ def is_rate_limited(
 
     if len(state.quiz_rate_limits) > _PRUNE_ABOVE:
         for other, times in list(state.quiz_rate_limits.items()):
-            if not times or now - times[-1] >= 60:  # every period above is a minute
+            if not times or now - times[-1] >= RATE_LIMITS[other.partition(":")[0]][1]:
                 del state.quiz_rate_limits[other]
 
     if key not in state.quiz_rate_limits:
