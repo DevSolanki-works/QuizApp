@@ -9,6 +9,7 @@ from app.models.quiz import GameStatus
 from app.routers import websocket as ws
 from app.services import profiles
 from app.services.duels import QueueEntry, create_duel_room
+from app.services.quick_picks import _load_bank, question_id
 from tests.test_game_rooms import answer, until
 from tests.test_lobby_and_rematch import LOST_CONNECTION, _fast, end, until_error  # noqa: F401
 
@@ -249,3 +250,19 @@ def test_the_real_server_tells_leaving_from_a_lost_connection(how, code):
 
     asyncio.run(run())
     assert seen == [code]
+
+
+def test_a_duel_avoids_questions_the_apps_have_shown(duel):
+    room, join = duel
+    room.duel_topic_options = ["Cricket"]
+    ids = [question_id(row["question"]) for row in _load_bank()["Cricket"]]
+    lists = {"Ana": ids[:30], "Ben": ids[30:60]}
+    socks = [join(name) for name in lists]
+    for sock, seen in zip(socks, lists.values()):
+        until(sock, "DUEL_TOPIC_PICK")
+        sock.send_json({"action": "pick_topic", "topic": "Cricket", "seen": seen})
+    until(socks[0], "QUESTION")
+    drawn = {question_id(q.question) for q in room.questions + room.duel_reserves}
+    assert len(drawn) == 13 and not drawn & set(ids[:60])
+    for sock in socks:
+        end(sock)
