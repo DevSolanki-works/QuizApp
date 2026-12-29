@@ -10,6 +10,7 @@ is missing rather than crashing the WebSocket handler.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -40,6 +41,11 @@ _lock = RLock()
 _bank_cache: dict[str, list[dict[str, Any]]] | None = None
 _bank_unavailable: bool = False          # set True after first failed load
 _recent_questions: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=120))
+
+
+def question_id(text: str) -> str:
+    """A short name for a question, for the app to remember which ones it has shown."""
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
 
 
 def _shuffled(row: dict[str, Any]) -> Question:
@@ -166,7 +172,7 @@ def _load_bank() -> dict[str, list[dict[str, Any]]]:
         return _bank_cache
 
 
-def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
+def get_quick_pick_questions(topic: str, count: int = 10, seen: list[str] | None = None) -> list[Question]:
     """
     Return randomized static questions for a Quick Pick topic.
 
@@ -174,9 +180,10 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
     questions — the caller (websocket.py) catches this and falls back to
     AI generation so the game still starts.
 
-    The recent-question tracker avoids repeats while enough unseen questions
-    remain available. With ≥50 questions per topic this makes consecutive
-    games feel fresh without per-user history or AI calls.
+    `seen` is what the player's app has shown lately (question_id), oldest first.
+    Without it, as with older apps, the latest questions given to anyone are
+    avoided instead. Three games' worth always stay available, so a made-up
+    `seen` can't choose the questions.
     """
     canonical = canonical_quick_pick_topic(topic)
     if not canonical:
@@ -196,8 +203,7 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
         )
 
     with _lock:
-        recent     = _recent_questions[canonical]
-        recent_set = set(recent)
+        recent = _recent_questions[canonical]
 
         # Deduplicate rows by question text before anything else —
         # guards against duplicate entries in the JSON bank.
@@ -209,11 +215,12 @@ def get_quick_pick_questions(topic: str, count: int = 10) -> list[Question]:
                 seen_texts.add(q)
                 deduped.append(row)
 
-        fresh  = [row for row in deduped if row["question"] not in recent_set]
-        pool   = fresh if len(fresh) >= count else deduped
-        selected = random.sample(pool, count)
-        for row in selected:
-            recent.append(row["question"])
+        ids = {question_id(row["question"]): row for row in deduped}
+        latest = [i for i in dict.fromkeys(reversed(seen or recent)) if i in ids]
+        avoid = set(latest[:max(0, len(ids) - 3 * count)])
+        chosen = random.sample([i for i in ids if i not in avoid], count)
+        recent.extend(chosen)
+        selected = [ids[i] for i in chosen]
         return [_shuffled(row) for row in selected]
 
 

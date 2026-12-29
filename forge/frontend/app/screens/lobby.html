@@ -834,7 +834,7 @@ function lobbyStartClassic() {
   if (typeof Analytics !== 'undefined') {
     Analytics.track('game_started', { play_mode: playMode, is_quick_pick: isQuickPick, difficulty: State.mode || 'medium' });
   }
-  WS.send({ action:'start_game', topic, mode: State.mode||'medium', play_mode: playMode });
+  WS.send({ action:'start_game', topic, mode: State.mode||'medium', play_mode: playMode, seen: SeenQuestions.list() });
   if (!isQuickPick) {
     Art.rememberTopic(topic);
     _showMaking(topic);
@@ -867,7 +867,7 @@ function lobbyStartTeam() {
   Sound.gameStart();
 
   _runRandomizerSpin(candidates, () => {
-    WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team' });
+    WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team', seen: SeenQuestions.list() });
     // Ready-made topics start at once. Still waiting means AI is writing one.
     const typed = candidates.filter(t => !isQuickPickTopic(t));
     if (typed.length) _makingTimer = setTimeout(() => { _hideRandomizer(); _showMaking(typed.join(' or ')); }, 800);

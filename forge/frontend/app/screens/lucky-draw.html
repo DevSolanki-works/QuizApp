@@ -36,6 +36,7 @@
   <div class="page-foot narrow">
     <button class="btn" id="ld-spin-btn" onclick="ldSpin()">Spin</button>
     <button class="btn btn-secondary" id="ld-respin-btn" onclick="ldAdRespin()"><svg class="ico"><use href="#i-video"/></svg>Watch an ad to spin again</button>
+    <button class="btn" id="ld-retry-btn" style="display:none" onclick="Sound.click(); onLuckyDrawShow()">Try again</button>
     <p class="muted ld-note" id="ld-note"></p>
   </div>
 </div>
@@ -57,6 +58,8 @@ function onLuckyDrawShow() {
   const wheel = document.getElementById('ld-wheel');
   if (wheel) { wheel.style.transition = 'none'; wheel.style.transform = 'rotate(0deg)'; }
   _ldSetButtons(false, false);
+  document.getElementById('ld-retry-btn').style.display = 'none';
+  document.querySelector('.ld-wheel-box').style.visibility = '';
   _ldSay('One free spin a day', '', 'happy');
 
   API.luckyDrawState(State.user.id).then(s => {
@@ -66,7 +69,9 @@ function onLuckyDrawShow() {
   }).catch(e => {
     console.error('[LuckyDraw] state failed:', e);
     if (typeof _isAuthError === 'function' && _isAuthError(e)) { _promptReauth(); return; }
-    _ldSay('One free spin a day', 'Couldn\'t load the wheel. Check your internet and come back.', 'sad');
+    document.querySelector('.ld-wheel-box').style.visibility = 'hidden';  // there is no wheel to show
+    document.getElementById('ld-retry-btn').style.display = '';
+    _ldSay('Couldn\'t load the wheel', 'Check your internet.', null);
   });
 }
 

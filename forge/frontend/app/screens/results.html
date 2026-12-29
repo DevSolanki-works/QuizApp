@@ -521,16 +521,17 @@ async function resultsPlayAgain() {
     finally { _playAgainBusy = false; }
   }
   if (State.isHost) {
-    try {
+    await openingRoom(document.getElementById('play-again-btn'), async () => {
       const mode = State.playMode === 'solo' ? 'solo' : 'classic';  // rooms become Team in the lobby
       const data = await API.createRoom(State.playerName, mode);
+      if (State.currentScreen !== 'results') return;
       State.playMode = mode;
       State.roomCode = data.room_code;
       State.players = [State.playerName]; State.scores = {};
       State.teams = {}; State.teamScores = {};
       WS.connect(State.roomCode, State.playerName);
       await goTo('lobby');
-    } catch(e) { Toast.error('Could not open a new room. Try again.'); }
+    });
   } else {
     State._lobbyTopic = '';
     resultsGoHome();
