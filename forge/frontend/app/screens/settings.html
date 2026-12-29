@@ -199,12 +199,19 @@ function _settingsRenderAccount() {
   box.innerHTML = `
     <div>${Art.avatar(State.user.name, 34, 'happy')}<span class="grow cut"><b>${_escHtml(State.user.name) || 'Player'}</b><br><span class="small muted">${_escHtml(State.user.email)}</span></span>
       <button class="btn-text" style="padding-right:0" onclick="hSignOut(); _settingsRenderAccount(); renderTabs('settings')">Sign out</button></div>
+    <button onclick="settingsNickname()"><svg class="ico c-green"><use href="#i-pencil"/></svg>
+      <span class="grow cut"><b>Change name</b><br><span class="small muted">Other players see it in Ranks and duels</span></span><svg class="ico go"><use href="#i-next"/></svg></button>
     <button onclick="settingsOpenDeleteAccountModal()"><svg class="ico c-trophy"><use href="#i-trash"/></svg><b class="grow">Delete account</b><svg class="ico go"><use href="#i-next"/></svg></button>`;
 }
 
 async function settingsNickname() {
   Sound.click();
-  if (await askGuestName()) _settingsRenderAccount();
+  const saved = State.user ? await askAccountName({
+    title: 'Change your name',
+    text: "Other players see it in Ranks, rooms and duels. Don't use your full name.",
+    value: State.user.name,
+  }) : await askGuestName();
+  if (saved) _settingsRenderAccount();
 }
 
 function settingsSignIn() {

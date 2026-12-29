@@ -490,7 +490,7 @@ async def _finalize_economy(
             if not player.user_id:
                 continue
             correct = int(correct_answers.get(name, 0))
-            coins_delta, trophies_delta = solo_rewards(correct)
+            coins_delta, trophies_delta = solo_rewards(correct, room.mode)
             streak_bonus = 0
             if room.daily_day:
                 coins_delta = float(correct * daily.COINS_PER_CORRECT)

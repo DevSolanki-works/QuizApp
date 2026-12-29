@@ -71,6 +71,30 @@ async function lbUpsertPlayer(googleId, name, coins, trophies, tickets = null) {
 }
 
 /**
+ * Create a new player's row. Leaves an existing one alone, so a profile that
+ * only failed to load keeps its name. The database sets the balances.
+ */
+async function lbCreatePlayer(googleId, name) {
+  const db = _initSupabase();
+  if (!db) throw new Error('Supabase not available');
+  const { error } = await db.from('leaderboard').upsert(
+    { google_id: googleId, display_name: name, coins: 200, trophies: 50, updated_at: new Date().toISOString() },
+    { onConflict: 'google_id', ignoreDuplicates: true });
+  if (error) throw new Error(error.message || 'Leaderboard insert failed');
+}
+
+/** Change the name on a player's own row. */
+async function lbRename(googleId, name) {
+  const db = _initSupabase();
+  if (!db) throw new Error('Supabase not available');
+  const { data, error } = await db.from('leaderboard')
+    .update({ display_name: name, updated_at: new Date().toISOString() })
+    .eq('google_id', googleId).select('google_id');
+  if (error) throw new Error(error.message || 'Rename failed');
+  if (!data?.length) throw new Error('Rename changed no row');  // signed out, or not theirs
+}
+
+/**
  * Fetch a single player's profile from the leaderboard.
  * Used on page load to sync coins/trophies across devices.
  *
