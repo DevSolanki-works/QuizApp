@@ -80,7 +80,6 @@ from app.models.quiz import (
     PlayMode,
     Player,
     RoundPhase,
-    time_limit_for_mode,
 )
 from app.services import daily, saved_duels
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
@@ -149,6 +148,13 @@ LEFT_ON_PURPOSE_CODES = frozenset({1000, 1005})
 
 # First app version (sent as ?proto=) that can be made host of a lobby it joined.
 HOST_TRANSFER_PROTO = 2
+
+# First app version that reports its clock reaching 0, and that repeats an
+# answer until it gets a receipt. Hearing nothing from it means a bad connection.
+ANSWER_RECEIPT_PROTO = 4
+ROUND_GRACE_SECONDS  = 3   # after the clock, for answers still on their way
+SLOW_NETWORK_SECONDS = 4   # on top, while such an app finds a working connection
+
 REJOIN_MIN_REMAINING_MS          = 1000  # floor so a reconnect never insta-expires
 
 _round_timeout_tasks: dict[str, asyncio.Task] = {}
@@ -268,24 +274,26 @@ def calculate_score(time_ms: int, time_limit_ms: int, streak: int) -> int:
 # genuinely land on equal scores. No streak multiplier — 10 questions is too
 # short for streak math to feel fair, and it multiplies away tie-ability.
 DUEL_BASE_CORRECT      = 100
-DUEL_FAST_BONUS        = 50   # answered within first 1/3 of the timer
-DUEL_MID_BONUS         = 25   # within first 2/3
+DUEL_FAST_BONUS        = 50
+DUEL_MID_BONUS         = 25
+# Well below the 30 seconds a question lasts: if everyone were fast, more duels would be tied.
+DUEL_FAST_MS           = 5_000
+DUEL_MID_MS            = 10_000
 DUEL_FINAL_STRETCH_Q   = 3    # last N main questions are worth double
 DUEL_FINAL_STRETCH_MUL = 2
 
 
-def duel_speed_tier(time_ms: int, time_limit_ms: int) -> str:
-    clamped = max(0, min(time_ms, time_limit_ms))
-    if clamped <= time_limit_ms / 3:
+def duel_speed_tier(time_ms: int) -> str:
+    if time_ms <= DUEL_FAST_MS:
         return "fast"
-    if clamped <= time_limit_ms * 2 / 3:
+    if time_ms <= DUEL_MID_MS:
         return "mid"
     return "slow"
 
 
-def calculate_duel_score(time_ms: int, time_limit_ms: int) -> tuple[int, str]:
+def calculate_duel_score(time_ms: int) -> tuple[int, str]:
     """Return (points, speed_tier) for a correct duel answer."""
-    tier  = duel_speed_tier(time_ms, time_limit_ms)
+    tier  = duel_speed_tier(time_ms)
     bonus = {"fast": DUEL_FAST_BONUS, "mid": DUEL_MID_BONUS}.get(tier, 0)
     return DUEL_BASE_CORRECT + bonus, tier
 
@@ -317,7 +325,7 @@ def _round_payload(room) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "scores":        {n: p.score for n, p in room.players.items()},
         "points_gained": dict(room.points_gained),
-        "answers":       dict(room.answers_this_round),
+        "answers":       {n: c for n, c in room.answers_this_round.items() if c is not None},
         "correct_index": question.correct_index,
         "play_mode":     room.play_mode.value,
         "streaks":       {n: p.streak for n, p in room.players.items()},
@@ -664,13 +672,26 @@ async def _finalize_economy(
 
 # ── Round lifecycle ───────────────────────────────────────────────────────────
 
+async def _wait_for_slow_networks(room) -> None:
+    """Hold a round open for an app that would have reported in if it could.
+
+    Everyone being heard from ends the round, which cancels this wait.
+    """
+    if any(
+        p.proto >= ANSWER_RECEIPT_PROTO and not p.left and p.name not in room.answers_this_round
+        for p in room.players.values()
+    ):
+        await asyncio.sleep(SLOW_NETWORK_SECONDS)
+
+
 async def _expire_question(room_code: str, question_index: int) -> None:
     """Resolve a round when the timer runs out server-side."""
     try:
         room = rooms.get(room_code)
         if not room:
             return
-        await asyncio.sleep((room.time_limit_ms / 1000) + 3)
+        await asyncio.sleep((room.time_limit_ms / 1000) + ROUND_GRACE_SECONDS)
+        await _wait_for_slow_networks(room)
         await resolve_round(room_code, question_index)
     except asyncio.CancelledError:
         return
@@ -680,6 +701,8 @@ async def _expire_question_in(room_code: str, question_index: int, delay_secs: f
     """Re-armed round timeout with an explicit delay (used by TIME_FREEZE)."""
     try:
         await asyncio.sleep(max(0.5, delay_secs))
+        if room := rooms.get(room_code):
+            await _wait_for_slow_networks(room)
         await resolve_round(room_code, question_index)
     except asyncio.CancelledError:
         return
@@ -1159,7 +1182,7 @@ async def _bot_answer_task(room_code: str, question_index: int) -> None:
     choice = question.options.index(option) if room.duel_saved else bot_answer_choice(room, question.correct_index)
     if choice == question.correct_index:
         bot.streak += 1
-        points, tier = calculate_duel_score(answer_ms, room.time_limit_ms)
+        points, tier = calculate_duel_score(answer_ms)
         if _duel_is_final_stretch(room):
             points *= DUEL_FINAL_STRETCH_MUL
         if saved_points is not None:
@@ -1427,7 +1450,7 @@ async def _start_custom_quiz(room, topic: str, announce) -> str:
     Released apps can't leave that screen on an error, so it is held back for a
     moment: a topic that is turned down leaves everyone in the lobby.
     """
-    quiz = LiveQuiz(topic, [p.user_id for p in room.players.values() if p.user_id])
+    quiz = LiveQuiz(topic, [p.user_id for p in room.players.values() if p.user_id], room.mode.value)
     first = asyncio.create_task(quiz.wait_for(1))
     await asyncio.wait({first}, timeout=LOADING_SCREEN_AFTER_SECONDS)
     announced = not first.done()
@@ -1470,7 +1493,6 @@ async def _start_daily(room) -> str:
     room.daily_day       = day
     room.topic           = daily.TOPIC
     room.mode            = DEFAULT_GAME_MODE
-    room.time_limit_ms   = time_limit_for_mode(room.mode)
     room.questions       = questions
     room.current_q_index = 0
     await broadcast(room.code, {
@@ -2172,8 +2194,12 @@ async def websocket_endpoint(
                 except WalletError as exc:
                     await send_to(websocket, {"type": "ERROR", "data": {"message": str(exc)}})
                     continue
-                if room.phase != RoundPhase.QUESTION or room.current_q_index != asked_at:
-                    # The question ended while the spend was being saved.
+                if (
+                    room.phase != RoundPhase.QUESTION
+                    or room.current_q_index != asked_at
+                    or player_name in room.answers_this_round
+                ):
+                    # The question (or their time) ended while the spend was being saved.
                     if spent:
                         try:
                             await asyncio.to_thread(give_back_powerup, uid, pid)
@@ -2198,7 +2224,7 @@ async def websocket_endpoint(
                         room.question_started_at
                         + (room.time_limit_ms / 1000)
                         + room.round_extra_secs
-                        + 3  # same grace as _expire_question
+                        + ROUND_GRACE_SECONDS
                     )
                     _cancel_round_timeout(room_code)
                     _round_timeout_tasks[room_code] = asyncio.create_task(
@@ -2279,8 +2305,7 @@ async def websocket_endpoint(
                         room.mode = DEFAULT_GAME_MODE
                 else:
                     room.mode = DEFAULT_GAME_MODE
-                room.time_limit_ms = time_limit_for_mode(room.mode)
-                room.status        = GameStatus.STARTING
+                room.status = GameStatus.STARTING
 
                 # ── Topic resolution ──────────────────────────────────────────
                 if room.play_mode == PlayMode.TEAM:
@@ -2380,7 +2405,8 @@ async def websocket_endpoint(
                 served_from_bank = False
                 if is_quick_pick_topic(topic):
                     try:
-                        room.questions = get_quick_pick_questions(topic, seen=validate_seen(msg.get("seen")))
+                        room.questions = get_quick_pick_questions(
+                            topic, seen=validate_seen(msg.get("seen")), level=room.mode.value)
                         served_from_bank = True
                         await announce()
                     except ValueError as exc:
@@ -2413,10 +2439,27 @@ async def websocket_endpoint(
                 _spawn(_report_question(room, player_name, index, websocket))
 
             # ── answer ────────────────────────────────────────────────────────
-            elif action == "answer":
+            elif action in ("answer", "time_up"):
                 if room.status != GameStatus.ACTIVE or room.phase != RoundPhase.QUESTION:
                     continue
+                # Newer apps name the question, so one that arrives very late
+                # doesn't count for the next question.
+                if msg.get("index", room.current_q_index) != room.current_q_index:
+                    continue
+                receipt = {"type": "ANSWER_RECEIVED", "data": {"index": room.current_q_index}}
                 if player_name in room.answers_this_round:
+                    if seat.proto >= ANSWER_RECEIPT_PROTO:
+                        await send_to(websocket, receipt)  # the first one got lost
+                    continue
+
+                if action == "time_up":
+                    seat.streak = 0
+                    room.answers_this_round[player_name] = None
+                    if _everyone_answered(room):
+                        _cancel_round_timeout(room_code)
+                        _spawn(resolve_round(room_code, room.current_q_index))
+                    else:
+                        await send_to(websocket, receipt)
                     continue
 
                 choice = validate_choice(msg.get("choice"))
@@ -2435,7 +2478,7 @@ async def websocket_endpoint(
                 if is_correct:
                     player.streak += 1
                     if room.play_mode == PlayMode.DUEL:
-                        points, tier = calculate_duel_score(time_ms, room.time_limit_ms)
+                        points, tier = calculate_duel_score(time_ms)
                         if _duel_is_final_stretch(room):
                             points *= DUEL_FINAL_STRETCH_MUL
                         room.round_speed_tiers[player_name] = tier
@@ -2460,6 +2503,8 @@ async def websocket_endpoint(
                 room.answers_this_round[player_name] = choice
                 room.points_gained[player_name]      = points
                 room.answer_ms[player_name]          = time_ms
+                if seat.proto >= ANSWER_RECEIPT_PROTO:
+                    await send_to(websocket, receipt)
 
                 # Live "opponent locked in" cue for duels — reveals only THAT a
                 # player answered, never the choice or correctness, so it can't

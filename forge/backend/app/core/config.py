@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # teenagers. Ask the owner before moving to another model.
     ANTHROPIC_MODEL: str = "claude-haiku-5-5"
 
+    # Wikipedia slows down programs that don't say whose they are.
+    WIKIPEDIA_USER_AGENT: str = "ForgeTrivia/1.0 (https://forgetrivia.online)"
+
     # Milestone 17: Google Auth
     GOOGLE_CLIENT_ID: str = ""
 

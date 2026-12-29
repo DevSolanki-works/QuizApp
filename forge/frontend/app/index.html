@@ -288,7 +288,7 @@ const State = {
   playMode   : 'classic',
   topic      : '',
   mode       : 'medium',
-  timeLimitMs: 20000,
+  timeLimitMs: 30000,
   phase      : 'lobby',
   ws         : null,
   players    : [],
@@ -1222,14 +1222,19 @@ const WS = {
 
   // Tells the server this version understands LOBBY_ROLE, so it can be made
   // host of a room it joined. Released apps up to 1.6.9 / 1.1.3 don't send it.
-  PROTO: 3,  // 3: sends its own ID to /online (online.js)
+  // 3: sends its own ID to /online (online.js)
+  // 4: reports its clock reaching 0, and repeats an answer until ANSWER_RECEIVED
+  PROTO: 4,
 
-  /** `playAgain`: return to the same room, with the same group, after a game. */
-  async connect(roomCode, playerName, _isReconnect = false, playAgain = false) {
+  /**
+   * `playAgain`: return to the same room, with the same group, after a game.
+   * `keepOld`: leave the old connection for the server to close, see renew().
+   */
+  async connect(roomCode, playerName, _isReconnect = false, playAgain = false, keepOld = false) {
     if (State.ws) {
       this._manualClose = true;
       clearTimeout(this._reconnectTimer);
-      State.ws.close();
+      if (!keepOld) State.ws.close();
       State.ws = null;
     }
     this._manualClose = false;
@@ -1308,6 +1313,23 @@ const WS = {
         goTo('home');
       }
     };
+  },
+  /**
+   * The server has gone quiet. When Wi-Fi drops out for a moment, a connection
+   * can hang for many seconds, or for good, without ever closing. A new one
+   * works at once. The old one isn't closed here: the server would take that
+   * as the player leaving. Returns false where it can't be done.
+   */
+  renew() {
+    // Only an account, or someone alone in a room, may take over their own seat
+    if (!State.user?.id && State.playMode !== 'solo') return false;
+    const state = State.ws?.readyState;
+    // One at a time: of two that open late, the server could keep the wrong one
+    if (state === WebSocket.CONNECTING) return true;
+    if (state !== WebSocket.OPEN) return false;  // onclose is already reconnecting
+    console.log('[WS] No reply, trying a new connection');
+    this.connect(State.roomCode, State.playerName, true, false, true);
+    return true;
   },
   /** The server refused the connection (room gone, locked, name taken): nothing to stay for. */
   turnedAway(data) {

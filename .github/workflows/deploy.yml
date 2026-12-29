@@ -106,6 +106,17 @@ jobs:
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
             -d '{"p_google_id": "", "p_name": "", "p_trophies": 0}'
 
+      # And levels of saved questions: run forge/supabase/14_question_levels.sql
+      # first. Asking for no questions changes nothing.
+      - name: Check that saved questions have levels
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/rpc/bank_draw" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -d '{"p_wording": "", "p_players": [], "p_count": 0, "p_level": "easy"}'
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not

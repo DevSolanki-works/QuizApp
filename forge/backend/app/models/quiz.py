@@ -21,7 +21,7 @@ class GameStatus(str, Enum):
 
 
 class GameMode(str, Enum):
-    """Difficulty presets that set the question countdown duration."""
+    """How hard the questions are. Everyone gets the same time, see QUESTION_TIME_MS."""
 
     EASY = "easy"
     MEDIUM = "medium"
@@ -47,24 +47,10 @@ class RoundPhase(str, Enum):
     COMPLETE = "complete"
 
 
-TIME_LIMIT_MS_BY_MODE = {
-    GameMode.EASY: 30000,
-    GameMode.MEDIUM: 20000,
-    GameMode.HARD: 10000,
-}
+QUESTION_TIME_MS = 30_000  # for every question, in every kind of game
 
 DEFAULT_GAME_MODE = GameMode.MEDIUM
 DEFAULT_PLAY_MODE = PlayMode.CLASSIC
-
-
-def time_limit_for_mode(mode: str | GameMode) -> int:
-    """Return the round timer for the selected difficulty."""
-
-    try:
-        value = mode.value if isinstance(mode, GameMode) else str(mode).lower()
-        return TIME_LIMIT_MS_BY_MODE[GameMode(value)]
-    except (TypeError, ValueError):
-        return TIME_LIMIT_MS_BY_MODE[DEFAULT_GAME_MODE]
 
 
 class Question(BaseModel):
@@ -74,6 +60,7 @@ class Question(BaseModel):
     options: list[str] = Field(..., min_length=4, max_length=4)
     correct_index: int = Field(..., ge=0, le=3)
     source: str = ""  # who wrote it: "bank" or a model name; never sent to players
+    level: str = ""  # a GameMode value, or "" if nobody chose one; never sent to players
 
 
 class Player(BaseModel):
@@ -102,14 +89,15 @@ class Room(BaseModel):
     status: GameStatus = GameStatus.WAITING
     play_mode: PlayMode = DEFAULT_PLAY_MODE
     mode: GameMode = DEFAULT_GAME_MODE
-    time_limit_ms: int = TIME_LIMIT_MS_BY_MODE[DEFAULT_GAME_MODE]
+    time_limit_ms: int = QUESTION_TIME_MS
     phase: RoundPhase = RoundPhase.LOBBY
     players: dict[str, Player] = Field(default_factory=dict)
     questions: list[Question] = Field(default_factory=list)
     # The ai.LiveQuiz still filling `questions`, when AI writes them.
     quiz: Optional[object] = Field(default=None, exclude=True)
     current_q_index: int = 0
-    answers_this_round: dict[str, int] = Field(default_factory=dict)
+    # None: their clock ran out
+    answers_this_round: dict[str, Optional[int]] = Field(default_factory=dict)
     points_gained: dict[str, int] = Field(default_factory=dict)
     # (player, question index) pairs already reported as wrong this game.
     reported: set[tuple[str, int]] = Field(default_factory=set)

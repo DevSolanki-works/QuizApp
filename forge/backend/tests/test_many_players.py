@@ -23,6 +23,16 @@ def test_a_player_gets_no_repeats_for_five_games_whatever_others_play(topic):
         assert not set(play(topic, seen)) & set(seen[-60:-10][-50:])
 
 
+@pytest.mark.parametrize("level", ["easy", "medium", "hard"])
+def test_a_level_does_not_repeat_the_last_two_games(level):
+    for topic in qp.QUICK_PICK_TOPICS:
+        seen = []
+        for _ in range(10):
+            ids = [qp.question_id(q.question) for q in qp.get_quick_pick_questions(topic, seen=seen, level=level)]
+            assert not set(ids) & set(seen[-20:])
+            seen += ids
+
+
 def test_older_apps_get_no_repeats_from_the_last_games_either():
     qp._recent_questions.clear()
     games = [{q.question for q in qp.get_quick_pick_questions("Cricket")} for _ in range(30)]
@@ -32,7 +42,7 @@ def test_older_apps_get_no_repeats_from_the_last_games_either():
 def test_a_made_up_list_cannot_choose_the_questions():
     ids = [qp.question_id(row["question"]) for row in qp._load_bank()["Cricket"]]
     drawn = {i for _ in range(200) for i in (qp.question_id(q.question) for q in qp.get_quick_pick_questions("Cricket", seen=ids[10:]))}
-    assert len(drawn) == 30
+    assert len(drawn) == 15
 
 
 def test_odd_lists_are_ignored():
@@ -45,7 +55,7 @@ def test_the_app_is_told_the_id_and_its_list_is_used(client, monkeypatch):
     from app.routers import websocket as ws
     given = []
     real = qp.get_quick_pick_questions
-    monkeypatch.setattr(ws, "get_quick_pick_questions", lambda topic, seen: given.append(seen) or real(topic, seen=seen))
+    monkeypatch.setattr(ws, "get_quick_pick_questions", lambda topic, seen, level: given.append(seen) or real(topic, seen=seen, level=level))
     code = make_room(client, "Ana", "solo")
     with client.websocket_connect(f"/ws/{code}/Ana") as sock:
         sock.send_json({"action": "start_game", "topic": "Science", "mode": "medium", "seen": ["12345678"]})
