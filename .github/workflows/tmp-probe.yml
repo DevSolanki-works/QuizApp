@@ -1,0 +1,37 @@
+name: Free probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-ykfkca]
+    paths: [.github/workflows/tmp-probe.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q httpx pydantic-settings
+      - working-directory: forge/backend
+        run: |
+          cat > /tmp/p.py <<'PY'
+          import asyncio, sys, re
+          sys.path.insert(0, ".")
+          import httpx
+          from app.core.config import settings
+          from app.services import sources
+          async def main():
+              async with httpx.AsyncClient(headers={"User-Agent": settings.WIKIPEDIA_USER_AGENT}, timeout=9) as c:
+                  for t in ["Mahabharat", "Friends TV show", "bollywood", "graphic design", "kakegurui", "ipl", "naruto", "machine learning"]:
+                      hits = [h["title"] for h in (await sources._query(c, list="search", srsearch=t, srlimit=8))["search"]]
+                      print(f"\n## {t}: {hits}")
+                      for q in [f"morelikethis:{hits[0]}", f'morelikethis:{hits[0]} "{re.sub(r" [(].*[)]$", "", hits[0])}"']:
+                          await asyncio.sleep(3)
+                          r = await sources._query(c, list="search", srsearch=q, srlimit=20)
+                          print("  ", q, "=>", [(h["title"], h["wordcount"]) for h in r["search"]])
+                      await asyncio.sleep(5)
+          asyncio.run(main())
+          PY
+          python /tmp/p.py
