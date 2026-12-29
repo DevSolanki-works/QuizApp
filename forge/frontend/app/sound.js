@@ -1,8 +1,8 @@
 /**
  * sound.js — music and sound effects for Forge
  *
- * The files in audio/ are built by forge/tools/audio/make_audio.py. They are
- * Forge's own, so there is no licence to track. The sounds in TONES are the
+ * The files in audio/ are built in forge/tools/audio: the effects by
+ * make_audio.py and the music by make_music.py. The sounds in TONES are the
  * app's original ones, which Dev chose to keep; they are played live.
  *
  * Screens say what happened (Sound.correct(), Sound.win()) and never touch the
@@ -10,25 +10,25 @@
  * both kept in forge_settings_v1 by the Settings screen.
  */
 
-/** Must match LOOP_PAD in make_audio.py. */
+/** Must match LOOP_PAD in make_music.py. */
 const LOOP_PAD = 0.5;
 
 /**
  * Loops for each place. Every game moves both places on to their next loop, in
- * a cycle, so Home sounds different after each one. `seconds` is the exact loop length in
- * make_audio.py. `level` evens out their loudness: all of them sit well under
- * the effects, and the game ones are quieter still.
+ * a cycle, so Home sounds different after each one. `seconds` is the exact loop
+ * length make_music.py prints. The files are equally loud; `level` keeps them
+ * well under the effects, and the game ones quieter still.
  */
 const MUSIC = {
   menu: [
-    { name: 'music_menu',  seconds: 40, level: 0.42 },
-    { name: 'music_dawn',  seconds: 40, level: 0.30 },
-    { name: 'music_drift', seconds: 45, level: 0.41 },
+    { name: 'music_blocks', seconds: 68.571429, level: 0.42 },
+    { name: 'music_hop',    seconds: 66.207347, level: 0.42 },
+    { name: 'music_sunny',  seconds: 73.846712, level: 0.42 },
   ],
   game: [
-    { name: 'music_focus', seconds: 40, level: 0.15 },
-    { name: 'music_glow',  seconds: 40, level: 0.22 },
-    { name: 'music_game',  seconds: 32, level: 0.30 },
+    { name: 'music_blocks_game', seconds: 68.571429, level: 0.23 },
+    { name: 'music_hop_game',    seconds: 66.207347, level: 0.23 },
+    { name: 'music_sunny_game',  seconds: 73.846712, level: 0.23 },
   ],
 };
 const MUSIC_FADE_S = 0.6;
@@ -137,12 +137,20 @@ const Sound = {
     this._syncMusic();
   },
 
+  /**
+   * The iPhone app shell serves media files without an HTTP status, so there
+   * `status` is 0 and `ok` is false although the file is fine. A missing file
+   * makes fetch itself fail.
+   */
+  async _read(name) {
+    const res = await fetch(`audio/${name}.mp3`);
+    if (!res.ok && res.status !== 0) throw new Error(`HTTP ${res.status}`);
+    return res.arrayBuffer();
+  },
+
   _fetch(name) {
     if (!this._files[name]) {
-      this._files[name] = fetch(`audio/${name}.mp3`).then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      });
+      this._files[name] = this._read(name);
       this._files[name].catch(() => { delete this._files[name]; });
     }
     return this._files[name];
@@ -370,13 +378,11 @@ const Sound = {
     source.stop(this._ctx.currentTime + MUSIC_FADE_S * 1.5);
   },
 
-  /** Keeps only the last loop decoded: each one takes about 15 MB of memory. */
+  /** Keeps only the last loop decoded: each one takes about 25 MB of memory. */
   async _loadMusic(name) {
     if (this._music?.name === name) return this._music.buffer;
     try {
-      const res = await fetch(`audio/${name}.mp3`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buffer = await this._ctx.decodeAudioData(await res.arrayBuffer());
+      const buffer = await this._ctx.decodeAudioData(await this._read(name));
       this._music = { name, buffer };
       return buffer;
     } catch (e) {
