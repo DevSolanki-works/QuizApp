@@ -162,6 +162,7 @@ class Room(BaseModel):
     # Topic-pick phase state: the 3 offered topics and each player's pick.
     duel_topic_options: list[str] = Field(default_factory=list)
     duel_picks: dict[str, str] = Field(default_factory=dict)
+    duel_seen: dict[str, list[str]] = Field(default_factory=dict)  # question ids each app has shown lately
     duel_vs_shown: bool = False  # the VS screen pause has been started
     duel_waits: int = 0          # how often someone started waiting for an absent rival
     # Rematch handshake: names of players who have requested a rematch.

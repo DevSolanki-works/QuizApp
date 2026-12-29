@@ -48,7 +48,7 @@ def test_a_made_up_list_cannot_choose_the_questions():
 def test_odd_lists_are_ignored():
     assert validate_seen("x") == validate_seen(None) == []
     assert validate_seen(["12345678", 5, "long" * 9, None]) == ["12345678"]
-    assert len(validate_seen(["12345678"] * 9999)) == 400
+    assert len(validate_seen(["12345678"] * 9999)) == 1200
 
 
 def test_the_app_is_told_the_id_and_its_list_is_used(client, monkeypatch):
@@ -84,3 +84,16 @@ def test_addresses_that_went_quiet_are_forgotten(monkeypatch):
     state.quiz_rate_limits.update({"room:1": [0.0], "room:2": [0.0], "room:3": []})
     assert not limiter.is_rate_limited("4", "room")
     assert list(state.quiz_rate_limits) == ["room:4"]
+
+
+def test_a_duel_avoids_what_either_player_has_seen():
+    ids = [qp.question_id(row["question"]) for row in qp._load_bank()["Cricket"]]
+    ana, ben = ids[:30], ids[30:60]
+    for _ in range(20):
+        drawn = qp.get_quick_pick_questions("Cricket", 13, seen=qp.seen_by_all("Cricket", [ana, ben]))
+        assert not {qp.question_id(q.question) for q in drawn} & {*ana, *ben}
+
+
+def test_one_player_cannot_choose_the_questions_of_a_duel():
+    ids = [qp.question_id(row["question"]) for row in qp._load_bank()["Cricket"]]
+    assert len(qp.seen_by_all("Cricket", [ids[5:], []])) == len(ids) // 3
