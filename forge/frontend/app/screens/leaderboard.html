@@ -1,7 +1,8 @@
 <!--
-  RANKS — your friends on the daily challenge (friends.js), and the world's top
-  50 by coins or trophies, read from Supabase when a tab is opened. Top three on
-  the podium, the rest in a list, and your own place pinned above the tabs.
+  RANKS — everyone or only your friends (friends.js), compared by the same five
+  things (LB_STATS). Everyone's coins and trophies are read from Supabase, the
+  daily challenge ones from our server. Top three on the podium, the rest in a
+  list. Under Everyone, your own place is pinned above the tabs.
 -->
 <style>
   #lb-refresh-btn.spinning .ico { animation: lb-spin 0.65s ease; }
@@ -19,9 +20,10 @@
   .lb-empty { text-align: center; color: var(--muted); padding: 60px 20px; }
   .lb-me { flex-shrink: 0; margin: 8px var(--pad) 10px; padding: 8px 14px; gap: 12px; min-height: 58px; }
   .lb-me.hidden { display: none; }
-  .fr-period { width: 230px; min-height: 40px; margin: 6px auto 0; }
-  .fr-period button { font-size: 14px; }
-  .fr-period + .podium { margin-top: 10px; }
+  .lb-stats { display: flex; margin-top: 8px; }
+  .lb-stats button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: 20px; font-weight: 700; font-size: 14px; color: var(--muted); }
+  .lb-stats .selected { background: var(--ink); color: #fff; }
+  .lb-about { margin-top: 6px; text-align: center; min-height: 18px; }
   #lb-rank-list > .fr-first { margin-bottom: 14px; }
   .fr-no { width: 44px; height: 44px; margin-right: -10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--muted); }
   .fr-yes { width: auto; min-height: 38px; padding: 4px 16px; margin: 0 0 4px; border-radius: 14px; font-size: 15px; box-shadow: 0 4px 0 var(--edge); }
@@ -54,11 +56,12 @@
     <button class="back-btn" id="lb-refresh-btn" onclick="lbRefresh()" aria-label="Refresh"><svg class="ico"><use href="#i-refresh"/></svg></button>
   </header>
   <div class="lb-top">
-    <div class="pick">
-      <button id="lbtab-friends" onclick="lbSwitchTab('friends')">Friends</button>
-      <button id="lbtab-coins" onclick="lbSwitchTab('coins')">Coins</button>
-      <button id="lbtab-trophies" onclick="lbSwitchTab('trophies')">Trophies</button>
+    <div class="pick" id="lb-groups">
+      <button id="lbtab-overall" onclick="lbShow('overall')">Overall</button>
+      <button id="lbtab-friends" onclick="lbShow('friends')">Friends</button>
     </div>
+    <div class="lb-stats" id="lb-stats"></div>
+    <p class="small muted lb-about" id="lb-about"></p>
   </div>
   <!-- All screens share one page, so this id must differ from the in-game
        standings' "lb-list" or rows land over there. -->
@@ -84,7 +87,7 @@
         autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')frAsk()" /></label>
       <button class="btn btn-secondary" style="width:auto; padding:8px 22px;" id="fr-ask" onclick="frAsk()">Ask</button>
     </div>
-    <p class="sheet-text" style="font-size:14px;">Friends see your name and your daily challenge scores. Only add people you know.</p>
+    <p class="sheet-text" style="font-size:14px;">Friends see your name, daily challenge scores, streak, coins and trophies. Only add people you know.</p>
     <button class="btn-text" onclick="frCloseSheets()">Close</button>
   </div>
 </div>
@@ -101,158 +104,152 @@
 </div>
 
 <script>
-// Which tabs have already been fetched this session
-const _lbLoaded  = { coins: false, trophies: false };
-const _lbCache   = { coins: null,  trophies: null  };
+const LB_STATS = {
+  today   : { name: 'Today',    about: "Points in today's daily challenge", none: 'Not played yet' },
+  week    : { name: 'Week',     about: 'Daily challenge points since Monday', none: 'Not played yet' },
+  streak  : { name: 'Streak',   about: 'Daily challenges played in a row', none: 'No streak yet' },
+  coins   : { name: 'Coins',    about: 'Coins each player has now' },
+  trophies: { name: 'Trophies', about: 'Won and lost in duels' },
+};
+document.getElementById('lb-stats').innerHTML = Object.entries(LB_STATS).map(([stat, { name }]) =>
+  `<button data-stat="${stat}" onclick="lbShow(_lbGroup, '${stat}')">${name}</button>`).join('');
 
-let _lbActiveTab = 'coins';
+let _lbGroup = 'overall';  // or 'friends'
+let _lbStat  = 'coins';
+let _lbCache = {};         // Everyone's ranks by stat: { rows, mine }
 
 /* ── LIFECYCLE ────────────────────────────────────────────── */
 
 function onLeaderboardShow() {
   frCloseSheets();
-  _lbActiveTab = State.user && (Friends.pendingCode || Friends.any) ? 'friends' : 'coins';
-  _lbLoaded.coins    = false;
-  _lbLoaded.trophies = false;
-  _lbCache.coins     = null;
-  _lbCache.trophies  = null;
-
-  // Immediately show a loading state so the screen is never blank while
-  // Supabase's client finishes initializing — this matters most right
-  // after a game ends, when other async work (profile
-  // refresh) may still be settling from the previous screen.
-  _lbShowLoading();
-  _lbApplyTabStyles(_lbActiveTab);
-  _lbRenderMyCard(_lbActiveTab);
-  if (_lbActiveTab === 'friends') _frShow();
-  else _lbLoad(_lbActiveTab);
+  const friends = Friends.pendingCode || Friends.pendingAdd || (State.user && Friends.any);
+  _lbGroup = friends && !Friends.off ? 'friends' : 'overall';
+  _lbStat  = _lbGroup === 'friends' ? 'today' : 'coins';
+  _lbCache = {};
+  _lbDraw();
 }
 
-/* ── TAB SWITCHING ────────────────────────────────────────── */
+/* ── CHOOSING WHAT TO COMPARE ─────────────────────────────── */
 
-function lbSwitchTab(tab) {
-  if (_lbActiveTab === tab) return;
+function lbShow(group, stat = _lbStat) {
+  if (_lbGroup === group && _lbStat === stat) return;
   Sound.click();
-  _lbActiveTab = tab;
-  _lbApplyTabStyles(tab);
-  _lbRenderMyCard(tab);
-
-  if (tab === 'friends') {
-    _frShow();
-  } else if (!_lbLoaded[tab]) {
-    _lbLoad(tab);
-  } else {
-    _lbRender(_lbCache[tab], tab);
-  }
+  const friendsLoaded = group === 'friends' && _lbGroup === 'friends';
+  _lbGroup = group;
+  _lbStat  = stat;
+  if (friendsLoaded && Friends.board) { _lbHead(); _frRender(); }
+  else _lbDraw();
 }
 
-function _lbApplyTabStyles(tab) {
-  ['friends', 'coins', 'trophies'].forEach(t => {
-    document.getElementById(`lbtab-${t}`).classList.toggle('selected', t === tab);
-  });
-  document.getElementById('lbtab-friends').style.display = Friends.off ? 'none' : '';
+function _lbDraw() {
+  _lbHead();
+  _lbRenderMyCard();
+  if (_lbGroup === 'friends') _frShow();
+  else if (_lbCache[_lbStat]) _lbRender();
+  else _lbLoad(_lbStat);
+}
+
+function _lbHead() {
+  document.getElementById('lbtab-overall').classList.toggle('selected', _lbGroup === 'overall');
+  document.getElementById('lbtab-friends').classList.toggle('selected', _lbGroup === 'friends');
+  document.getElementById('lb-groups').style.display = Friends.off ? 'none' : '';
+  document.querySelectorAll('#lb-stats button').forEach((button) => button.classList.toggle('selected', button.dataset.stat === _lbStat));
+  document.getElementById('lb-about').textContent = LB_STATS[_lbStat].about;
+  _lbShowStats(true);
   document.getElementById('fr-foot').style.display = 'none';
 }
 
-/* ── LOAD DATA ────────────────────────────────────────────── */
+function _lbShowStats(on) {
+  document.getElementById('lb-stats').style.display = on ? '' : 'none';
+  document.getElementById('lb-about').style.display = on ? '' : 'none';
+}
 
-async function _lbLoad(tab) {
-  _lbLoaded[tab] = true;
+/* ── LOAD EVERYONE ────────────────────────────────────────── */
 
-  if (tab === _lbActiveTab) _lbShowLoading();
-
+async function _lbLoad(stat) {
+  const cache = _lbCache;  // a later visit or refresh starts a new one
+  const wanted = () => cache === _lbCache && _lbGroup === 'overall' && _lbStat === stat;
+  _lbShowLoading();
   try {
-    const ready = typeof waitForSupabase === 'function' ? await waitForSupabase(2000) : true;
-    const db = ready && _initSupabase ? _initSupabase() : null;
-    if (!db) {
-      if (tab === _lbActiveTab) _lbShowEmpty('Couldn\'t connect. Tap refresh to try again.');
-      return;
-    }
-
-    const queryPromise = db
-      .from('leaderboard')
-      .select('google_id, display_name, coins, trophies')
-      .order(tab, { ascending: false })
-      .limit(50);
-
-    // Hard timeout — a stalled request must never leave the screen stuck
-    // on the loading dots forever with no way out except Refresh.
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('timed out')), 8000)
-    );
-
-    const { data, error } = await Promise.race([queryPromise, timeoutPromise]);
-
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      _lbCache[tab] = [];
-      if (tab === _lbActiveTab) _lbShowEmpty('Nobody is here yet. Be the first.');
-      return;
-    }
-
-    _lbCache[tab] = data;
-    if (tab === _lbActiveTab) {
-      _lbRender(data, tab);
-      _lbRenderMyCard(tab);
-    }
-
+    // Never leave the screen stuck on the loading dots.
+    const late = new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), 12000));
+    cache[stat] = await Promise.race([['coins', 'trophies'].includes(stat) ? _lbFromSupabase(stat) : _lbFromServer(stat), late]);
+    if (wanted()) _lbRender();
   } catch (e) {
     console.error('[Leaderboard] Load failed:', e);
-    if (tab === _lbActiveTab) _lbShowEmpty('Couldn\'t load the ranks. Check your internet, then tap refresh.');
+    if (wanted()) _lbShowEmpty('Couldn\'t load the ranks. Check your internet, then tap refresh.');
   }
+}
+
+async function _lbFromSupabase(stat) {
+  if (!await waitForSupabase(2000)) throw new Error('Supabase is not ready');
+  const { data, error } = await _initSupabase()
+    .from('leaderboard')
+    .select('google_id, display_name, coins, trophies')
+    .order(stat, { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  const rows = data.map((row) => ({
+    place: data.findIndex((other) => other[stat] === row[stat]) + 1, name: row.display_name || 'Player', value: row[stat] || 0, you: !!State.user && row.google_id === State.user.id,
+  }));
+  return { rows, mine: rows.find((row) => row.you) || (State.user && { value: State.user[stat] || 0 }) };
+}
+
+async function _lbFromServer(stat) {
+  const user = State.user ? `&user_id=${encodeURIComponent(State.user.id)}` : '';
+  const r = await fetch(`${API_BASE}/daily/ranks?by=${stat}${user}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const { top, mine } = await r.json();
+  const rows = top.map((row) => ({ ...row, note: Friends.note(stat, row.detail) }));
+  return { rows, mine: mine && { ...mine, note: Friends.note(stat, mine.detail) } };
 }
 
 /* ── RENDER ───────────────────────────────────────────────── */
 
-function _lbValue(amount) {
-  return Number(amount || 0).toLocaleString();
+function _lbValue(value) {
+  return _lbStat === 'streak' ? `${value} ${value === 1 ? 'day' : 'days'}` : Number(value).toLocaleString();
 }
 
-function _lbRender(data, tab) {
-  const list = document.getElementById('lb-rank-list');
-  if (!list) return;
-  if (!data.length) { _lbShowEmpty('Nobody is here yet. Be the first.'); return; }
-
-  const player = (row) => ({ name: row.display_name || 'Player', value: _lbValue(row[tab]) });
-  const podium = _lbPodium(data.slice(0, 3).map((row, i) => ({ ...player(row), place: i + 1 })));
-
-  const rest = data.slice(3).map((row, i) => {
-    const { name, value } = player(row);
-    return `<div class="standing ${State.user && row.google_id === State.user.id ? 'is-you' : ''}">
-      <span class="place">${i + 4}</span>${Art.avatar(name, 34)}<span class="name">${_escHtml(name)}</span><span class="value">${value}</span></div>`;
-  }).join('');
-
-  list.classList.add('ranked');
-  list.innerHTML = `${podium}${rest ? `<div class="list">${rest}</div>` : ''}`;
+function _lbRender() {
+  const { rows } = _lbCache[_lbStat];
+  _lbRenderMyCard();
+  if (!rows.length) { _lbShowEmpty(_lbStat === 'streak' ? 'Nobody has a streak yet. Play today to start one.' : 'Nobody is here yet. Be the first.'); return; }
+  _lbRows(rows);
 }
 
-/** The first three as { name, value, place, tap }, where `tap` is the code a tap runs, if any.
- *  `face` is whose character to draw when that isn't `name`. */
-function _lbPodium(top) {
+/** Draw rows of { place, name, value, note, you, id }: a podium, then a list. Those
+ *  without a place have a null value. `before` and `after` are more HTML around them. */
+function _lbRows(rows, { before = '', after = '' } = {}) {
+  const top = rows.filter((row) => row.value !== null).slice(0, 3);
+  const podium = top.length > 1;
+  const tap = (row) => row.id ? `onclick="frOpen(${row.id})"` : '';
+  const rest = (podium ? rows.filter((row) => !top.includes(row)) : rows).map((row) => `
+    <${row.id ? 'button' : 'div'} class="standing ${row.you ? 'is-you' : ''}" ${tap(row)}><span class="place">${row.place}</span>${Art.avatar(row.name, 34)}
+      <span class="name">${row.you ? 'You' : _escHtml(row.name)}</span><span class="small muted">${row.value === null ? LB_STATS[_lbStat].none : row.note || ''}</span>${row.value === null ? '' : `<span class="value">${_lbValue(row.value)}</span>`}</${row.id ? 'button' : 'div'}>`).join('');
+
   const steps = [[1, 'second'], [0, 'first'], [2, 'third']].map(([i, cls]) => {
-    if (!top[i]) return '<div></div>';
-    const { name, value, place, tap, face = name } = top[i];
-    return `<div class="${cls}" ${tap ? `onclick="${tap}"` : ''}>${Art.avatar(face, i ? 52 : 62, ['grin', 'happy', 'wink'][i])}
-      <span class="name cut">${_escHtml(name)}</span><div class="step big">${place}<small>${value}</small></div></div>`;
+    const row = top[i];
+    if (!row) return '<div></div>';
+    return `<div class="${cls}" ${tap(row)}>${Art.avatar(row.name, i ? 52 : 62, ['grin', 'happy', 'wink'][i])}
+      <span class="name cut">${row.you ? 'You' : _escHtml(row.name)}</span><div class="step big">${row.place}<small>${_lbValue(row.value)}</small></div></div>`;
   }).join('');
-  return `<div class="podium">${steps}</div>`;
+
+  const list = document.getElementById('lb-rank-list');
+  list.classList.toggle('ranked', podium);
+  list.innerHTML = `${before}${podium ? `<div class="podium">${steps}</div>` : ''}${rest || after ? `<div class="list">${rest}${after}</div>` : ''}`;
 }
 
-/** Your own place, pinned above the tabs. */
-function _lbRenderMyCard(tab) {
+/** Your own place among everyone, pinned above the tabs. Among friends you are always on the board. */
+function _lbRenderMyCard() {
   const card = document.getElementById('lb-my-card');
-  if (!card) return;
-  const show = State.user && tab !== 'friends';  // among friends you are always on the board
+  const loaded = _lbCache[_lbStat];
+  const show = State.user && _lbGroup === 'overall' && loaded;
   card.classList.toggle('hidden', !show);
   if (!show) return;
-
-  const data = _lbCache[tab];
-  const at = data ? data.findIndex(r => r.google_id === State.user.id) : -1;
-  const mine = at >= 0 ? data[at][tab] : State.user[tab];
-  const note = at < 0 && data ? '<span class="small muted">Outside the top 50</span>' : '';
-  card.innerHTML = `${at >= 0 ? `<b>${at + 1}</b>` : ''}${Art.avatar(State.user.name, 36, 'happy')}
-    <span class="grow"><b>You</b><br>${note}</span><b>${_lbValue(mine)}</b>`.replace('<br></span>', '</span>');
+  const { mine } = loaded;
+  const note = !mine ? LB_STATS[_lbStat].none : mine.place ? mine.note || '' : 'Outside the top 50';
+  card.innerHTML = `${mine?.place ? `<b>${mine.place}</b>` : ''}${Art.avatar(State.user.name, 36, 'happy')}
+    <span class="grow"><b>You</b>${note ? `<br><span class="small muted">${note}</span>` : ''}</span>${mine ? `<b>${_lbValue(mine.value)}</b>` : ''}`;
 }
 
 /* ── LOADING / EMPTY STATES ───────────────────────────────── */
@@ -279,79 +276,63 @@ function lbRefresh() {
     btn.classList.add('spinning');
     setTimeout(() => btn.classList.remove('spinning'), 650);
   }
-  if (_lbActiveTab === 'friends') { _frShow(); return; }
-  // Force reload current tab
-  _lbLoaded[_lbActiveTab] = false;
-  _lbCache[_lbActiveTab]  = null;
-  _lbLoad(_lbActiveTab);
+  delete _lbCache[_lbStat];
+  _lbDraw();
 }
 
 /* ── FRIENDS ──────────────────────────────────────────────── */
 
-let _frPeriod = 'today';
-
 async function _frShow() {
+  if (!State.user) { _frStart('Sign in to play against your friends', 'You see who has the best scores, the longest streak and the most coins.', '<button class="btn" onclick="Sound.click(); openSignIn()">Sign in</button>'); return; }
   const code = Friends.pendingCode;
-  if (!State.user) { _frStart('Sign in to play against your friends', 'You see how everyone did on the daily challenge.', '<button class="btn" onclick="Sound.click(); openSignIn()">Sign in</button>'); return; }
+  const add  = Friends.pendingAdd;
+  const later = () => { Friends.pendingCode = code; Friends.pendingAdd = add; };
+  const here = () => State.currentScreen === 'leaderboard' && _lbGroup === 'friends';
   if (Friends.board) _frRender();  // at once, then again with the latest
   else _lbShowLoading();
-  if (code) { Friends.pendingCode = ''; }
+  Friends.pendingCode = '';
+  Friends.pendingAdd  = false;
   try {
     await Friends.load();
   } catch (e) {
     console.error('[Friends] Load failed:', e);
-    if (Friends.off && _lbActiveTab === 'friends') { lbSwitchTab('coins'); return; }
-    if (code) Friends.pendingCode = code;  // for the next try
-    if (_lbActiveTab === 'friends' && !Friends.board) _lbShowEmpty('Couldn\'t load your friends. Check your internet, then tap refresh.');
+    if (Friends.off) { if (here()) lbShow('overall'); return; }
+    if (code) later();  // for the next try
+    if (here() && !Friends.board) _lbShowEmpty('Couldn\'t load your friends. Check your internet, then tap refresh.');
     return;
   }
-  if (State.currentScreen !== 'leaderboard' || _lbActiveTab !== 'friends') {
-    if (code) Friends.pendingCode = code;  // they went elsewhere; it opens the next time
+  if (!here()) {
+    if (code) later();  // they went elsewhere; it opens the next time
     return;
   }
   _frRender();
   if (code) frAdd(code);
+  else if (add && !Friends.waiting) frAdd();  // requests come first
 }
 
 function _frRender() {
-  if (_lbActiveTab !== 'friends') return;
-  const { players, requests, sent, seconds_left } = Friends.board;
-  const asking = requests.length ? `<div class="list fr-first">${requests.map(({ id, name }) => `
+  if (_lbGroup !== 'friends') return;
+  const { players, requests, sent } = Friends.board;
+  const before = requests.length ? `<div class="list fr-first">${requests.map(({ id, name }) => `
     <div>${Art.avatar(name, 38)}<span class="grow"><b class="cut" style="display:block">${_escHtml(name)}</b><span class="small muted">wants to be friends</span></span>
       <button class="btn fr-yes" onclick="frAccept(${id})">Accept</button>
       <button class="fr-no" aria-label="Say no" onclick="frOpen(${id})"><svg class="ico"><use href="#i-close"/></svg></button></div>`).join('')}</div>` : '';
-  const waiting = sent.map(({ id, name }) => `
+  const after = sent.map(({ id, name }) => `
     <button class="standing fr-later" onclick="frOpen(${id})"><span class="place"></span>${Art.avatar(name, 34, 'sleep')}<span class="name">${_escHtml(name)}</span><span class="small">Asked</span></button>`).join('');
   const add = '<button class="btn" onclick="Sound.click(); frAdd()"><svg class="ico"><use href="#i-add-friend"/></svg>Add a friend</button>';
 
-  if (players.length === 1 && !asking && !waiting) {
-    _frStart('Who knows more, you or your friends?', 'Everyone gets the same ten questions in the daily challenge. Add your friends and see who comes out on top.', add);
+  if (players.length === 1 && !before && !after) {
+    _frStart('Who knows more, you or your friends?', 'Add your friends to compare daily challenge scores, streaks, coins and trophies.', add);
     return;
   }
-
-  const rows = Friends.ranked(_frPeriod);
-  const value = (row) => row.score.toLocaleString();
-  const played = rows.filter((row) => row.played);
-  const tap = (row) => row.you ? '' : `frOpen(${row.id})`;
-  const podium = played.length > 1 ? _lbPodium(played.slice(0, 3).map((row) => ({ name: row.you ? 'You' : row.name, face: row.name, value: value(row), place: row.place, tap: tap(row) }))) : '';
-  const rest = (podium ? rows.filter((row) => !played.slice(0, 3).includes(row)) : rows).map((row) => `
-    <button class="standing ${row.you ? 'is-you' : ''}" onclick="${tap(row)}"><span class="place">${row.place}</span>${Art.avatar(row.name, 34)}
-      <span class="name">${row.you ? 'You' : _escHtml(row.name)}</span><span class="small muted">${row.note}</span>${row.played ? `<span class="value">${value(row)}</span>` : ''}</button>`).join('');
-
-  const list = document.getElementById('lb-rank-list');
-  list.classList.add('ranked');
-  list.innerHTML = `${asking}<div>
-      <div class="pick fr-period">
-        <button class="${_frPeriod === 'today' ? 'selected' : ''}" onclick="frPeriod('today')">Today</button>
-        <button class="${_frPeriod === 'week' ? 'selected' : ''}" onclick="frPeriod('week')">This week</button>
-      </div>
-      ${podium || `<p class="small muted center" style="margin-top:12px">${_frPeriod === 'today' ? `Today's challenge ends in ${Daily.timeLeft(seconds_left)}.` : 'All daily challenge points since Monday.'}</p>`}
-    </div>${rest || waiting ? `<div class="list">${rest}${waiting}</div>` : ''}`;
+  _lbShowStats(true);
+  _lbRows(Friends.ranked(_lbStat), { before, after });
   _frFoot(add);
 }
 
 /** The page before there is anyone on the board. */
 function _frStart(title, text, button) {
+  _lbShowStats(false);
   const list = document.getElementById('lb-rank-list');
   list.classList.remove('ranked');
   list.innerHTML = `<div class="fr-start"><div class="row">${Art.block('red', 'grin', 62, -5)}${Art.block('yellow', 'wow', 84)}${Art.block('blue', 'wink', 62, 5)}</div>
@@ -363,13 +344,6 @@ function _frFoot(html) {
   const foot = document.getElementById('fr-foot');
   foot.style.display = 'flex';
   foot.innerHTML = html;
-}
-
-function frPeriod(period) {
-  if (_frPeriod === period) return;
-  Sound.click();
-  _frPeriod = period;
-  _frRender();
 }
 
 /** The sheet with your code. With a `code` from a link, only the question whether to ask its owner. */

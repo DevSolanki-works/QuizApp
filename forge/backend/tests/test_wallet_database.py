@@ -59,7 +59,7 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -292,6 +292,12 @@ def test_friends_see_each_others_daily_results(db, client, monkeypatch):
     board = call("ana", "/accept", id=request["id"]).json()
     dia = next(p for p in board["players"] if not p["you"])
     assert (dia["name"], dia["today"], dia["week"]) == ("Dia", {"score": 7000, "correct": 9}, {"score": 7000, "days": 1})
+
+    assert dia["streak"] == 1 and {"coins", "trophies"} <= dia.keys()
+    ranks = client.get("/daily/ranks", params={"by": "today", "user_id": "dia"}).json()
+    assert ranks == {"top": [{"place": 1, "name": "Dia", "value": 7000, "detail": 9, "you": True}],
+                     "mine": {"place": 1, "value": 7000, "detail": 9}}
+    assert client.get("/daily/ranks", params={"by": "streak"}).json()["top"][0]["value"] == 1
 
     assert call("ana", "/new-code").json()["code"] != code
     assert len(call("ana", "/remove", id=request["id"]).json()["players"]) == 1

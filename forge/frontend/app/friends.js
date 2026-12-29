@@ -6,7 +6,7 @@
  * be friends, and the owner accepts. There is no search on purpose: Forge has
  * teenagers, so only people who were given a code can ask.
  *
- * The board is a tab in Ranks (screens/leaderboard.html), and today's is also
+ * The board is half of Ranks (screens/leaderboard.html), and today's is also
  * on the daily challenge (screens/daily.html). The server holds everything.
  * Links arrive through invite.js.
  */
@@ -15,6 +15,7 @@ const Friends = {
   BASE_URL: 'https://www.forgetrivia.online/friend/',
   off: false,        // the server has no friends list
   pendingCode: '',   // from a link, waiting for a sign-in or the end of a game
+  pendingAdd: false, // Home's Add friend button, waiting for the board or a sign-in
 
   _FRESH_MS: 5 * 60 * 1000,
   _board: null,
@@ -66,24 +67,26 @@ const Friends = {
   /** On Home: look for new requests now and then, and go on with a link that had to wait. */
   async onHome() {
     if (!State.user) return;
-    if (this.pendingCode) { this._showLink(); return; }
+    if (this.pendingCode || this.pendingAdd) { this._showRanks(); return; }
     if (this.off || (this.board && Date.now() - this._loadedAt < this._FRESH_MS)) return;
     try { await this.load(); } catch (e) { console.warn('[Friends] Could not load:', e); }
   },
 
-  /** Players in order for 'today' or 'week': { place, name, you, id, score, note }. No place without a score. */
-  ranked(period) {
-    const rows = this.board.players.map((player) => {
-      const { today, week } = player;
-      const played = period === 'today' ? !!today : week.days > 0;
-      return {
-        ...player, played,
-        score: played ? player[period].score : -1,
-        note: !played ? 'Not played yet' : period === 'today' ? `${today.correct}/10` : `${week.days} ${week.days === 1 ? 'day' : 'days'}`,
-      };
-    }).sort((a, b) => b.score - a.score);
-    rows.forEach((row) => { row.place = row.played ? rows.findIndex((other) => other.score === row.score) + 1 : ''; });
+  /** Players in order by one of LB_STATS: { place, name, you, id, value, note }. Without a result: value null, no place. */
+  ranked(stat) {
+    const rows = this.board.players.map(({ id, name, you, ...has }) => {
+      const value = stat === 'today' ? has.today?.score : stat === 'week' ? (has.week.days ? has.week.score : null)
+        : stat === 'streak' ? has.streak || null : has[stat];
+      const note = this.note(stat, stat === 'today' ? has.today?.correct : has.week.days);
+      return { id, name, you, value: value ?? null, note };
+    }).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    rows.forEach((row) => { row.place = row.value === null ? '' : rows.findIndex((other) => other.value === row.value) + 1; });
     return rows;
+  },
+
+  /** What stands beside a daily challenge score: right answers today, or days played this week. */
+  note(stat, detail) {
+    return stat === 'today' ? `${detail}/10` : stat === 'week' ? `${detail} ${detail === 1 ? 'day' : 'days'}` : '';
   },
 
   /** Friend code in a link, or '' if the link is something else. */
@@ -102,14 +105,21 @@ const Friends = {
       Toast.info('Sign in to add your friend.');
       openSignIn();
     } else {
-      this._showLink();
+      this._showRanks();
     }
   },
 
-  _showLink() {
+  /** Home's Add friend button. */
+  add() {
+    this.pendingAdd = true;
+    if (State.user) this._showRanks();
+    else openSignIn();
+  },
+
+  _showRanks() {
     // The daily reward must not open on top of it.
     State._skipDailyRewardOnce = true;
-    goTo('leaderboard');  // it picks up pendingCode
+    goTo('leaderboard');  // it picks up pendingCode and pendingAdd
   },
 
   /** "ABCD 2345", easier to read out. */

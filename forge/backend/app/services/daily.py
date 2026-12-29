@@ -170,6 +170,13 @@ def clear_ended_streaks() -> None:
         _streaks_cleared_on = ""  # already logged; the next visitor tries again
 
 
+def ranks(day: str, user_id: str | None, by: str) -> dict[str, Any]:
+    """The best 50 by "today" or "week" (score) or "streak" (days in a row), and this player's own place."""
+    if not settings.WALLETS_IN_DATABASE:
+        return {"top": [], "mine": None}
+    return _rpc("daily_ranks", p_day=day, p_by=by, p_google_id=user_id)
+
+
 def standing(day: str, user_id: str | None = None) -> dict[str, Any]:
     """How a day stands: players so far, the top ten, and this player's own result and streak."""
     if settings.WALLETS_IN_DATABASE:
