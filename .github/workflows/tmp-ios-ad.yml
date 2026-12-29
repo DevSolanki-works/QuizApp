@@ -57,13 +57,19 @@ jobs:
             try {
               await now('before');
               await A.initialize({ initializeForTesting: true });
-              for (const kind of ['full-screen', 'reward', 'leaving results']) {
+              for (const kind of ['full-screen']) {
                 say('---', kind);
                 const reward = kind === 'reward';
                 if (reward) await A.prepareRewardVideoAd({ adId: 'ca-app-pub-3940256099942544/1712485313', isTesting: true });
                 else await A.prepareInterstitial({ adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true });
                 if (kind === 'leaving results') { Sound.startGameMusic(); await wait(1500); Sound.stopBgMusic(); await wait(300); }
                 reward ? A.showRewardVideoAd() : A.showInterstitial();
+                // The app hears that the ad closed a moment before the phone frees the audio
+                const real = Sound.resume; let used = false;
+                Sound.resume = function () {
+                  if (used) { say('later call left out'); return; }
+                  used = true; this._adShowing = false; say('asks to resume, state', this._ctx.state); real.call(this);
+                };
                 if (kind === 'leaving results') { await wait(300); Sound.startBgMusic(); }
                 await wait(6000); await now('during');
                 await wait(9000);
