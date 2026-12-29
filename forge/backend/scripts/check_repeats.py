@@ -19,11 +19,11 @@ from app.services import ai, bank
 
 RUPEES = 92.88  # per dollar
 PRICE_IN, PRICE_OUT = 0.10, 0.50  # dollars per million tokens
-LIMIT = 0.7
+LIMIT = 0.5
 WORST_CASE = 0.25  # one quiz with every retry
 
-# Topic, and how many quizzes in a row.
-TOPICS = [("Friends TV show", 3), ("Mahabharat", 3), ("Kakegurui", 2)]
+# Topic, and the difficulty of each quiz in a row.
+TOPICS = [("Mahabharat", ["easy", "medium", "hard"])]
 
 spent = 0.0
 requests = 0
@@ -58,14 +58,14 @@ async def main() -> None:
     count_spending()
     for topic, quizzes in TOPICS:
         had = bank.Covered(topic, [])
-        for number in range(1, quizzes + 1):
+        for number, level in enumerate(quizzes, 1):
             if spent + WORST_CASE > LIMIT:
                 print("Stopped: spending limit")
                 return
             started, before, first, lines, repeats = time.monotonic(), requests, None, [], 0
             error = ""
             try:
-                async for part in ai.write_questions(topic, had.lines):
+                async for part in ai.write_questions(topic, had.lines, level):
                     if isinstance(part, Question):
                         first = first or time.monotonic() - started
                         answer = part.options[part.correct_index]
@@ -74,7 +74,7 @@ async def main() -> None:
                         lines.append(("REPEAT " if repeat else "") + bank.Covered.line(part.question, answer))
             except Exception as e:
                 error = f"{type(e).__name__}: {e}"
-            print(f"\n## {topic}, quiz {number}: {len(lines)} questions, {repeats} known repeats, "
+            print(f"\n## {topic}, quiz {number}, {level}: {len(lines)} questions, {repeats} known repeats, "
                   f"{requests - before} requests, first {first or 0:.1f} s, all {time.monotonic() - started:.1f} s {error}")
             for line in lines:
                 print("  " + line)

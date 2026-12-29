@@ -99,7 +99,7 @@ The player also chooses a DIFFICULTY. Every question must be at that level.
 - easy: anyone who has heard of the topic gets it right. Main characters, famous names, the basic idea. Short, simple wording and clearly different wrong options.
 - medium: a fan gets it right, a casual player has to think. The well-known events and people beyond the very basics.
 - hard: only someone who knows the topic really well gets it right. Side characters, particular episodes, causes, how one thing links to another. Wrong options are close to the answer, so that guessing doesn't work.
-- Hard never means tricky wording, tiny numbers or facts you are less sure of. If you run out of certain facts at this level, ask about another part of the topic.
+- Hard never means tricky wording, tiny numbers or facts you are less sure of. Accuracy still comes first: if you are not certain of a hard fact, take another part of the topic, or a slightly easier fact you are certain of.
 
 KEEP IT SUITABLE FOR TEENAGERS
 - Leave out sexual content, gore, slurs, and instructions for anything dangerous or illegal. History, war, crime, religion and politics are fine when asked about factually and respectfully.

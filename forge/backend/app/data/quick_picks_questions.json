@@ -837,17 +837,6 @@
       "level": "hard"
     },
     {
-      "question": "Which director is known for frequently casting actors like Toshiro Mifune and often using a 'wipe' transition between scenes?",
-      "options": [
-        "Yasujirō Ozu",
-        "Takeshi Kitano",
-        "Akira Kurosawa",
-        "Kenji Mizoguchi"
-      ],
-      "correct_index": 2,
-      "level": "hard"
-    },
-    {
       "question": "Which horror film is often cited as the first 'found footage' movie, released in 1980?",
       "options": [
         "The Blair Witch Project",
@@ -8054,34 +8043,12 @@
       "level": "medium"
     },
     {
-      "question": "Which computer scientist proposed a test in 1950 to determine if a machine can exhibit intelligent behavior equivalent to, or indistinguishable from, that of a human?",
-      "options": [
-        "Alan Turing",
-        "John von Neumann",
-        "Claude Shannon",
-        "Norbert Wiener"
-      ],
-      "correct_index": 0,
-      "level": "medium"
-    },
-    {
       "question": "Which computer program famously defeated world chess champion Garry Kasparov in 1997?",
       "options": [
         "AlphaGo",
         "Deep Blue",
         "Watson",
         "Stockfish"
-      ],
-      "correct_index": 1,
-      "level": "medium"
-    },
-    {
-      "question": "In 1997, IBM's Deep Blue became the first computer program to defeat a reigning world chess champion in a match under standard time controls. Who was that champion?",
-      "options": [
-        "Magnus Carlsen",
-        "Garry Kasparov",
-        "Anatoly Karpov",
-        "Bobby Fischer"
       ],
       "correct_index": 1,
       "level": "medium"
@@ -8307,34 +8274,56 @@
       "level": "medium"
     },
     {
-      "question": "Who started the Linux kernel?",
+      "question": "What does 'IoT' stand for?",
       "options": [
-        "Ken Thompson",
-        "Richard Stallman",
-        "Linus Torvalds",
-        "Dennis Ritchie"
+        "Internet or Telephone",
+        "Input of Text",
+        "Internet of Things",
+        "Index of Tables"
       ],
       "correct_index": 2,
       "level": "medium"
     },
     {
-      "question": "What is the name of Google's AI model family?",
+      "question": "Which language sets the colours and layout of web pages?",
       "options": [
-        "Claude",
-        "Grok",
-        "Llama",
-        "Gemini"
+        "Python",
+        "C++",
+        "SQL",
+        "CSS"
       ],
       "correct_index": 3,
       "level": "medium"
     },
     {
+      "question": "Who started the Linux kernel?",
+      "options": [
+        "Ken Thompson",
+        "Linus Torvalds",
+        "Richard Stallman",
+        "Dennis Ritchie"
+      ],
+      "correct_index": 1,
+      "level": "medium"
+    },
+    {
+      "question": "What is the name of Google's AI model family?",
+      "options": [
+        "Gemini",
+        "Llama",
+        "Claude",
+        "Grok"
+      ],
+      "correct_index": 0,
+      "level": "medium"
+    },
+    {
       "question": "Which wireless technology links headphones to a phone?",
       "options": [
-        "Infrared",
+        "NFC cable",
         "Bluetooth",
         "Ethernet",
-        "NFC cable"
+        "Infrared"
       ],
       "correct_index": 1,
       "level": "medium"
@@ -8342,65 +8331,65 @@
     {
       "question": "What does a VPN hide from websites?",
       "options": [
-        "Your IP address",
         "Your screen size",
-        "Your keyboard",
-        "Your battery level"
+        "Your IP address",
+        "Your battery level",
+        "Your keyboard"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "medium"
     },
     {
       "question": "What does 'RAM' stand for?",
       "options": [
-        "Read and move",
-        "Random access memory",
         "Rapid access machine",
-        "Remote app memory"
-      ],
-      "correct_index": 1,
-      "level": "medium"
-    },
-    {
-      "question": "What is it called when an AI confidently makes something up?",
-      "options": [
-        "Overclocking",
-        "Hallucination",
-        "Buffering",
-        "Phishing"
-      ],
-      "correct_index": 1,
-      "level": "medium"
-    },
-    {
-      "question": "What does 'phishing' try to steal?",
-      "options": [
-        "Your battery",
-        "Your ringtone",
-        "Your screen",
-        "Your personal details"
+        "Remote app memory",
+        "Read and move",
+        "Random access memory"
       ],
       "correct_index": 3,
       "level": "medium"
     },
     {
-      "question": "What does an AI image tool need from you to make a picture?",
+      "question": "What is it called when an AI confidently makes something up?",
       "options": [
-        "A printer",
-        "A cable",
-        "A prompt",
-        "A password"
+        "Buffering",
+        "Phishing",
+        "Hallucination",
+        "Overclocking"
       ],
       "correct_index": 2,
       "level": "medium"
     },
     {
+      "question": "What does 'phishing' try to steal?",
+      "options": [
+        "Your screen",
+        "Your personal details",
+        "Your battery",
+        "Your ringtone"
+      ],
+      "correct_index": 1,
+      "level": "medium"
+    },
+    {
+      "question": "What does an AI image tool need from you to make a picture?",
+      "options": [
+        "A prompt",
+        "A password",
+        "A printer",
+        "A cable"
+      ],
+      "correct_index": 0,
+      "level": "medium"
+    },
+    {
       "question": "What is open-source software?",
       "options": [
-        "It has no users",
+        "It is always sold",
         "Its code can be read by anyone",
         "It works only offline",
-        "It is always sold"
+        "It has no users"
       ],
       "correct_index": 1,
       "level": "medium"
@@ -8408,23 +8397,23 @@
     {
       "question": "In which year was the first iPhone released?",
       "options": [
-        "2007",
         "2005",
-        "2003",
-        "2010"
+        "2007",
+        "2010",
+        "2003"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "medium"
     },
     {
       "question": "Who co-founded Google with Sergey Brin?",
       "options": [
         "Sundar Pichai",
-        "Larry Page",
         "Steve Wozniak",
+        "Larry Page",
         "Eric Schmidt"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "medium"
     },
     {
@@ -8727,56 +8716,56 @@
     {
       "question": "What is the time cost of a binary search on n sorted items?",
       "options": [
+        "O(1)",
         "O(n)",
-        "O(log n)",
         "O(n log n)",
-        "O(1)"
+        "O(log n)"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "hard"
     },
     {
       "question": "Which structure works on a 'last in, first out' basis?",
       "options": [
-        "Graph",
         "Queue",
         "Stack",
-        "Heap"
+        "Heap",
+        "Graph"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Which algorithm adjusts a neural network's weights by passing errors backwards?",
       "options": [
         "Minimax",
-        "Bubble sort",
         "A* search",
-        "Backpropagation"
+        "Backpropagation",
+        "Bubble sort"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "What did Frank Rosenblatt introduce in the late 1950s?",
       "options": [
-        "The transistor",
         "The perceptron",
         "The compiler",
-        "The mouse"
+        "The mouse",
+        "The transistor"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "hard"
     },
     {
       "question": "Who demonstrated the first computer mouse in public in 1968?",
       "options": [
         "Ivan Sutherland",
-        "Steve Jobs",
         "Douglas Engelbart",
-        "Alan Kay"
+        "Alan Kay",
+        "Steve Jobs"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "hard"
     },
     {
@@ -8793,43 +8782,43 @@
     {
       "question": "What does the 'G' in GAN stand for?",
       "options": [
-        "Gated",
-        "Generative",
         "Gradient",
-        "Global"
+        "Global",
+        "Generative",
+        "Gated"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "Which problem is a model said to have when it only memorises its training data?",
       "options": [
-        "Overfitting",
-        "Tokenising",
         "Pruning",
-        "Underfitting"
+        "Overfitting",
+        "Underfitting",
+        "Tokenising"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Which computer scientist wrote the first compiler and helped create COBOL?",
       "options": [
         "Ada Lovelace",
+        "Jean Sammet",
         "Margaret Hamilton",
-        "Grace Hopper",
-        "Jean Sammet"
+        "Grace Hopper"
       ],
-      "correct_index": 2,
+      "correct_index": 3,
       "level": "hard"
     },
     {
       "question": "Which port number does HTTPS use by default?",
       "options": [
-        "25",
-        "443",
         "80",
-        "22"
+        "443",
+        "22",
+        "25"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -8837,12 +8826,12 @@
     {
       "question": "What does the 'S' in RSA encryption stand for?",
       "options": [
-        "Shannon",
-        "Schneier",
         "Secure",
-        "Shamir"
+        "Shannon",
+        "Shamir",
+        "Schneier"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "hard"
     }
   ],
@@ -8938,52 +8927,52 @@
     {
       "question": "How many players from one team are on the pitch at the start?",
       "options": [
-        "10",
         "11",
         "9",
+        "10",
         "12"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "How long is a normal football match?",
       "options": [
+        "90 minutes",
         "45 minutes",
         "60 minutes",
-        "90 minutes",
         "120 minutes"
       ],
-      "correct_index": 2,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "Which player may use their hands inside the penalty area?",
       "options": [
-        "Goalkeeper",
         "Captain",
         "Striker",
-        "Defender"
+        "Defender",
+        "Goalkeeper"
       ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "easy"
     },
     {
       "question": "What does a red card mean?",
       "options": [
-        "The player is sent off",
-        "A free drink",
         "A goal is given",
-        "Half-time"
+        "Half-time",
+        "A free drink",
+        "The player is sent off"
       ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "easy"
     },
     {
       "question": "What colour card is a warning?",
       "options": [
-        "Green",
         "Red",
+        "Green",
         "Blue",
         "Yellow"
       ],
@@ -8993,76 +8982,76 @@
     {
       "question": "Which country does Cristiano Ronaldo play for?",
       "options": [
+        "Portugal",
         "Spain",
         "Italy",
-        "Brazil",
-        "Portugal"
+        "Brazil"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "Which country does Lionel Messi play for?",
       "options": [
-        "Spain",
-        "Brazil",
         "Uruguay",
-        "Argentina"
+        "Argentina",
+        "Spain",
+        "Brazil"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "Which country does Kylian Mbappé play for?",
       "options": [
-        "France",
-        "Belgium",
+        "Cameroon",
         "Portugal",
-        "Cameroon"
+        "France",
+        "Belgium"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "Which country did Pelé play for?",
       "options": [
         "Mexico",
+        "Portugal",
         "Brazil",
-        "Argentina",
-        "Portugal"
+        "Argentina"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "Which country won the 2022 World Cup?",
       "options": [
-        "Croatia",
-        "Brazil",
         "Argentina",
-        "France"
+        "Brazil",
+        "France",
+        "Croatia"
       ],
-      "correct_index": 2,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "Which country hosted the 2022 World Cup?",
       "options": [
-        "Japan",
-        "Brazil",
+        "Russia",
         "Qatar",
-        "Russia"
+        "Japan",
+        "Brazil"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "Which country won the 2018 World Cup?",
       "options": [
         "France",
-        "Belgium",
+        "Germany",
         "Croatia",
-        "Germany"
+        "Belgium"
       ],
       "correct_index": 0,
       "level": "easy"
@@ -9070,64 +9059,64 @@
     {
       "question": "How often is the men's World Cup held?",
       "options": [
-        "Every year",
         "Every four years",
         "Every five years",
+        "Every year",
         "Every two years"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "What is scoring three goals in one match called?",
       "options": [
+        "A brace",
         "A hat-trick",
         "A clean sheet",
-        "A brace",
         "A treble"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "What is it called when a player scores in their own net?",
       "options": [
-        "Own goal",
+        "Corner",
         "Penalty",
-        "Free kick",
-        "Corner"
+        "Own goal",
+        "Free kick"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "From how far out is a penalty taken?",
       "options": [
         "5 metres",
-        "11 metres",
+        "30 metres",
         "20 metres",
-        "30 metres"
+        "11 metres"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "easy"
     },
     {
       "question": "What does the referee blow?",
       "options": [
         "A trumpet",
-        "A balloon",
         "A whistle",
-        "A horn"
+        "A horn",
+        "A balloon"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "From which city do both the clubs United, in red, and City, in sky blue, come?",
       "options": [
-        "London",
-        "Leeds",
         "Liverpool",
+        "Leeds",
+        "London",
         "Manchester"
       ],
       "correct_index": 3,
@@ -9136,9 +9125,9 @@
     {
       "question": "Which country's top league is called La Liga?",
       "options": [
-        "Germany",
-        "Spain",
         "Italy",
+        "Spain",
+        "Germany",
         "France"
       ],
       "correct_index": 1,
@@ -9147,23 +9136,23 @@
     {
       "question": "In which country do Arsenal, Liverpool and Chelsea play?",
       "options": [
-        "Wales",
-        "Ireland",
         "Scotland",
-        "England"
+        "England",
+        "Wales",
+        "Ireland"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "Which country's top league is the Bundesliga?",
       "options": [
-        "Austria",
-        "Germany",
         "Netherlands",
-        "Belgium"
+        "Austria",
+        "Belgium",
+        "Germany"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "easy"
     },
     {
@@ -9171,8 +9160,8 @@
       "options": [
         "7",
         "10",
-        "9",
-        "1"
+        "1",
+        "9"
       ],
       "correct_index": 1,
       "level": "easy"
@@ -9180,20 +9169,20 @@
     {
       "question": "Which shirt number is Cristiano Ronaldo best known for?",
       "options": [
-        "9",
+        "7",
         "10",
-        "11",
-        "7"
+        "9",
+        "11"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "What is given when the ball goes out off a defender behind their goal line?",
       "options": [
-        "Throw-in",
-        "Corner kick",
         "Penalty",
+        "Corner kick",
+        "Throw-in",
         "Goal kick"
       ],
       "correct_index": 1,
@@ -9203,8 +9192,8 @@
       "question": "How does play restart when the ball leaves over the side line?",
       "options": [
         "Throw-in",
-        "Corner kick",
         "Goal kick",
+        "Corner kick",
         "Drop ball"
       ],
       "correct_index": 0,
@@ -9214,30 +9203,30 @@
       "question": "Which trophy does the best team in the world lift?",
       "options": [
         "The Ashes",
-        "The World Cup",
         "The FA Cup",
-        "The Super Bowl"
+        "The Super Bowl",
+        "The World Cup"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "easy"
     },
     {
       "question": "Which Brazilian forward joined PSG from Barcelona in 2017?",
       "options": [
-        "Neymar",
-        "Kaká",
         "Ronaldinho",
-        "Vinícius Júnior"
+        "Vinícius Júnior",
+        "Neymar",
+        "Kaká"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "Which colour shirts does Brazil's national team wear at home?",
       "options": [
         "Green",
-        "Red",
         "White",
+        "Red",
         "Yellow"
       ],
       "correct_index": 3,
@@ -9247,22 +9236,22 @@
       "question": "Which London club plays in blue at Stamford Bridge?",
       "options": [
         "Arsenal",
+        "Tottenham",
         "West Ham",
-        "Chelsea",
-        "Tottenham"
+        "Chelsea"
       ],
-      "correct_index": 2,
+      "correct_index": 3,
       "level": "easy"
     },
     {
       "question": "What is the break in the middle of a match called?",
       "options": [
-        "Interval song",
+        "Half-time",
         "Tea break",
-        "Time-out",
-        "Half-time"
+        "Interval song",
+        "Time-out"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "easy"
     },
     {
@@ -9489,86 +9478,86 @@
       "question": "At which stadium does Liverpool play?",
       "options": [
         "Goodison Park",
-        "Old Trafford",
         "Villa Park",
-        "Anfield"
-      ],
-      "correct_index": 3,
-      "level": "medium"
-    },
-    {
-      "question": "Which club plays at the Allianz Arena?",
-      "options": [
-        "Bayern Munich",
-        "RB Leipzig",
-        "Ajax",
-        "Borussia Dortmund"
-      ],
-      "correct_index": 0,
-      "level": "medium"
-    },
-    {
-      "question": "Which team beat Brazil 7-1 at the 2014 World Cup?",
-      "options": [
-        "Netherlands",
-        "Belgium",
-        "Germany",
-        "Argentina"
+        "Anfield",
+        "Old Trafford"
       ],
       "correct_index": 2,
       "level": "medium"
     },
     {
-      "question": "Which club surprised everyone by winning the 2015-16 Premier League?",
+      "question": "Which club plays at the Allianz Arena?",
       "options": [
-        "West Ham",
-        "Everton",
-        "Southampton",
-        "Leicester City"
+        "RB Leipzig",
+        "Ajax",
+        "Borussia Dortmund",
+        "Bayern Munich"
       ],
       "correct_index": 3,
       "level": "medium"
     },
     {
-      "question": "Which country won the 2010 World Cup?",
+      "question": "Which team beat Brazil 7-1 at the 2014 World Cup?",
       "options": [
+        "Argentina",
         "Germany",
-        "Spain",
         "Netherlands",
-        "Italy"
+        "Belgium"
       ],
       "correct_index": 1,
+      "level": "medium"
+    },
+    {
+      "question": "Which club surprised everyone by winning the 2015-16 Premier League?",
+      "options": [
+        "Southampton",
+        "West Ham",
+        "Leicester City",
+        "Everton"
+      ],
+      "correct_index": 2,
+      "level": "medium"
+    },
+    {
+      "question": "Which country won the 2010 World Cup?",
+      "options": [
+        "Netherlands",
+        "Germany",
+        "Spain",
+        "Italy"
+      ],
+      "correct_index": 2,
       "level": "medium"
     },
     {
       "question": "Whom did Zinedine Zidane headbutt in the 2006 World Cup final?",
       "options": [
         "Fabio Cannavaro",
-        "Gennaro Gattuso",
         "Marco Materazzi",
-        "Andrea Pirlo"
+        "Andrea Pirlo",
+        "Gennaro Gattuso"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "medium"
     },
     {
       "question": "Which club sings 'You'll Never Walk Alone' before home games in England?",
       "options": [
         "Everton",
+        "Newcastle",
         "Arsenal",
-        "Liverpool",
-        "Newcastle"
+        "Liverpool"
       ],
-      "correct_index": 2,
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Who won the Golden Boot at the 2022 World Cup?",
       "options": [
-        "Lionel Messi",
+        "Olivier Giroud",
         "Kylian Mbappé",
         "Julián Álvarez",
-        "Olivier Giroud"
+        "Lionel Messi"
       ],
       "correct_index": 1,
       "level": "medium"
@@ -9576,56 +9565,56 @@
     {
       "question": "Which country does Erling Haaland play for?",
       "options": [
-        "Denmark",
-        "Iceland",
         "Sweden",
-        "Norway"
+        "Norway",
+        "Iceland",
+        "Denmark"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "medium"
     },
     {
       "question": "Which country does Mohamed Salah play for?",
       "options": [
-        "Tunisia",
-        "Egypt",
+        "Morocco",
         "Algeria",
-        "Morocco"
+        "Tunisia",
+        "Egypt"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Which two Milan clubs share the San Siro?",
       "options": [
         "Roma and Lazio",
-        "AC Milan and Inter",
+        "Juventus and Torino",
         "Monza and Como",
-        "Juventus and Torino"
+        "AC Milan and Inter"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Which country does Luka Modrić play for?",
       "options": [
         "Serbia",
-        "Bosnia and Herzegovina",
         "Slovenia",
-        "Croatia"
+        "Croatia",
+        "Bosnia and Herzegovina"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "medium"
     },
     {
       "question": "Which country won Euro 2020, played in 2021?",
       "options": [
-        "Spain",
         "England",
-        "France",
-        "Italy"
+        "Spain",
+        "Italy",
+        "France"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "medium"
     },
     {
@@ -9642,23 +9631,23 @@
     {
       "question": "Which country won the 2023 Women's World Cup?",
       "options": [
-        "England",
         "Sweden",
-        "Spain",
-        "Australia"
+        "England",
+        "Australia",
+        "Spain"
       ],
-      "correct_index": 2,
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Which team knocked Spain and Portugal out of the 2022 World Cup?",
       "options": [
-        "Croatia",
-        "Japan",
         "Morocco",
+        "Japan",
+        "Croatia",
         "France"
       ],
-      "correct_index": 2,
+      "correct_index": 0,
       "level": "medium"
     },
     {
@@ -9862,21 +9851,21 @@
     {
       "question": "Who scored the winning goal in the 2010 World Cup final?",
       "options": [
-        "Xavi",
-        "David Villa",
         "Fernando Torres",
-        "Andrés Iniesta"
+        "Andrés Iniesta",
+        "Xavi",
+        "David Villa"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Who scored the winning goal in the 2014 World Cup final?",
       "options": [
         "Mario Götze",
-        "Miroslav Klose",
         "Thomas Müller",
-        "André Schürrle"
+        "André Schürrle",
+        "Miroslav Klose"
       ],
       "correct_index": 0,
       "level": "hard"
@@ -9884,10 +9873,10 @@
     {
       "question": "Which club won the first European Cup in 1956?",
       "options": [
-        "Benfica",
+        "Reims",
         "Real Madrid",
         "AC Milan",
-        "Reims"
+        "Benfica"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -9897,8 +9886,8 @@
       "options": [
         "Celtic",
         "Benfica",
-        "Sporting CP",
-        "Rangers"
+        "Rangers",
+        "Sporting CP"
       ],
       "correct_index": 0,
       "level": "hard"
@@ -9906,98 +9895,98 @@
     {
       "question": "Who scored the 'Panenka' penalty for Czechoslovakia in 1976?",
       "options": [
-        "Ivo Viktor",
         "Antonín Panenka",
         "Zdeněk Nehoda",
-        "Marián Masný"
+        "Marián Masný",
+        "Ivo Viktor"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "hard"
     },
     {
       "question": "Which country won Euro 2004 as outsiders?",
       "options": [
-        "Greece",
+        "Denmark",
         "Portugal",
-        "Czech Republic",
-        "Denmark"
+        "Greece",
+        "Czech Republic"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "Which country won Euro 1992 after a late invitation?",
       "options": [
-        "Denmark",
-        "Germany",
+        "Sweden",
         "Netherlands",
-        "Sweden"
+        "Denmark",
+        "Germany"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "Who was the top scorer at the 1986 World Cup?",
       "options": [
         "Emilio Butragueño",
-        "Diego Maradona",
         "Gary Lineker",
+        "Diego Maradona",
         "Careca"
-      ],
-      "correct_index": 2,
-      "level": "hard"
-    },
-    {
-      "question": "Which player won the Golden Ball and Golden Boot at the 1982 World Cup?",
-      "options": [
-        "Dino Zoff",
-        "Karl-Heinz Rummenigge",
-        "Paolo Rossi",
-        "Zico"
-      ],
-      "correct_index": 2,
-      "level": "hard"
-    },
-    {
-      "question": "Which club did Brian Clough lead to two European Cups in a row?",
-      "options": [
-        "Aston Villa",
-        "Nottingham Forest",
-        "Derby County",
-        "Leeds United"
       ],
       "correct_index": 1,
       "level": "hard"
     },
     {
-      "question": "Who won the first Ballon d'Or in 1956?",
+      "question": "Which player won the Golden Ball and Golden Boot at the 1982 World Cup?",
       "options": [
-        "Stanley Matthews",
-        "Ferenc Puskás",
-        "Alfredo Di Stéfano",
-        "Raymond Kopa"
+        "Paolo Rossi",
+        "Karl-Heinz Rummenigge",
+        "Dino Zoff",
+        "Zico"
       ],
       "correct_index": 0,
+      "level": "hard"
+    },
+    {
+      "question": "Which club did Brian Clough lead to two European Cups in a row?",
+      "options": [
+        "Nottingham Forest",
+        "Aston Villa",
+        "Derby County",
+        "Leeds United"
+      ],
+      "correct_index": 0,
+      "level": "hard"
+    },
+    {
+      "question": "Who won the first Ballon d'Or in 1956?",
+      "options": [
+        "Alfredo Di Stéfano",
+        "Raymond Kopa",
+        "Stanley Matthews",
+        "Ferenc Puskás"
+      ],
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "Which stadium hosted the deciding match of the 1950 World Cup?",
       "options": [
+        "Centenario",
         "Maracanã",
         "Mineirão",
-        "Pacaembu",
-        "Centenario"
+        "Pacaembu"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Who scored for Uruguay to win that 1950 match against Brazil?",
       "options": [
-        "Juan Schiaffino",
+        "Óscar Míguez",
         "Obdulio Varela",
         "Alcides Ghiggia",
-        "Óscar Míguez"
+        "Juan Schiaffino"
       ],
       "correct_index": 2,
       "level": "hard"
@@ -10005,10 +9994,10 @@
     {
       "question": "Which African team first reached a World Cup quarter-final, in 1990?",
       "options": [
-        "Senegal",
+        "Nigeria",
         "Cameroon",
-        "Ghana",
-        "Nigeria"
+        "Senegal",
+        "Ghana"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -10016,12 +10005,12 @@
     {
       "question": "Which English club is nicknamed 'The Toffees'?",
       "options": [
+        "Everton",
         "Fulham",
         "Stoke City",
-        "Everton",
         "Burnley"
       ],
-      "correct_index": 2,
+      "correct_index": 0,
       "level": "hard"
     },
     {
@@ -10038,21 +10027,21 @@
     {
       "question": "Which country won the football gold at the 1962 Asian Games?",
       "options": [
-        "India",
+        "South Korea",
         "Iran",
         "Japan",
-        "South Korea"
+        "India"
       ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "hard"
     },
     {
       "question": "What was the old rule that ended extra time as soon as a team scored?",
       "options": [
-        "Silver goal",
+        "Sudden whistle",
         "Golden goal",
         "Away goals",
-        "Sudden whistle"
+        "Silver goal"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -10150,8 +10139,8 @@
     {
       "question": "How many players are in a cricket team?",
       "options": [
-        "9",
         "12",
+        "9",
         "10",
         "11"
       ],
@@ -10161,10 +10150,10 @@
     {
       "question": "How many balls are in an over?",
       "options": [
-        "10",
-        "6",
         "8",
-        "4"
+        "6",
+        "4",
+        "10"
       ],
       "correct_index": 1,
       "level": "easy"
@@ -10173,11 +10162,11 @@
       "question": "How many runs is it when the ball clears the rope without bouncing?",
       "options": [
         "3",
-        "4",
+        "6",
         "5",
-        "6"
+        "4"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "easy"
     },
     {
@@ -10185,8 +10174,8 @@
       "options": [
         "2",
         "4",
-        "6",
-        "3"
+        "3",
+        "6"
       ],
       "correct_index": 1,
       "level": "easy"
@@ -10195,20 +10184,20 @@
       "question": "How many overs does each side get in a T20 match?",
       "options": [
         "40",
+        "50",
         "20",
-        "10",
-        "50"
+        "10"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "How many overs does each side get in a one-day international?",
       "options": [
-        "60",
+        "20",
         "50",
         "40",
-        "20"
+        "60"
       ],
       "correct_index": 1,
       "level": "easy"
@@ -10216,34 +10205,34 @@
     {
       "question": "What does IPL stand for?",
       "options": [
-        "India Pro League",
-        "International Players League",
+        "Indian Players Link",
         "Indian Premier League",
-        "Indian Players Link"
+        "India Pro League",
+        "International Players League"
       ],
-      "correct_index": 2,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "What is a batter out for no runs called?",
       "options": [
-        "A goose",
         "A duck",
         "An egg roll",
+        "A goose",
         "A zero"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "How many stumps are at each end?",
       "options": [
-        "4",
-        "3",
         "5",
-        "2"
+        "2",
+        "4",
+        "3"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "easy"
     },
     {
@@ -10251,8 +10240,8 @@
       "options": [
         "Bails",
         "Pads",
-        "Balls",
-        "Bells"
+        "Bells",
+        "Balls"
       ],
       "correct_index": 0,
       "level": "easy"
@@ -10260,9 +10249,9 @@
     {
       "question": "What does the person behind the stumps wear on their hands?",
       "options": [
+        "Mittens of wool",
         "Rings",
         "Pads",
-        "Mittens of wool",
         "Gloves"
       ],
       "correct_index": 3,
@@ -10273,8 +10262,8 @@
       "options": [
         "India",
         "England",
-        "Australia",
-        "Pakistan"
+        "Pakistan",
+        "Australia"
       ],
       "correct_index": 0,
       "level": "easy"
@@ -10283,8 +10272,8 @@
       "question": "Which IPL team is MS Dhoni famous for leading?",
       "options": [
         "Delhi Capitals",
-        "Punjab Kings",
         "Mumbai Indians",
+        "Punjab Kings",
         "Chennai Super Kings"
       ],
       "correct_index": 3,
@@ -10293,20 +10282,20 @@
     {
       "question": "Which IPL team has Virat Kohli always played for?",
       "options": [
-        "Royal Challengers Bengaluru",
         "Gujarat Titans",
-        "Mumbai Indians",
-        "Rajasthan Royals"
+        "Rajasthan Royals",
+        "Royal Challengers Bengaluru",
+        "Mumbai Indians"
       ],
-      "correct_index": 0,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "Who is called 'Captain Cool'?",
       "options": [
         "Hardik Pandya",
-        "Virat Kohli",
         "Yuvraj Singh",
+        "Virat Kohli",
         "MS Dhoni"
       ],
       "correct_index": 3,
@@ -10315,20 +10304,20 @@
     {
       "question": "Who is called the 'God of Cricket' by Indian fans?",
       "options": [
+        "Sachin Tendulkar",
         "Sourav Ganguly",
         "Rahul Dravid",
-        "Sachin Tendulkar",
         "Kapil Dev"
       ],
-      "correct_index": 2,
+      "correct_index": 0,
       "level": "easy"
     },
     {
       "question": "Who captained India to the 2011 World Cup?",
       "options": [
-        "Virender Sehwag",
-        "Virat Kohli",
         "Sachin Tendulkar",
+        "Virat Kohli",
+        "Virender Sehwag",
         "MS Dhoni"
       ],
       "correct_index": 3,
@@ -10337,34 +10326,34 @@
     {
       "question": "What is scoring 100 runs in an innings called?",
       "options": [
+        "A fifty",
         "A century",
-        "A maiden",
         "A hat-trick",
-        "A fifty"
+        "A maiden"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "What does the umpire raise to give a batter out?",
       "options": [
         "Both arms",
+        "A finger",
         "A bat",
-        "A flag",
-        "A finger"
+        "A flag"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "easy"
     },
     {
       "question": "What decides who bats first?",
       "options": [
-        "A race",
-        "A coin toss",
         "A vote",
-        "The umpire's choice"
+        "A race",
+        "The umpire's choice",
+        "A coin toss"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "easy"
     },
     {
@@ -10372,8 +10361,8 @@
       "options": [
         "The court",
         "The pitch",
-        "The ring",
-        "The track"
+        "The track",
+        "The ring"
       ],
       "correct_index": 1,
       "level": "easy"
@@ -10381,27 +10370,82 @@
     {
       "question": "What is a cricket bat traditionally made of?",
       "options": [
-        "Steel",
         "Plastic",
         "Rubber",
-        "Wood"
+        "Wood",
+        "Steel"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "easy"
     },
     {
       "question": "Which IPL team plays home games at Eden Gardens?",
       "options": [
-        "Mumbai Indians",
         "Kolkata Knight Riders",
         "Delhi Capitals",
-        "Lucknow Super Giants"
+        "Lucknow Super Giants",
+        "Mumbai Indians"
+      ],
+      "correct_index": 0,
+      "level": "easy"
+    },
+    {
+      "question": "Which country's team is nicknamed the 'Men in Blue'?",
+      "options": [
+        "India",
+        "South Africa",
+        "Australia",
+        "England"
+      ],
+      "correct_index": 0,
+      "level": "easy"
+    },
+    {
+      "question": "Which team won the first IPL in 2008?",
+      "options": [
+        "Chennai Super Kings",
+        "Mumbai Indians",
+        "Rajasthan Royals",
+        "Deccan Chargers"
+      ],
+      "correct_index": 2,
+      "level": "easy"
+    },
+    {
+      "question": "How many days can a Test match last?",
+      "options": [
+        "7",
+        "5",
+        "1",
+        "3"
       ],
       "correct_index": 1,
       "level": "easy"
     },
     {
-      "question": "Which country's team is nicknamed the 'Men in Blue'?",
+      "question": "What do batters wear to protect their heads?",
+      "options": [
+        "A turban",
+        "A cap",
+        "A helmet",
+        "A scarf"
+      ],
+      "correct_index": 2,
+      "level": "easy"
+    },
+    {
+      "question": "Which Indian captain lifted the 1983 World Cup?",
+      "options": [
+        "Kapil Dev",
+        "Mohinder Amarnath",
+        "Ravi Shastri",
+        "Sunil Gavaskar"
+      ],
+      "correct_index": 0,
+      "level": "easy"
+    },
+    {
+      "question": "Which country won the men's T20 World Cup in 2024?",
       "options": [
         "Australia",
         "England",
@@ -10412,69 +10456,14 @@
       "level": "easy"
     },
     {
-      "question": "Which team won the first IPL in 2008?",
+      "question": "Which country won the men's 50-over World Cup in 2023?",
       "options": [
-        "Rajasthan Royals",
-        "Mumbai Indians",
-        "Deccan Chargers",
-        "Chennai Super Kings"
-      ],
-      "correct_index": 0,
-      "level": "easy"
-    },
-    {
-      "question": "How many days can a Test match last?",
-      "options": [
-        "5",
-        "1",
-        "3",
-        "7"
-      ],
-      "correct_index": 0,
-      "level": "easy"
-    },
-    {
-      "question": "What do batters wear to protect their heads?",
-      "options": [
-        "A cap",
-        "A turban",
-        "A helmet",
-        "A scarf"
-      ],
-      "correct_index": 2,
-      "level": "easy"
-    },
-    {
-      "question": "Which Indian captain lifted the 1983 World Cup?",
-      "options": [
-        "Ravi Shastri",
-        "Kapil Dev",
-        "Mohinder Amarnath",
-        "Sunil Gavaskar"
-      ],
-      "correct_index": 1,
-      "level": "easy"
-    },
-    {
-      "question": "Which country won the men's T20 World Cup in 2024?",
-      "options": [
-        "England",
         "South Africa",
+        "New Zealand",
         "India",
         "Australia"
       ],
-      "correct_index": 2,
-      "level": "easy"
-    },
-    {
-      "question": "Which country won the men's 50-over World Cup in 2023?",
-      "options": [
-        "Australia",
-        "New Zealand",
-        "South Africa",
-        "India"
-      ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "easy"
     },
     {
@@ -10722,19 +10711,19 @@
     {
       "question": "Which delivery pitches right at the batter's feet?",
       "options": [
-        "Googly",
-        "Full toss",
+        "Yorker",
         "Bouncer",
-        "Yorker"
+        "Full toss",
+        "Googly"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "medium"
     },
     {
       "question": "Which Indian spinner is nicknamed 'Turbanator'?",
       "options": [
-        "Bishan Singh Bedi",
         "Ravichandran Ashwin",
+        "Bishan Singh Bedi",
         "Harbhajan Singh",
         "Anil Kumble"
       ],
@@ -10744,21 +10733,21 @@
     {
       "question": "Which Indian batter was known as 'The Wall'?",
       "options": [
-        "Rahul Dravid",
-        "VVS Laxman",
         "Cheteshwar Pujara",
-        "Gautam Gambhir"
+        "Gautam Gambhir",
+        "VVS Laxman",
+        "Rahul Dravid"
       ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Which Pakistani fast bowler was the 'Rawalpindi Express'?",
       "options": [
+        "Wasim Akram",
         "Waqar Younis",
-        "Umar Gul",
         "Shoaib Akhtar",
-        "Wasim Akram"
+        "Umar Gul"
       ],
       "correct_index": 2,
       "level": "medium"
@@ -10766,119 +10755,119 @@
     {
       "question": "Which Australian spinner bowled the 'Ball of the Century'?",
       "options": [
+        "Shane Warne",
         "Stuart MacGill",
         "Tim May",
-        "Nathan Lyon",
-        "Shane Warne"
+        "Nathan Lyon"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "medium"
     },
     {
       "question": "Which country won the 2019 World Cup in a super over final?",
       "options": [
         "New Zealand",
+        "Australia",
         "India",
-        "England",
-        "Australia"
-      ],
-      "correct_index": 2,
-      "level": "medium"
-    },
-    {
-      "question": "Which country won the 1996 World Cup?",
-      "options": [
-        "Sri Lanka",
-        "Pakistan",
-        "India",
-        "Australia"
-      ],
-      "correct_index": 0,
-      "level": "medium"
-    },
-    {
-      "question": "Who captained Pakistan to the 1992 World Cup?",
-      "options": [
-        "Wasim Akram",
-        "Inzamam-ul-Haq",
-        "Javed Miandad",
-        "Imran Khan"
+        "England"
       ],
       "correct_index": 3,
       "level": "medium"
     },
     {
-      "question": "What are runs from a ball that misses bat and body called?",
+      "question": "Which country won the 1996 World Cup?",
       "options": [
-        "Wides",
-        "Leg byes",
-        "Byes",
-        "Overthrows"
+        "Pakistan",
+        "Australia",
+        "Sri Lanka",
+        "India"
       ],
       "correct_index": 2,
       "level": "medium"
     },
     {
-      "question": "What is a pair in Test cricket?",
+      "question": "Who captained Pakistan to the 1992 World Cup?",
       "options": [
-        "Out for 0 in both innings",
-        "A stand of 200",
-        "Two wickets in two balls",
-        "Two catches in an over"
+        "Imran Khan",
+        "Inzamam-ul-Haq",
+        "Wasim Akram",
+        "Javed Miandad"
       ],
       "correct_index": 0,
       "level": "medium"
     },
     {
-      "question": "How long is a cricket pitch between the wickets?",
+      "question": "What are runs from a ball that misses bat and body called?",
       "options": [
-        "18 yards",
-        "22 yards",
-        "20 yards",
-        "24 yards"
+        "Overthrows",
+        "Byes",
+        "Leg byes",
+        "Wides"
       ],
       "correct_index": 1,
       "level": "medium"
     },
     {
-      "question": "Which player is nicknamed 'Mr. 360'?",
+      "question": "What is a pair in Test cricket?",
       "options": [
-        "Jos Buttler",
-        "Glenn Maxwell",
-        "AB de Villiers",
-        "David Warner"
+        "Two catches in an over",
+        "Two wickets in two balls",
+        "Out for 0 in both innings",
+        "A stand of 200"
       ],
       "correct_index": 2,
       "level": "medium"
     },
     {
-      "question": "Against which team did India win the 2011 World Cup final?",
+      "question": "How long is a cricket pitch between the wickets?",
       "options": [
-        "Sri Lanka",
-        "Pakistan",
-        "England",
-        "Australia"
+        "22 yards",
+        "20 yards",
+        "18 yards",
+        "24 yards"
       ],
       "correct_index": 0,
+      "level": "medium"
+    },
+    {
+      "question": "Which player is nicknamed 'Mr. 360'?",
+      "options": [
+        "AB de Villiers",
+        "David Warner",
+        "Jos Buttler",
+        "Glenn Maxwell"
+      ],
+      "correct_index": 0,
+      "level": "medium"
+    },
+    {
+      "question": "Against which team did India win the 2011 World Cup final?",
+      "options": [
+        "England",
+        "Pakistan",
+        "Australia",
+        "Sri Lanka"
+      ],
+      "correct_index": 3,
       "level": "medium"
     },
     {
       "question": "Which stadium in Ahmedabad is the world's largest cricket ground?",
       "options": [
-        "Narendra Modi Stadium",
-        "Chinnaswamy Stadium",
         "Eden Gardens",
-        "Wankhede Stadium"
+        "Narendra Modi Stadium",
+        "Wankhede Stadium",
+        "Chinnaswamy Stadium"
       ],
-      "correct_index": 0,
+      "correct_index": 1,
       "level": "medium"
     },
     {
       "question": "Which trophy do India and Australia play Tests for?",
       "options": [
-        "Freedom Trophy",
         "The Ashes",
         "Pataudi Trophy",
+        "Freedom Trophy",
         "Border-Gavaskar Trophy"
       ],
       "correct_index": 3,
@@ -10887,12 +10876,12 @@
     {
       "question": "Which country won the first World Test Championship final in 2021?",
       "options": [
+        "England",
         "Australia",
-        "New Zealand",
         "India",
-        "England"
+        "New Zealand"
       ],
-      "correct_index": 1,
+      "correct_index": 3,
       "level": "medium"
     },
     {
@@ -10998,22 +10987,22 @@
       "question": "Which batter was bowled by Shane Warne's 'Ball of the Century'?",
       "options": [
         "Graham Gooch",
-        "Mike Atherton",
+        "Mike Gatting",
         "Alec Stewart",
-        "Mike Gatting"
+        "Mike Atherton"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Which bowler dismissed Don Bradman for 0 in his last Test innings?",
       "options": [
-        "Harold Larwood",
-        "Alec Bedser",
         "Jim Laker",
-        "Eric Hollies"
+        "Eric Hollies",
+        "Harold Larwood",
+        "Alec Bedser"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "hard"
     },
     {
@@ -11021,8 +11010,8 @@
       "options": [
         "Brendon McCullum",
         "Chris Gayle",
-        "Suresh Raina",
-        "Ricky Ponting"
+        "Ricky Ponting",
+        "Suresh Raina"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -11030,10 +11019,10 @@
     {
       "question": "Who scored 158 not out in the first ever IPL match?",
       "options": [
-        "Sourav Ganguly",
+        "Adam Gilchrist",
         "Brendon McCullum",
-        "Shane Watson",
-        "Adam Gilchrist"
+        "Sourav Ganguly",
+        "Shane Watson"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -11041,76 +11030,76 @@
     {
       "question": "Which England fast bowler led the 'Bodyline' attack in 1932-33?",
       "options": [
-        "Bill Voce",
         "Harold Larwood",
         "Gubby Allen",
-        "Fred Trueman"
+        "Fred Trueman",
+        "Bill Voce"
       ],
-      "correct_index": 1,
+      "correct_index": 0,
       "level": "hard"
     },
     {
       "question": "Who captained England in the Bodyline series?",
       "options": [
+        "Len Hutton",
         "Percy Chapman",
         "Douglas Jardine",
-        "Wally Hammond",
-        "Len Hutton"
-      ],
-      "correct_index": 1,
-      "level": "hard"
-    },
-    {
-      "question": "Who was the first to take 800 Test wickets?",
-      "options": [
-        "Muttiah Muralitharan",
-        "Anil Kumble",
-        "James Anderson",
-        "Shane Warne"
-      ],
-      "correct_index": 0,
-      "level": "hard"
-    },
-    {
-      "question": "Who captained India in its first Test match, in 1932?",
-      "options": [
-        "Vizianagram",
-        "Vijay Hazare",
-        "C. K. Nayudu",
-        "Lala Amarnath"
+        "Wally Hammond"
       ],
       "correct_index": 2,
       "level": "hard"
     },
     {
-      "question": "Who scored India's first Test century?",
+      "question": "Who took a hat-trick in the first over of a Test in Karachi in 2006?",
       "options": [
-        "Vinoo Mankad",
-        "Vijay Merchant",
-        "C. K. Nayudu",
-        "Lala Amarnath"
+        "Mohammad Asif",
+        "Shoaib Akhtar",
+        "Zaheer Khan",
+        "Irfan Pathan"
       ],
       "correct_index": 3,
       "level": "hard"
     },
     {
-      "question": "Against which country did VVS Laxman make 281 in 2001?",
+      "question": "Who captained India in its first Test match, in 1932?",
       "options": [
-        "Australia",
-        "Pakistan",
-        "England",
-        "South Africa"
+        "C. K. Nayudu",
+        "Vijay Hazare",
+        "Lala Amarnath",
+        "Vizianagram"
       ],
       "correct_index": 0,
+      "level": "hard"
+    },
+    {
+      "question": "Who scored India's first Test century?",
+      "options": [
+        "Lala Amarnath",
+        "C. K. Nayudu",
+        "Vinoo Mankad",
+        "Vijay Merchant"
+      ],
+      "correct_index": 0,
+      "level": "hard"
+    },
+    {
+      "question": "Against which country did VVS Laxman make 281 in 2001?",
+      "options": [
+        "England",
+        "South Africa",
+        "Pakistan",
+        "Australia"
+      ],
+      "correct_index": 3,
       "level": "hard"
     },
     {
       "question": "Who made India's first Test triple century?",
       "options": [
         "Virender Sehwag",
-        "VVS Laxman",
+        "Sunil Gavaskar",
         "Karun Nair",
-        "Sunil Gavaskar"
+        "VVS Laxman"
       ],
       "correct_index": 0,
       "level": "hard"
@@ -11119,30 +11108,30 @@
       "question": "Who bowled the last over of the 2007 T20 World Cup final for India?",
       "options": [
         "RP Singh",
+        "Joginder Sharma",
         "Harbhajan Singh",
-        "Irfan Pathan",
-        "Joginder Sharma"
+        "Irfan Pathan"
       ],
-      "correct_index": 3,
+      "correct_index": 1,
       "level": "hard"
     },
     {
       "question": "Who was player of the match in the 1983 World Cup final?",
       "options": [
-        "Mohinder Amarnath",
-        "Madan Lal",
+        "Kapil Dev",
         "Kris Srikkanth",
-        "Kapil Dev"
+        "Madan Lal",
+        "Mohinder Amarnath"
       ],
-      "correct_index": 0,
+      "correct_index": 3,
       "level": "hard"
     },
     {
       "question": "Who hit six sixes in an over in the 2007 50-over World Cup?",
       "options": [
-        "Yuvraj Singh",
-        "Herschelle Gibbs",
         "Matthew Hayden",
+        "Herschelle Gibbs",
+        "Yuvraj Singh",
         "Chris Gayle"
       ],
       "correct_index": 1,
@@ -11151,32 +11140,32 @@
     {
       "question": "Who was the first batter to hit six sixes in a first-class over?",
       "options": [
-        "Ravi Shastri",
-        "Ian Botham",
+        "Garry Sobers",
         "Viv Richards",
-        "Garry Sobers"
+        "Ian Botham",
+        "Ravi Shastri"
       ],
-      "correct_index": 3,
+      "correct_index": 0,
       "level": "hard"
     },
     {
       "question": "What score is called 'Nelson' and thought unlucky in England?",
       "options": [
         "99",
+        "13",
         "111",
-        "87",
-        "13"
+        "87"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "What score do Australians think of as unlucky?",
       "options": [
         "87",
-        "13",
+        "111",
         "49",
-        "111"
+        "13"
       ],
       "correct_index": 0,
       "level": "hard"
@@ -11185,75 +11174,75 @@
       "question": "Which umpire hopped on one leg at a score of 111?",
       "options": [
         "Billy Bowden",
+        "Dickie Bird",
         "Steve Bucknor",
-        "David Shepherd",
-        "Dickie Bird"
-      ],
-      "correct_index": 2,
-      "level": "hard"
-    },
-    {
-      "question": "Who took 10 wickets in an innings against India in 2021?",
-      "options": [
-        "Ajaz Patel",
-        "Nathan Lyon",
-        "Keshav Maharaj",
-        "Jack Leach"
-      ],
-      "correct_index": 0,
-      "level": "hard"
-    },
-    {
-      "question": "Who set a new Test record with 380 runs in one innings in 2003?",
-      "options": [
-        "Mahela Jayawardene",
-        "Mark Taylor",
-        "Garry Sobers",
-        "Matthew Hayden"
+        "David Shepherd"
       ],
       "correct_index": 3,
       "level": "hard"
     },
     {
-      "question": "Who has the best figures in a men's World Cup match, 7 for 15?",
+      "question": "Who took 10 wickets in an innings against India in 2021?",
       "options": [
-        "Winston Davis",
-        "Glenn McGrath",
-        "Tim Southee",
-        "Andy Bichel"
+        "Keshav Maharaj",
+        "Ajaz Patel",
+        "Jack Leach",
+        "Nathan Lyon"
       ],
       "correct_index": 1,
       "level": "hard"
     },
     {
-      "question": "Which Indian took a hat-trick in the 1987 World Cup?",
+      "question": "Who set a new Test record with 380 runs in one innings in 2003?",
       "options": [
-        "Chetan Sharma",
-        "Manoj Prabhakar",
-        "Kapil Dev",
-        "Maninder Singh"
+        "Matthew Hayden",
+        "Mahela Jayawardene",
+        "Mark Taylor",
+        "Garry Sobers"
       ],
       "correct_index": 0,
       "level": "hard"
     },
     {
-      "question": "Which ground hosted the first Test match, in 1877?",
+      "question": "Who has the best figures in a men's World Cup match, 7 for 15?",
       "options": [
-        "Sydney Cricket Ground",
-        "Lord's",
-        "Melbourne Cricket Ground",
-        "The Oval"
+        "Tim Southee",
+        "Winston Davis",
+        "Glenn McGrath",
+        "Andy Bichel"
       ],
       "correct_index": 2,
       "level": "hard"
     },
     {
+      "question": "Which Indian took a hat-trick in the 1987 World Cup?",
+      "options": [
+        "Kapil Dev",
+        "Chetan Sharma",
+        "Manoj Prabhakar",
+        "Maninder Singh"
+      ],
+      "correct_index": 1,
+      "level": "hard"
+    },
+    {
+      "question": "Which ground hosted the first Test match, in 1877?",
+      "options": [
+        "Lord's",
+        "Sydney Cricket Ground",
+        "The Oval",
+        "Melbourne Cricket Ground"
+      ],
+      "correct_index": 3,
+      "level": "hard"
+    },
+    {
       "question": "Who was the first woman to take 300 international wickets?",
       "options": [
-        "Ellyse Perry",
-        "Jhulan Goswami",
         "Anya Shrubsole",
-        "Cathryn Fitzpatrick"
+        "Jhulan Goswami",
+        "Cathryn Fitzpatrick",
+        "Ellyse Perry"
       ],
       "correct_index": 1,
       "level": "hard"
@@ -11261,34 +11250,34 @@
     {
       "question": "Which team won the first Women's Premier League in 2023?",
       "options": [
-        "UP Warriorz",
-        "Royal Challengers Bengaluru",
         "Delhi Capitals",
-        "Mumbai Indians"
+        "Royal Challengers Bengaluru",
+        "Mumbai Indians",
+        "UP Warriorz"
       ],
-      "correct_index": 3,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "What is the lowest team total in men's Test cricket, by New Zealand in 1955?",
       "options": [
         "30",
-        "26",
         "42",
+        "26",
         "36"
       ],
-      "correct_index": 1,
+      "correct_index": 2,
       "level": "hard"
     },
     {
       "question": "Who was the first batter to be out for 199 in a Test, in 1984?",
       "options": [
+        "Javed Miandad",
         "Younis Khan",
         "Zaheer Abbas",
-        "Mudassar Nazar",
-        "Javed Miandad"
+        "Mudassar Nazar"
       ],
-      "correct_index": 2,
+      "correct_index": 3,
       "level": "hard"
     }
   ],
