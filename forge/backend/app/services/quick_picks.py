@@ -59,7 +59,7 @@ def _shuffled(row: dict[str, Any]) -> Question:
         random.shuffle(options)
     return Question(
         question=row["question"], options=options,
-        correct_index=options.index(answer), source="bank",
+        correct_index=options.index(answer), source="bank", level=row.get("level", ""),
     )
 
 
@@ -172,7 +172,9 @@ def _load_bank() -> dict[str, list[dict[str, Any]]]:
         return _bank_cache
 
 
-def get_quick_pick_questions(topic: str, count: int = 10, seen: list[str] | None = None) -> list[Question]:
+def get_quick_pick_questions(
+    topic: str, count: int = 10, seen: list[str] | None = None, level: str | None = None,
+) -> list[Question]:
     """
     Return randomized static questions for a Quick Pick topic.
 
@@ -182,8 +184,10 @@ def get_quick_pick_questions(topic: str, count: int = 10, seen: list[str] | None
 
     `seen` is what the player's app has shown lately (question_id), oldest first.
     Without it, as with older apps, the latest questions given to anyone are
-    avoided instead. Three games' worth always stay available, so a made-up
-    `seen` can't choose the questions.
+    avoided instead. A game and a half's worth always stay available, so a
+    made-up `seen` can't choose the questions.
+
+    `level` is "easy", "medium" or "hard". Without it, as in duels, they are mixed.
     """
     canonical = canonical_quick_pick_topic(topic)
     if not canonical:
@@ -215,9 +219,13 @@ def get_quick_pick_questions(topic: str, count: int = 10, seen: list[str] | None
                 seen_texts.add(q)
                 deduped.append(row)
 
+        at_level = [row for row in deduped if row.get("level") == level]
+        if len(at_level) >= count:
+            deduped = at_level
+
         ids = {question_id(row["question"]): row for row in deduped}
         latest = [i for i in dict.fromkeys(reversed(seen or recent)) if i in ids]
-        avoid = set(latest[:max(0, len(ids) - 3 * count)])
+        avoid = set(latest[:max(0, len(ids) - count * 3 // 2)])
         chosen = random.sample([i for i in ids if i not in avoid], count)
         recent.extend(chosen)
         selected = [ids[i] for i in chosen]

@@ -32,7 +32,7 @@ def test_older_apps_get_no_repeats_from_the_last_games_either():
 def test_a_made_up_list_cannot_choose_the_questions():
     ids = [qp.question_id(row["question"]) for row in qp._load_bank()["Cricket"]]
     drawn = {i for _ in range(200) for i in (qp.question_id(q.question) for q in qp.get_quick_pick_questions("Cricket", seen=ids[10:]))}
-    assert len(drawn) == 30
+    assert len(drawn) == 15
 
 
 def test_odd_lists_are_ignored():
@@ -45,7 +45,7 @@ def test_the_app_is_told_the_id_and_its_list_is_used(client, monkeypatch):
     from app.routers import websocket as ws
     given = []
     real = qp.get_quick_pick_questions
-    monkeypatch.setattr(ws, "get_quick_pick_questions", lambda topic, seen: given.append(seen) or real(topic, seen=seen))
+    monkeypatch.setattr(ws, "get_quick_pick_questions", lambda topic, seen, level: given.append(seen) or real(topic, seen=seen, level=level))
     code = make_room(client, "Ana", "solo")
     with client.websocket_connect(f"/ws/{code}/Ana") as sock:
         sock.send_json({"action": "start_game", "topic": "Science", "mode": "medium", "seen": ["12345678"]})

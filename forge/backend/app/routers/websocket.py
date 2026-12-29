@@ -80,7 +80,6 @@ from app.models.quiz import (
     PlayMode,
     Player,
     RoundPhase,
-    time_limit_for_mode,
 )
 from app.services import daily, saved_duels
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
@@ -268,24 +267,26 @@ def calculate_score(time_ms: int, time_limit_ms: int, streak: int) -> int:
 # genuinely land on equal scores. No streak multiplier — 10 questions is too
 # short for streak math to feel fair, and it multiplies away tie-ability.
 DUEL_BASE_CORRECT      = 100
-DUEL_FAST_BONUS        = 50   # answered within first 1/3 of the timer
-DUEL_MID_BONUS         = 25   # within first 2/3
+DUEL_FAST_BONUS        = 50
+DUEL_MID_BONUS         = 25
+# Well below the 30 seconds a question lasts: if everyone were fast, more duels would be tied.
+DUEL_FAST_MS           = 5_000
+DUEL_MID_MS            = 10_000
 DUEL_FINAL_STRETCH_Q   = 3    # last N main questions are worth double
 DUEL_FINAL_STRETCH_MUL = 2
 
 
-def duel_speed_tier(time_ms: int, time_limit_ms: int) -> str:
-    clamped = max(0, min(time_ms, time_limit_ms))
-    if clamped <= time_limit_ms / 3:
+def duel_speed_tier(time_ms: int) -> str:
+    if time_ms <= DUEL_FAST_MS:
         return "fast"
-    if clamped <= time_limit_ms * 2 / 3:
+    if time_ms <= DUEL_MID_MS:
         return "mid"
     return "slow"
 
 
-def calculate_duel_score(time_ms: int, time_limit_ms: int) -> tuple[int, str]:
+def calculate_duel_score(time_ms: int) -> tuple[int, str]:
     """Return (points, speed_tier) for a correct duel answer."""
-    tier  = duel_speed_tier(time_ms, time_limit_ms)
+    tier  = duel_speed_tier(time_ms)
     bonus = {"fast": DUEL_FAST_BONUS, "mid": DUEL_MID_BONUS}.get(tier, 0)
     return DUEL_BASE_CORRECT + bonus, tier
 
@@ -1159,7 +1160,7 @@ async def _bot_answer_task(room_code: str, question_index: int) -> None:
     choice = question.options.index(option) if room.duel_saved else bot_answer_choice(room, question.correct_index)
     if choice == question.correct_index:
         bot.streak += 1
-        points, tier = calculate_duel_score(answer_ms, room.time_limit_ms)
+        points, tier = calculate_duel_score(answer_ms)
         if _duel_is_final_stretch(room):
             points *= DUEL_FINAL_STRETCH_MUL
         if saved_points is not None:
@@ -1427,7 +1428,7 @@ async def _start_custom_quiz(room, topic: str, announce) -> str:
     Released apps can't leave that screen on an error, so it is held back for a
     moment: a topic that is turned down leaves everyone in the lobby.
     """
-    quiz = LiveQuiz(topic, [p.user_id for p in room.players.values() if p.user_id])
+    quiz = LiveQuiz(topic, [p.user_id for p in room.players.values() if p.user_id], room.mode.value)
     first = asyncio.create_task(quiz.wait_for(1))
     await asyncio.wait({first}, timeout=LOADING_SCREEN_AFTER_SECONDS)
     announced = not first.done()
@@ -1470,7 +1471,6 @@ async def _start_daily(room) -> str:
     room.daily_day       = day
     room.topic           = daily.TOPIC
     room.mode            = DEFAULT_GAME_MODE
-    room.time_limit_ms   = time_limit_for_mode(room.mode)
     room.questions       = questions
     room.current_q_index = 0
     await broadcast(room.code, {
@@ -2279,8 +2279,7 @@ async def websocket_endpoint(
                         room.mode = DEFAULT_GAME_MODE
                 else:
                     room.mode = DEFAULT_GAME_MODE
-                room.time_limit_ms = time_limit_for_mode(room.mode)
-                room.status        = GameStatus.STARTING
+                room.status = GameStatus.STARTING
 
                 # ── Topic resolution ──────────────────────────────────────────
                 if room.play_mode == PlayMode.TEAM:
@@ -2380,7 +2379,8 @@ async def websocket_endpoint(
                 served_from_bank = False
                 if is_quick_pick_topic(topic):
                     try:
-                        room.questions = get_quick_pick_questions(topic, seen=validate_seen(msg.get("seen")))
+                        room.questions = get_quick_pick_questions(
+                            topic, seen=validate_seen(msg.get("seen")), level=room.mode.value)
                         served_from_bank = True
                         await announce()
                     except ValueError as exc:
@@ -2435,7 +2435,7 @@ async def websocket_endpoint(
                 if is_correct:
                     player.streak += 1
                     if room.play_mode == PlayMode.DUEL:
-                        points, tier = calculate_duel_score(time_ms, room.time_limit_ms)
+                        points, tier = calculate_duel_score(time_ms)
                         if _duel_is_final_stretch(room):
                             points *= DUEL_FINAL_STRETCH_MUL
                         room.round_speed_tiers[player_name] = tier

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import settings
-from app.models.quiz import Question
+from app.models.quiz import DEFAULT_GAME_MODE, Question
 from app.services import bank
 from app.services.quick_picks import get_quick_pick_questions
 
@@ -88,10 +88,17 @@ ACCURACY COMES FIRST. A wrong answer ruins the game.
 
 MAKE IT FUN
 - Pick things fans enjoy knowing: characters, moments, places, inventions, rivalries, how things work. Avoid dry exam questions.
-- Mix the difficulty: 2 easy, 6 medium (a fan knows it, a casual player has to think) and 4 hard (only a keen fan knows it, but still certain). Start with an easy one, then spread the rest in a mixed order. No two questions about the same fact.
+- No two questions about the same fact.
 - Wrong options must be believable, and of the same kind and similar length as the answer.
 - The question must not contain or hint at its own answer. Read each one back: if someone who knows nothing about the topic could pick the answer from the wording, rewrite it.
 - Keep questions under 140 characters and options under 45. No "all of the above" or "none of the above".
+
+MATCH THE DIFFICULTY
+The player also chooses a DIFFICULTY. Every question must be at that level.
+- easy: anyone who has heard of the topic gets it right. Main characters, famous names, the basic idea. Short, simple wording and clearly different wrong options.
+- medium: a fan gets it right, a casual player has to think. The well-known events and people beyond the very basics.
+- hard: only someone who knows the topic really well gets it right. Side characters, particular episodes, causes, how one thing links to another. Wrong options are close to the answer, so that guessing doesn't work.
+- Hard never means tricky wording, tiny numbers or facts you are less sure of. If you run out of certain facts at this level, ask about another part of the topic.
 
 KEEP IT SUITABLE FOR TEENAGERS
 - Leave out sexual content, gore, slurs, and instructions for anything dangerous or illegal. History, war, crime, religion and politics are fine when asked about factually and respectfully.
@@ -183,9 +190,9 @@ def _to_question(item: dict[str, Any]) -> Question:
     return Question(question=question, options=options, correct_index=options.index(answer))
 
 
-def quiz_request(topic: str, already_asked: list[str] | None = None) -> dict[str, Any]:
+def quiz_request(topic: str, already_asked: list[str] | None = None, level: str = DEFAULT_GAME_MODE.value) -> dict[str, Any]:
     """The request that asks Claude for a quiz, or for the rest of one."""
-    message = f"TOPIC: {topic}"
+    message = f"TOPIC: {topic}\nDIFFICULTY: {level}"
     if already_asked:
         message += "\n\nThese were already asked. Write about other facts:\n" + "\n".join(already_asked)
     return {
@@ -236,7 +243,9 @@ async def read_reply(stream: Any) -> AsyncIterator[Question | TopicName]:
         raise UnsuitableTopic
 
 
-async def write_questions(topic: str, known: list[str] | None = None) -> AsyncIterator[Question | TopicName]:
+async def write_questions(
+    topic: str, known: list[str] | None = None, level: str = DEFAULT_GAME_MODE.value,
+) -> AsyncIterator[Question | TopicName]:
     """
     Yield QUIZ_SIZE different questions on any topic, each as soon as it is written.
 
@@ -260,7 +269,7 @@ async def write_questions(topic: str, known: list[str] | None = None) -> AsyncIt
         for _ in range(ATTEMPTS):
             try:
                 async with asyncio.timeout(FIRST_QUESTION_SECONDS) as limit, client.messages.stream(
-                    **quiz_request(topic, known + asked)
+                    **quiz_request(topic, known + asked, level)
                 ) as stream:
                     async for question in read_reply(stream):
                         if isinstance(question, TopicName):
@@ -271,6 +280,7 @@ async def write_questions(topic: str, known: list[str] | None = None) -> AsyncIt
                         seen.add(question.question.casefold())
                         asked.append(question.question)
                         question.source = model
+                        question.level = level
                         yield question
                         if len(asked) == QUIZ_SIZE:
                             return
@@ -287,8 +297,9 @@ async def write_questions(topic: str, known: list[str] | None = None) -> AsyncIt
 class LiveQuiz:
     """A quiz that can be played while its later questions are still being written."""
 
-    def __init__(self, topic: str, players: list[str]) -> None:
+    def __init__(self, topic: str, players: list[str], level: str = DEFAULT_GAME_MODE.value) -> None:
         self.topic = topic
+        self.level = level
         self.players = players  # ids of the signed-in ones, who shouldn't get a repeat
         self.questions: list[Question] = []  # grows until it holds QUIZ_SIZE
         self.topped_up = False  # the AI fell short, so Quick Picks supplied the rest
@@ -304,14 +315,14 @@ class LiveQuiz:
 
     async def _draw(self, topic: str | None = None) -> bank.Draw:
         """Fill the quiz with saved questions, as far as they go."""
-        drawn = await bank.draw(self.topic, self.players, QUIZ_SIZE - len(self.questions), topic)
+        drawn = await bank.draw(self.topic, self.players, QUIZ_SIZE - len(self.questions), self.level, topic)
         self._key = drawn.topic or topic
         self._add(drawn.questions)
         return drawn
 
     async def _write_missing(self, known: list[str]) -> None:
         """Have the AI write the questions the bank didn't have."""
-        async with aclosing(write_questions(self.topic, known)) as reply:
+        async with aclosing(write_questions(self.topic, known, self.level)) as reply:
             async for part in reply:
                 if isinstance(part, TopicName):
                     if self._key is None:  # a new wording, maybe of a saved topic
@@ -332,7 +343,7 @@ class LiveQuiz:
         except Exception as e:
             if self.questions:
                 logger.error("Finishing the quiz on '%s' with Quick Picks: %s: %s", self.topic, type(e).__name__, e)
-                self._add(get_quick_pick_questions("General Knowledge")[:QUIZ_SIZE - len(self.questions)])
+                self._add(get_quick_pick_questions("General Knowledge", level=self.level)[:QUIZ_SIZE - len(self.questions)])
                 self.topped_up = True
             else:
                 self._error = e
