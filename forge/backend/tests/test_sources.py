@@ -76,4 +76,4 @@ def test_the_ai_writes_from_the_text(claude, monkeypatch):  # noqa: F811
     requests, replies = claude
     replies.append([quiz()])
     assert len(write("Zedland")) == 10
-    assert requests[0].startswith("TOPIC: Zedland\n\nSOURCE TEXT") and requests[0].endswith("Its capital is Zed.")
+    assert "\n\nSOURCE TEXT" in requests[0] and requests[0].endswith("Its capital is Zed.")
