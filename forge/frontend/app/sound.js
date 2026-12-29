@@ -14,11 +14,12 @@
 const LOOP_PAD = 0.5;
 
 /**
- * Loops for each place. Every game moves both places on to their next loop, in
- * a cycle, so Home sounds different after each one. Opening the app always
- * starts with the first loop, Dev's favourite. `seconds` is the exact loop
- * length make_music.py prints. The files are equally loud; `level` keeps them
- * well under the effects, and the game ones quieter still.
+ * The same tunes, in the same order, for each place. Opening the app starts
+ * with the first one, Dev's favourite. The next one comes on after every full
+ * play and on every move between menus and a game, so the menus and the game
+ * that follows never share a tune. `seconds` is the exact loop length
+ * make_music.py prints. The files are equally loud; `level` keeps them well
+ * under the effects, and the game ones quieter still.
  */
 const MUSIC = {
   menu: [
@@ -34,8 +35,14 @@ const MUSIC = {
 };
 const MUSIC_FADE_S = 0.6;
 
+/** Get the next tune ready this long before the one playing ends. */
+const NEXT_TUNE_LEAD_S = 8;
+
 /** Coming back after this long counts as opening the app again. */
-const REOPEN_AFTER_MS = 60000;
+const REOPEN_AFTER_MS = 3 * 60000;
+
+/** Waits between checks that sound is running again, see _revive(). */
+const REVIVE_WAITS_MS = [500, 700, 1000, 2000, 4000, 8000];
 
 /** Answers in a row that get the streak sound instead of the usual chime. */
 const STREAK_SOUND_AT = [3, 5];
@@ -66,13 +73,17 @@ const Sound = {
   _files      : {},     // name → Promise<ArrayBuffer>
   _buffers    : {},     // name → AudioBuffer
   _place      : null,   // whose music should be playing: 'menu' | 'game' | null
-  _playing    : null,   // { place, source, gain } that is playing
-  _turn       : 0,      // games started since the app was opened
+  _playing    : null,   // { place, source, gain, endsAt, last } that is playing
+  _tune       : -1,     // place in the running order, see MUSIC
   _music      : null,   // { name, buffer } last decoded loop
+  _musicLoad  : null,   // { name, buffer: Promise } being decoded
   _paused     : false,  // app in background
   _pausedAt   : 0,
+  _sawAd      : false,  // an ad was on screen while the app was paused
   _adShowing  : false,
   _spinTimers : [],
+  _reviving   : false,
+  _firm       : false,
   sfxEnabled  : true,
   bgmEnabled  : true,
   muted       : false,
@@ -80,13 +91,7 @@ const Sound = {
   /* ── Setup ─────────────────────────────────────────────── */
 
   init() {
-    if (this._ctx) return;
-    try {
-      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
-    } catch (e) {
-      console.warn('[Sound] Web Audio API unavailable:', e);
-      return;
-    }
+    if (this._ctx || !this._openContext()) return;
     let volume = 1;
     try {
       const s = JSON.parse(localStorage.getItem('forge_settings_v1') || '{}');
@@ -95,12 +100,67 @@ const Sound = {
       this.bgmEnabled = s.bgm !== false;
     } catch (_) {}
     this.muted = volume === 0;
-    this._masterGain = this._ctx.createGain();
     this._masterGain.gain.value = volume;
+    EFFECTS.forEach(name => this._load(name));
+  },
+
+  _openContext() {
+    try {
+      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      console.warn('[Sound] Web Audio API unavailable:', e);
+      return false;
+    }
+    // The system can stop the sound by itself, for a call or an ad.
+    this._ctx.onstatechange = () => this._revive(false);
+    this._masterGain = this._ctx.createGain();
     this._masterGain.connect(this._ctx.destination);
     this._musicBus = this._ctx.createGain();
     this._musicBus.connect(this._masterGain);
-    EFFECTS.forEach(name => this._load(name));
+    return true;
+  },
+
+  /** Decoded sounds work in any context, so only what is playing starts again. */
+  _replaceContext() {
+    const old = this._ctx;
+    const volume = this._masterGain.gain.value;
+    if (!this._openContext()) return;
+    this._masterGain.gain.value = volume;
+    this._playing = null;
+    this._musicLoad = null;
+    old.onstatechange = null;
+    old.close().catch(() => {});
+  },
+
+  /**
+   * Bring the sound back after an ad, a call or time in the background. On
+   * iPhone one resume() is not enough: it can be ignored while the ad still
+   * holds the audio, or leave a context that says it runs but stands still. So
+   * look whether audio time moves, and get firmer until it does.
+   * @param {boolean} [firm] — false only asks: during a call the system has
+   * the audio, and gives it back to this same context by itself
+   */
+  async _revive(firm = true) {
+    const wanted = () => this._unlocked && !this._paused && !this._adShowing;
+    if (!wanted()) return;
+    this._firm = firm || (this._reviving && this._firm);
+    if (this._reviving) return;
+    this._reviving = true;
+    const state = this._ctx.state;
+    let i = 0;
+    for (; i < REVIVE_WAITS_MS.length && wanted(); i++) {
+      if (this._firm && i === 1) this._ctx.suspend().catch(() => {});
+      if (this._firm && i >= 2) this._replaceContext();
+      const ctx = this._ctx;
+      const before = ctx.currentTime;
+      if (ctx.state !== 'running' || i) ctx.resume().catch(() => {});
+      await new Promise(done => setTimeout(done, REVIVE_WAITS_MS[i]));
+      if (ctx.state === 'running' && ctx.currentTime > before) break;
+    }
+    this._reviving = false;
+    // Seen on a real iPhone once and never in a simulator, so ask phones about it.
+    if (this._firm && i) window.CrashReports?.record(new Error(`Sound was ${state}, ${i} extra tries`), 'revive sound');
+    if (wanted()) this._syncMusic(); // in case the music itself was lost
   },
 
   /** Fetch the effects early so the first tap already has a sound. */
@@ -124,17 +184,19 @@ const Sound = {
   /** Call from a real tap: starts audio if it is still off, and again after a call. */
   unlock() {
     this.init();
-    if (!this._ctx || this._paused) return;
-    this._adShowing = false; // a tap can't reach the page through an ad
+    if (!this._ctx) return;
+    this._paused = false;    // a tap can't reach a page in the background,
+    this._adShowing = false; // or one under an ad
     if (this._ctx.state !== 'running') this._ctx.resume().catch(() => {});
     this._begin();
+    this._revive();
   },
 
   _begin() {
     if (this._unlocked) return;
     this._unlocked = true;
     // The app can open on a screen that never asks for music itself.
-    if (!this._place) this._place = 'menu';
+    if (!this._place) this._setPlace('menu');
     this._syncMusic();
   },
 
@@ -173,24 +235,27 @@ const Sound = {
   /* ── App in background, ads ────────────────────────────── */
 
   suspend() {
-    if (!this._paused) this._pausedAt = Date.now();
+    if (!this._paused) {
+      this._pausedAt = Date.now();
+      this._sawAd = this._adShowing;
+    }
     this._paused = true;
     this.stopSpin();
     this._ctx?.suspend().catch(() => {});
   },
 
   resume() {
-    if (this._paused && Date.now() - this._pausedAt >= REOPEN_AFTER_MS) this._restartCycle();
+    if (this._paused && !this._sawAd && Date.now() - this._pausedAt >= REOPEN_AFTER_MS) this._backToFirstTune();
     this._paused = false;
     if (this._adShowing) return;
-    if (this._unlocked) this._ctx.resume().catch(() => {});
+    if (this._unlocked) this._revive();
     else this.autoStart(); // the app opened in the background
   },
 
-  /** Back to the first loop, unless a game is on. */
-  _restartCycle() {
-    if (this._place === 'game' || !this._turn) return;
-    this._turn = 0;
+  /** Unless a game is on. */
+  _backToFirstTune() {
+    if (this._place === 'game' || this._tune <= 0) return;
+    this._tune = 0;
     this._fadeOutMusic();
     this._syncMusic();
   },
@@ -201,6 +266,7 @@ const Sound = {
     if (!plugin) return;
     const on = (event, showing) => plugin.addListener(event, () => {
       this._adShowing = showing;
+      if (showing) this._sawAd = true;
       if (showing) this._ctx?.suspend().catch(() => {});
       else if (!this._paused) this.resume();
     });
@@ -325,25 +391,21 @@ const Sound = {
   startBgMusic()   { this._setPlace('menu'); },
   stopBgMusic()    { this._setPlace(null); },
 
-  startGameMusic() {
-    if (this._place !== 'game') this._turn += 1;
-    this._setPlace('game');
-  },
+  startGameMusic() { this._setPlace('game'); },
 
-  /** The first game plays the first game loop; Home then plays its second. */
   _loopFor(place) {
-    const turn = place === 'game' ? Math.max(0, this._turn - 1) : this._turn;
-    return MUSIC[place][turn % MUSIC[place].length];
+    return MUSIC[place][this._tune % MUSIC[place].length];
   },
 
   /** For the Settings toggle: the music that belongs here comes back when on. */
   setMusicEnabled(on) {
     this.bgmEnabled = on;
-    if (on && !this._place) this._place = 'menu';
-    this._syncMusic();
+    if (on && !this._place) this._setPlace('menu');
+    else this._syncMusic();
   },
 
   _setPlace(place) {
+    if (place && place !== this._place) this._tune += 1;
     this._place = place;
     this._syncMusic();
   },
@@ -362,33 +424,85 @@ const Sound = {
     // The player may have moved on while it loaded.
     if (!buffer || this._playing || wanted() !== place) return;
 
+    this._startTune(place, loop, buffer);
+  },
+
+  /**
+   * @param {number} [at] — start on this beat, taking over from the tune that
+   * is playing; without it, fade in now
+   */
+  _startTune(place, loop, buffer, at) {
+    const last = this._playing;
+    const start = at ?? this._ctx.currentTime;
     const source = this._ctx.createBufferSource();
     source.buffer = buffer;
+    // Loops only so that it never goes quiet if the next tune can't be loaded.
     source.loop = true;
     // Any window exactly one loop long repeats cleanly; this one stays clear
     // of the silence an MP3 decoder may leave at either end.
     source.loopStart = LOOP_PAD / 2;
     source.loopEnd = LOOP_PAD / 2 + loop.seconds;
     const gain = this._ctx.createGain();
-    gain.gain.value = 0;
-    gain.gain.setTargetAtTime(loop.level, this._ctx.currentTime, MUSIC_FADE_S / 3);
+    gain.gain.value = at ? loop.level : 0;
+    if (!at) gain.gain.setTargetAtTime(loop.level, start, MUSIC_FADE_S / 3);
     source.connect(gain);
     gain.connect(this._musicBus);
-    source.start(0, LOOP_PAD);
-    this._playing = { place, source, gain };
+    source.start(start, LOOP_PAD);
+    if (last) this._fadeOut(last, start);
+    this._playing = { place, source, gain, endsAt: start + loop.seconds, last };
+    this._waitForEnd(this._playing);
+  },
+
+  /** Audio time stops while the app is paused, so check it again after waiting. */
+  _waitForEnd(playing) {
+    const wait = playing.endsAt - NEXT_TUNE_LEAD_S - this._ctx.currentTime;
+    setTimeout(() => {
+      if (this._playing !== playing) return;
+      if (playing.endsAt - NEXT_TUNE_LEAD_S > this._ctx.currentTime) this._waitForEnd(playing);
+      else this._nextTune(playing);
+    }, Math.max(wait, 0.5) * 1000);
+  },
+
+  async _nextTune(playing) {
+    playing.last = null; // long silent by now
+    const { place } = playing;
+    this._tune += 1;
+    const loop = this._loopFor(place);
+    const buffer = await this._loadMusic(loop.name);
+    if (this._playing !== playing) return;
+    const now = this._ctx.currentTime;
+    if (buffer) this._startTune(place, loop, buffer, Math.max(playing.endsAt, now + 0.1));
+    else {
+      playing.endsAt = now + 60; // keep this one on and try again
+      this._waitForEnd(playing);
+    }
   },
 
   _fadeOutMusic() {
     if (!this._playing) return;
-    const { source, gain } = this._playing;
+    const playing = this._playing;
     this._playing = null;
-    gain.gain.setTargetAtTime(0, this._ctx.currentTime, MUSIC_FADE_S / 4);
-    source.stop(this._ctx.currentTime + MUSIC_FADE_S * 1.5);
+    this._fadeOut(playing, this._ctx.currentTime);
+    // The one before may still be finishing if the change was only just planned.
+    if (playing.last) this._fadeOut(playing.last, this._ctx.currentTime);
+  },
+
+  _fadeOut({ source, gain }, at) {
+    gain.gain.cancelScheduledValues(at);
+    gain.gain.setTargetAtTime(0, at, MUSIC_FADE_S / 4);
+    source.stop(at + MUSIC_FADE_S * 1.5);
   },
 
   /** Keeps only the last loop decoded: each one takes about 25 MB of memory. */
   async _loadMusic(name) {
     if (this._music?.name === name) return this._music.buffer;
+    if (this._musicLoad?.name !== name) this._musicLoad = { name, buffer: this._decodeMusic(name) };
+    const buffer = await this._musicLoad.buffer;
+    if (this._musicLoad?.name === name) this._musicLoad = null;
+    return buffer;
+  },
+
+  async _decodeMusic(name) {
     try {
       const buffer = await this._ctx.decodeAudioData(await this._read(name));
       this._music = { name, buffer };
