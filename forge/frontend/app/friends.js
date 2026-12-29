@@ -32,11 +32,6 @@ const Friends = {
     return this.board?.requests.length || 0;
   },
 
-  /** Whether the friends tab has something to show. */
-  get any() {
-    return !!this.board && this.board.players.length + this.board.requests.length + this.board.sent.length > 1;
-  },
-
   load() { return this._call(''); },
   accept(id) { return this._call('/accept', { id }); },
   remove(id) { return this._call('/remove', { id }); },
@@ -72,21 +67,15 @@ const Friends = {
     try { await this.load(); } catch (e) { console.warn('[Friends] Could not load:', e); }
   },
 
-  /** Players in order by one of LB_STATS: { place, name, you, id, value, note }. Without a result: value null, no place. */
+  /** Players in order by today's daily challenge score or one of LB_STATS: { place, name, you, id, value, note }. Without a result: value null, no place. */
   ranked(stat) {
     const rows = this.board.players.map(({ id, name, you, ...has }) => {
-      const value = stat === 'today' ? has.today?.score : stat === 'week' ? (has.week.days ? has.week.score : null)
-        : stat === 'streak' ? has.streak || null : has[stat];
-      const note = this.note(stat, stat === 'today' ? has.today?.correct : has.week.days);
+      const value = stat === 'today' ? has.today?.score : stat === 'streak' ? has.streak || null : has[stat];
+      const note = stat === 'today' ? `${has.today?.correct}/10` : '';
       return { id, name, you, value: value ?? null, note };
     }).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
     rows.forEach((row) => { row.place = row.value === null ? '' : rows.findIndex((other) => other.value === row.value) + 1; });
     return rows;
-  },
-
-  /** What stands beside a daily challenge score: right answers today, or days played this week. */
-  note(stat, detail) {
-    return stat === 'today' ? `${detail}/10` : stat === 'week' ? `${detail} ${detail === 1 ? 'day' : 'days'}` : '';
   },
 
   /** Friend code in a link, or '' if the link is something else. */

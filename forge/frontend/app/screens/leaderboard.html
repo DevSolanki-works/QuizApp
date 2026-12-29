@@ -1,7 +1,7 @@
 <!--
-  RANKS — everyone or only your friends (friends.js), compared by the same five
-  things (LB_STATS). Everyone's coins and trophies are read from Supabase, the
-  daily challenge ones from our server. Top three on the podium, the rest in a
+  RANKS — everyone or only your friends (friends.js), compared by the same three
+  things (LB_STATS). Everyone's coins and trophies are read from Supabase, their
+  streaks from our server. Daily scores are on the daily challenge itself. Top three on the podium, the rest in a
   list. Under Everyone, your own place is pinned above the tabs.
 -->
 <style>
@@ -23,6 +23,7 @@
   .lb-stats { display: flex; margin-top: 8px; }
   .lb-stats button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: 20px; font-weight: 700; font-size: 14px; color: var(--muted); }
   .lb-stats .selected { background: var(--ink); color: #fff; }
+  .lb-dot { display: inline-block; width: 9px; height: 9px; margin-left: 6px; border-radius: 50%; background: var(--red); vertical-align: middle; }
   .lb-about { margin-top: 6px; text-align: center; min-height: 18px; }
   #lb-rank-list > .fr-first { margin-bottom: 14px; }
   .fr-no { width: 44px; height: 44px; margin-right: -10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--muted); }
@@ -105,11 +106,9 @@
 
 <script>
 const LB_STATS = {
-  today   : { name: 'Today',    about: "Points in today's daily challenge", none: 'Not played yet' },
-  week    : { name: 'Week',     about: 'Daily challenge points since Monday', none: 'Not played yet' },
-  streak  : { name: 'Streak',   about: 'Daily challenges played in a row', none: 'No streak yet' },
   coins   : { name: 'Coins',    about: 'Coins each player has now' },
   trophies: { name: 'Trophies', about: 'Won and lost in duels' },
+  streak  : { name: 'Streak',   about: 'Daily challenges played in a row', none: 'No streak yet' },
 };
 document.getElementById('lb-stats').innerHTML = Object.entries(LB_STATS).map(([stat, { name }]) =>
   `<button data-stat="${stat}" onclick="lbShow(_lbGroup, '${stat}')">${name}</button>`).join('');
@@ -122,9 +121,9 @@ let _lbCache = {};         // Everyone's ranks by stat: { rows, mine }
 
 function onLeaderboardShow() {
   frCloseSheets();
-  const friends = Friends.pendingCode || Friends.pendingAdd || (State.user && Friends.any);
-  _lbGroup = friends && !Friends.off ? 'friends' : 'overall';
-  _lbStat  = _lbGroup === 'friends' ? 'today' : 'coins';
+  // Overall, unless they came to add a friend.
+  _lbGroup = (Friends.pendingCode || Friends.pendingAdd) && !Friends.off ? 'friends' : 'overall';
+  _lbStat  = 'coins';
   _lbCache = {};
   _lbDraw();
 }
@@ -151,7 +150,9 @@ function _lbDraw() {
 
 function _lbHead() {
   document.getElementById('lbtab-overall').classList.toggle('selected', _lbGroup === 'overall');
-  document.getElementById('lbtab-friends').classList.toggle('selected', _lbGroup === 'friends');
+  const friends = document.getElementById('lbtab-friends');
+  friends.classList.toggle('selected', _lbGroup === 'friends');
+  friends.innerHTML = `<span>Friends${Friends.waiting ? '<span class="lb-dot" aria-label="Friend request"></span>' : ''}</span>`;
   document.getElementById('lb-groups').style.display = Friends.off ? 'none' : '';
   document.querySelectorAll('#lb-stats button').forEach((button) => button.classList.toggle('selected', button.dataset.stat === _lbStat));
   document.getElementById('lb-about').textContent = LB_STATS[_lbStat].about;
@@ -200,8 +201,7 @@ async function _lbFromServer(stat) {
   const r = await fetch(`${API_BASE}/daily/ranks?by=${stat}${user}`);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const { top, mine } = await r.json();
-  const rows = top.map((row) => ({ ...row, note: Friends.note(stat, row.detail) }));
-  return { rows, mine: mine && { ...mine, note: Friends.note(stat, mine.detail) } };
+  return { rows: top, mine };
 }
 
 /* ── RENDER ───────────────────────────────────────────────── */
@@ -322,7 +322,7 @@ function _frRender() {
   const add = '<button class="btn" onclick="Sound.click(); frAdd()"><svg class="ico"><use href="#i-add-friend"/></svg>Add a friend</button>';
 
   if (players.length === 1 && !before && !after) {
-    _frStart('Who knows more, you or your friends?', 'Add your friends to compare daily challenge scores, streaks, coins and trophies.', add);
+    _frStart('Who knows more, you or your friends?', 'Add your friends to compare coins, trophies and streaks.', add);
     return;
   }
   _lbShowStats(true);
