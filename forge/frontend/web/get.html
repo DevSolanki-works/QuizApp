@@ -49,6 +49,8 @@
       var from = (new URLSearchParams(location.search).get('from') || '').toLowerCase();
       if (/^[a-z0-9_-]{1,30}$/.test(from)) {
         android.href += '&referrer=' + encodeURIComponent('utm_source=' + from + '&utm_medium=social');
+        // Apple's own campaign link; the numbers show in App Store Connect > Analytics > Campaigns.
+        ios.href = 'https://apps.apple.com/app/apple-store/id6798197821?pt=129266666&ct=' + from + '&mt=8';
       }
 
       var isAndroid = /Android/i.test(navigator.userAgent);
