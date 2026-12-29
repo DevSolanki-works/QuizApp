@@ -81,6 +81,7 @@
        no-ops with zero error output. These are small local bundle files
        (not real network requests), so dropping `defer` costs nothing. -->
   <script src="app-update.js"></script>
+  <script src="consent.js"></script>
   <script src="admob.js"></script>
     <!-- Sign in with Apple wrapper — Guideline 4.8 -->
   <script src="appleauth.js"></script>
@@ -176,6 +177,17 @@
       </div>
       <button class="btn" onclick="_notifRequestPermission()">Allow notifications</button>
       <button class="btn-text" onclick="_notifModalDismiss(false)">Not now. I can turn them on in Settings</button>
+    </div>
+  </div>
+
+  <!-- AGE QUESTION, only where privacy law asks for consent (see consent.js).
+       Keep it neutral: both answers look the same, and neither is better. -->
+  <div id="age-modal" class="sheet-back" style="z-index:8100;">
+    <div class="sheet">
+      <h1>How old are you?</h1>
+      <p class="sheet-text">Privacy rules where you live depend on your age. Your answer stays on this device.</p>
+      <button class="btn" onclick="Sound.click(); Consent._answerAge('under16')">Under 16</button>
+      <button class="btn" onclick="Sound.click(); Consent._answerAge('16plus')">16 or older</button>
     </div>
   </div>
 
@@ -821,22 +833,24 @@ function isTutorialDone() {
 }
 
 /**
- * Tracking (iPhone only), then notifications, then the ad SDK, in that order
- * and once per launch. Waits for the splash to go, and on a new install for the
- * first game to be over: nothing pops up over someone's first minute.
+ * The privacy message (Europe and the UK), tracking (iPhone only), then
+ * notifications, then the ad SDK, in that order and once per launch. Waits for
+ * the splash to go, and on a new install for the first game to be over:
+ * nothing pops up over someone's first minute.
  */
 let _splashGone = false, _asked = false;
 async function askThenStartAds() {
   if (_asked || !_splashGone || State._inTutorial || State.currentScreen.startsWith('tutorial-')) return;
   _asked = true;
+  await Consent.check({ ask: true });
   // Tracking must be answered before any ad request (Apple), and before the
   // notification prompt can crowd it out.
-  if (typeof _maybeRunATTFlow === 'function') await _maybeRunATTFlow();
+  await _maybeRunATTFlow();
   if (isTutorialDone()) _maybeShowNotifPermission().catch(() => {});
-  // Ads preload themselves on first use if these run before admob.js is ready.
+  // show() catches up on its own if an ad was not loaded here.
   // RewardedInterstitial isn't preloaded: nothing shows it at the moment.
-  if (typeof RewardedAd !== 'undefined') RewardedAd.init().catch(() => {});
-  if (typeof Interstitial !== 'undefined') Interstitial._preload().catch(() => {});
+  await RewardedAd.init();
+  Interstitial._preload();
 }
 
 window.addEventListener('hashchange', () => {
@@ -1879,11 +1893,12 @@ function waitForSupabase(timeoutMs = 3000) {
     // server can take a while to wake up, and the prompts below don't need it.
     Invite.init();
 
+    // Not awaited: a slow answer from Google must not hold up the profile sync.
     _splashGone = true;
-    await askThenStartAds();
-
-    // Analytics — fire-and-forget init. Config lives in capacitor.config.json.
-    if (typeof Analytics !== 'undefined') Analytics.init().catch(() => {});
+    askThenStartAds();
+    // A new player is only asked after the first game. Where nobody has to be
+    // asked, this lets analytics cover that game too.
+    if (!_asked) Consent.check();
 
     // In-app update check — fire-and-forget for flexible updates (won't
     // block boot). Immediate/critical updates will show their own native

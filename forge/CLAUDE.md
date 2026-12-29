@@ -70,6 +70,15 @@ Wrappers live in `frontend/app/admob.js`, all via `@capacitor-community/admob`:
 - **Keep `@capacitor-community/admob` at exactly 8.2.1** unless there is a reason to move. It pins Google's iPhone SDK to 13.11.0, the version adapter 4.21.0.0 was built with. From 8.3 on it adds a third-party native package (`webview-native-ui`) we have no use for, and 9.x needs Capacitor 9.
 - Since 8.1 the plugin keeps one ad per ad unit and drops it when the ad closes. **Load the next ad after the close event, never while one is on screen,** or every second ad fails.
 
+### Privacy message for Europe, the UK and Switzerland (`frontend/app/consent.js`)
+
+- Google's User Messaging Platform (inside the AdMob plugin) decides by location who is asked. **No ad request and no analytics before `Consent.canRequestAds`.** Collection is off by default in `AndroidManifest.xml` and `Info.plist`; only `consent.js` turns it on.
+- Players there first say whether they are 16 (the highest consent age in those countries). Under 16: no form, ads tagged `tagForUnderAgeOfConsent`, no analytics, no Apple tracking prompt. The answer never leaves the device. It is asked inside `askThenStartAds()`, so a new player sees it only after the first game.
+- The form itself lives in **AdMob > Privacy & messaging > European regulations**. **It must stay published:** without it Google answers every player worldwide with an error and no ads load. Every ad partner added to mediation must also be added to that message.
+- Consent mode has to be on in that message (advertising and analytics purposes), or a refusal does not reach Firebase Analytics.
+- Settings shows "Privacy choices" only to players who were asked. The user ID is not sent to analytics for them.
+- To test: a phone with a VPN set to the UK, after clearing the app's data.
+
 ### Current Ad Triggers, By Mode — FINAL architecture (tap-driven only, no background timers)
 
 **Solo Mode (Quick Pick AND Custom Topic — both, per current spec):**
@@ -110,7 +119,7 @@ Wrapper: `frontend/app/analytics.js`, via `@capacitor-firebase/analytics`. Metho
 - `game_completed` (play_mode, score, total_questions, is_quick_pick).
 - `game_abandoned` (play_mode, question_index) — fires on Leave Game. Best available drop-off signal.
 - `ad_reward_granted` (trigger, amount) — wired on all rewarded-ad success paths: `entry_fee_recovery`, `double_winnings`, `solo_double_coins`, `streak_rescue`, `shop_watch_for_ticket`.
-- `Analytics.identify(userId)` on sign-in, `Analytics.reset()` on sign-out.
+- `Analytics.identify(userId)` on sign-in (not where the privacy message applies), `Analytics.reset()` on sign-out.
 
 ### Crash reports — Firebase Crashlytics (free on the Spark plan)
 
