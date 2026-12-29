@@ -110,6 +110,7 @@ from app.services.quick_picks import (
     is_quick_pick_topic,
     get_quick_pick_questions,
     question_id,
+    seen_by_all,
 )
 from app.services.duels import (
     DUEL_BOT_WIN_COINS,
@@ -1052,7 +1053,8 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
         # zero AI cost, and both players provably get identical questions.
         # An earlier game brings its own, and has no answers for a tiebreaker.
         combined = room.duel_saved.questions if room.duel_saved else get_quick_pick_questions(
-            room.topic, DUEL_QUESTION_COUNT + DUEL_RESERVE_QUESTIONS
+            room.topic, DUEL_QUESTION_COUNT + DUEL_RESERVE_QUESTIONS,
+            seen=seen_by_all(room.topic, list(room.duel_seen.values())),
         )
         room.questions     = combined[:DUEL_QUESTION_COUNT]
         room.duel_reserves = combined[DUEL_QUESTION_COUNT:]
@@ -2035,6 +2037,7 @@ async def websocket_endpoint(
                 if player_name in room.duel_picks:
                     continue
                 room.duel_picks[player_name] = picked
+                room.duel_seen[player_name] = validate_seen(msg.get("seen"))
 
                 # The practice bot picks the moment the human does.
                 if room.duel_is_bot and room.duel_bot_name not in room.duel_picks:

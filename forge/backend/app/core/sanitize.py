@@ -149,7 +149,7 @@ def validate_seen(raw: object) -> list[str]:
     """The question ids an app says it has shown, oldest first. Anything odd is dropped."""
     if not isinstance(raw, list):
         return []
-    return [i for i in raw[-400:] if isinstance(i, str) and len(i) == 8]
+    return [i for i in raw[-1200:] if isinstance(i, str) and len(i) == 8]
 
 
 def validate_time_ms(raw: object, time_limit_ms: int) -> int:

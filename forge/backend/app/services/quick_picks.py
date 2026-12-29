@@ -232,6 +232,19 @@ def get_quick_pick_questions(
         return [_shuffled(row) for row in selected]
 
 
+def seen_by_all(topic: str, lists: list[list[str]]) -> list[str]:
+    """
+    What the players of a duel have seen of this deck lately, as `seen` for
+    get_quick_pick_questions(). Each adds at most a third of the deck, so a
+    made-up list can't narrow a duel down to questions its sender knows.
+    """
+    bank = _load_bank()
+    # General Knowledge has none of its own, see get_quick_pick_questions().
+    rows = bank.get(topic) or [row for topic_rows in bank.values() for row in topic_rows]
+    ids = {question_id(row["question"]) for row in rows}
+    return [i for seen in lists for i in [i for i in seen if i in ids][-(len(ids) // 3):]]
+
+
 def questions_by_id(topic: str, ids: list[str]) -> list[Question] | None:
     """The questions with these ids (question_id), in that order, or None if any is gone."""
     bank = _load_bank()

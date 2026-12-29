@@ -7,6 +7,12 @@
   .volume { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 40px; background: none; outline: none; }
   .volume::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ink) var(--at, 100%), var(--soft-edge) var(--at, 100%)); }
   .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); }
+  .moods { display: flex; gap: 10px; }
+  .moods button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 4px 10px; border-radius: 18px; background: var(--soft); border: 2px solid transparent; font-weight: 700; }
+  .moods button[aria-pressed="true"] { border-color: var(--blue); }
+  #feedback-text { display: block; width: 100%; height: 112px; padding: 14px 16px; resize: none; border-radius: 18px; background: var(--soft); border: 2px solid transparent; outline: none; font: 500 16px/1.4 var(--font); color: inherit; touch-action: pan-y; }
+  #feedback-text:focus { border-color: var(--blue); }
+  #feedback-text::placeholder { color: var(--muted); }
   #settings-vol-val { width: 44px; text-align: right; font-weight: 700; }
 </style>
 
@@ -46,6 +52,7 @@
       <h2>Help</h2>
       <div class="list">
       <button onclick="Sound.click(); goTo('how-to-play')"><svg class="ico c-ticket"><use href="#i-help"/></svg><b class="grow">How to play</b><svg class="ico go"><use href="#i-next"/></svg></button>
+      <button onclick="feedbackOpen()"><svg class="ico c-coin"><use href="#i-mail"/></svg><b class="grow">Send feedback</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button onclick="settingsOpenLink('privacy')"><svg class="ico c-green"><use href="#i-shield"/></svg><b class="grow">Privacy policy</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button id="settings-privacy-choices" onclick="settingsPrivacyChoices()" style="display:none"><svg class="ico c-green"><use href="#i-lock"/></svg><b class="grow">Privacy choices</b><svg class="ico go"><use href="#i-next"/></svg></button>
       <button onclick="settingsOpenLink('terms')"><svg class="ico c-purple"><use href="#i-file"/></svg><b class="grow">Terms of service</b><svg class="ico go"><use href="#i-next"/></svg></button>
@@ -54,6 +61,18 @@
     </section>
   </div></div>
   <nav class="tabbar"></nav>
+</div>
+
+<!-- FEEDBACK -->
+<div class="sheet-back" id="feedback-modal" onclick="settingsCloseSheet(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <h1>How do you like Forge?</h1>
+    <div class="moods" id="feedback-moods"></div>
+    <textarea id="feedback-text" maxlength="500" placeholder="What should we add or fix?" aria-label="What should we add or fix? You can leave this empty"></textarea>
+    <p class="sheet-text small">We don't see who sent it and can't reply. Leave out names, phone numbers and emails.</p>
+    <button class="btn" id="feedback-send" onclick="feedbackSend()">Send</button>
+    <button class="btn-text" onclick="settingsCloseSheet()">Cancel</button>
+  </div>
 </div>
 
 <!-- CLEAR DATA -->
@@ -230,6 +249,58 @@ function settingsCloseSheet() {
 
 function _settingsHideSheets() {
   document.querySelectorAll('#screen-settings .sheet-back').forEach(el => { el.style.display = 'none'; });
+}
+
+/* ── FEEDBACK ─────────────────────────────────────────────── */
+
+const FEEDBACK_KEY = 'forge_feedback_at';  // when this device last sent some
+const FEEDBACK_EVERY_MS = 24 * 60 * 60 * 1000;
+const FEEDBACK_MOODS = [['love', 'Love it', 'green', 'grin'], ['okay', "It's okay", 'yellow', 'think'], ['bad', 'Not for me', 'red', 'sad']];
+let _feedbackMood = '';
+
+function feedbackOpen() {
+  Sound.click();
+  const since = Date.now() - (Number(localStorage.getItem(FEEDBACK_KEY)) || 0);
+  if (since >= 0 && since < FEEDBACK_EVERY_MS) {
+    Toast.info('Thanks, we got your feedback. You can send more tomorrow.');
+    return;
+  }
+  _feedbackPick('');
+  document.getElementById('feedback-modal').style.display = 'flex';
+}
+
+function feedbackMood(mood) {
+  Sound.click();
+  _feedbackPick(mood);
+}
+
+function _feedbackPick(mood) {
+  _feedbackMood = mood;
+  document.getElementById('feedback-moods').innerHTML = FEEDBACK_MOODS.map(([id, label, color, face]) =>
+    `<button aria-pressed="${id === mood}" onclick="feedbackMood('${id}')">${Art.block(color, face, 52)}${label}</button>`).join('');
+  document.getElementById('feedback-send').disabled = !mood;
+}
+
+async function feedbackSend() {
+  Sound.click();
+  const btn = document.getElementById('feedback-send');
+  const text = document.getElementById('feedback-text');
+  const mood = _feedbackMood;
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  try {
+    await API.sendFeedback(mood, text.value);
+    localStorage.setItem(FEEDBACK_KEY, Date.now());
+    text.value = '';
+    _settingsHideSheets();
+    Toast.success('Sent. Thanks for helping us make Forge better!');
+    Analytics.track('feedback_sent', { kind: mood });
+  } catch (e) {
+    // The sheet stays open, so nothing they wrote is lost
+    Toast.error(e.status === 429 ? 'Too many messages right now. Please try again tomorrow.' : "Your feedback wasn't sent. Check your internet and try again.");
+  }
+  btn.disabled = !_feedbackMood;
+  btn.textContent = 'Send';
 }
 
 /* ── CLEAR DATA ───────────────────────────────────────────── */

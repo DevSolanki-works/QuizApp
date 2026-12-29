@@ -869,6 +869,7 @@ function lobbyStartTeam() {
   if (btn) { btn.textContent='Picking…'; btn.disabled=true; }
 
   Sound.gameStart();
+  Analytics.track('game_started', { play_mode: 'team', is_quick_pick: candidates.every(isQuickPickTopic), difficulty: State.mode || 'medium' });
 
   _runRandomizerSpin(candidates, () => {
     WS.send({ action:'start_game', mode: State.mode||'medium', play_mode:'team', seen: SeenQuestions.list() });

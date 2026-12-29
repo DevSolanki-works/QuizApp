@@ -1066,7 +1066,8 @@ async function _onGameOver(data) {
     // strings instead, which is Firebase's own recommended pattern.
     const isQuickPick = typeof isQuickPickTopic === 'function' ? isQuickPickTopic(State.topic || '') : false;
     Analytics.track('game_completed', {
-      play_mode: Daily.isOn() ? 'daily' : State.playMode,
+      play_mode: _trackedMode(),
+      difficulty: State.playMode === 'duel' ? 'duel' : State.mode || 'medium',
       score: myScore,
       total_questions: data.total_questions || State.totalQ,
       is_quick_pick: isQuickPick ? 'true' : 'false',
@@ -1126,9 +1127,14 @@ function leaveModalClose() {
   document.getElementById('leave-modal').style.display = 'none';
 }
 
+/** The mode as Google Analytics knows it. The first game and the daily one are solo games underneath. */
+function _trackedMode() {
+  return FirstGame.isOn() ? 'first_game' : Daily.isOn() ? 'daily' : State.playMode;
+}
+
 function leaveModalConfirm() {
   if (typeof Analytics !== 'undefined') {
-    Analytics.track('game_abandoned', { play_mode: Daily.isOn() ? 'daily' : State.playMode, question_index: _qIndex });
+    Analytics.track('game_abandoned', { play_mode: _trackedMode(), question_index: _qIndex });
   }
   leaveModalClose();
   _stopTimer();
