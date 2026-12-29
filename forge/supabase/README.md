@@ -20,6 +20,7 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `11_ranks.sql` | Ranks everyone by the daily challenge (today, this week, days in a row), and gives friends each other's streak, coins and trophies. | **Before** deploying the server that has `/daily/ranks`. Until then the deploy stops. |
 | `12_saved_duels.sql` | Keeps finished duels, so that a player who finds nobody waiting can play against someone's earlier game. | **Before** deploying the server with `SAVED_DUELS=true`. Until then the deploy stops. |
 | `13_known_answers.sql` | Gives the AI the answers of the saved questions too, so that it doesn't ask the same facts in new words. | Before or after deploying; both work. |
+| `14_question_levels.sql` | Gives each saved question a level (easy, medium, hard) and draws only the level asked for. Older questions count as medium. | After `13`, **before** deploying a server that sends `p_level`. Until then that server logs an error and AI writes every quiz. |
 
 `01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 

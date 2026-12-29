@@ -132,9 +132,9 @@ async def _call(function: str, timeout: float, **arguments: Any) -> Any:
         return response.json() if response.content else None
 
 
-async def draw(wording: str, players: list[str], count: int, topic: str | None = None) -> Draw:
+async def draw(wording: str, players: list[str], count: int, level: str, topic: str | None = None) -> Draw:
     """
-    Take up to `count` saved questions that none of these players has had.
+    Take up to `count` saved questions of this difficulty that none of these players has had.
 
     `topic` is the key the AI gave an unknown wording. Empty when the bank is
     off or can't be reached.
@@ -145,6 +145,7 @@ async def draw(wording: str, players: list[str], count: int, topic: str | None =
         found = await _call(
             "bank_draw", DRAW_TIMEOUT_SECONDS,
             p_wording=_wording(wording), p_players=players, p_count=count, p_topic=topic,
+            p_level=level,
         )
         return Draw(found["topic"], [Question(**q) for q in found["questions"]], found["known"])
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:

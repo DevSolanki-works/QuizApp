@@ -207,9 +207,9 @@
 
   <div class="page-foot lobby-foot">
     <div class="pick" id="difficulty-selector">
-      <button data-mode="easy"   onclick="lobbyPickDifficulty('easy')">Easy<small>30 sec</small></button>
-      <button data-mode="medium" onclick="lobbyPickDifficulty('medium')">Medium<small>20 sec</small></button>
-      <button data-mode="hard"   onclick="lobbyPickDifficulty('hard')">Hard<small>10 sec</small></button>
+      <button data-mode="easy"   onclick="lobbyPickDifficulty('easy')">Easy<small></small></button>
+      <button data-mode="medium" onclick="lobbyPickDifficulty('medium')">Medium<small></small></button>
+      <button data-mode="hard"   onclick="lobbyPickDifficulty('hard')">Hard<small></small></button>
     </div>
     <button class="card room-topic" id="room-topic" onclick="lobbyOpenPicker('room')"></button>
     <button class="btn" id="btn-start-classic" onclick="lobbyStartClassic()" disabled>Start game</button>
@@ -380,7 +380,7 @@ function onLobbyShow() {
     State.topic       = data.topic;
     State.playMode    = data.play_mode    || 'classic';
     State.mode        = data.mode         || 'medium';
-    State.timeLimitMs = data.time_limit_ms|| 20000;
+    State.timeLimitMs = data.time_limit_ms|| 30000;
     State.totalQ      = data.total_questions;
     State.phase       = 'question';
     if (data.teams)      State.teams     = data.teams;
@@ -577,6 +577,10 @@ function _applyModeUI() {
   // Rooms choose the difficulty together with the topic; Teams and solo on the page
   const difficulty = document.getElementById('difficulty-selector');
   difficulty.style.display = isHost ? '' : 'none';
+  // Solo pays more for harder questions, see solo_rewards() on the server
+  const about = isSolo && State.user ? { easy: 'up to 10 coins', medium: 'up to 15 coins', hard: 'up to 20 coins' }
+    : { easy: 'for everyone', medium: 'for fans', hard: 'for experts' };
+  difficulty.querySelectorAll('button').forEach(b => { b.querySelector('small').textContent = about[b.dataset.mode]; });
   if (!isSolo && !isTeam) document.getElementById('sheet-difficulty').appendChild(difficulty);
   else document.querySelector('.lobby-foot').prepend(difficulty);
 
@@ -592,7 +596,7 @@ function _applyModeUI() {
 
 /** The host's "what are we playing" row. */
 function _renderRoomTopic() {
-  const mode = { easy: 'Easy, 30 seconds', medium: 'Medium, 20 seconds', hard: 'Hard, 10 seconds' }[State.mode || 'medium'];
+  const mode = { easy: 'Easy questions', medium: 'Medium questions', hard: 'Hard questions' }[State.mode || 'medium'];
   document.getElementById('room-topic').innerHTML = _roomTopic
     ? `${Art.cover(_roomTopic)}<span class="grow"><b class="cut" style="display:block">${_escHtml(_roomTopic)}</b><span class="muted small">${mode}</span></span><b>Change</b>`
     : `${Art.block('purple', 'think', 42)}<b class="grow">Choose a topic</b><svg class="ico" style="font-size:20px"><use href="#i-next"/></svg>`;

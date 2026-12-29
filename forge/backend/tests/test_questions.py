@@ -12,6 +12,7 @@ import anthropic
 import httpx
 import pytest
 
+from app.core import state
 from app.core.sanitize import validate_topic
 from app.routers import websocket as ws
 from app.services import ai, quick_picks, tickets
@@ -113,9 +114,29 @@ def test_a_good_reply_is_not_paid_for_twice(claude):
     text = quiz()
     replies.append([text[i:i + 7] for i in range(0, len(text), 7)])  # lines arrive in pieces
     qs = write()
-    assert requests == ["TOPIC: Anything"]
+    assert requests == ["TOPIC: Anything\nDIFFICULTY: medium"]
     assert [q.options[q.correct_index] for q in qs] == [f"right{i}" for i in range(10)]
-    assert all(q.source == "haiku" for q in qs)
+    assert all(q.source == "haiku" and q.level == "medium" for q in qs)
+
+
+@pytest.mark.parametrize("topic", quick_picks.QUICK_PICK_TOPICS)
+@pytest.mark.parametrize("level", ["easy", "medium", "hard"])
+def test_a_free_deck_asks_only_questions_of_the_chosen_level(topic, level):
+    qs = quick_picks.get_quick_pick_questions(topic, level=level)
+    assert len({q.question for q in qs}) == 10 and {q.level for q in qs} == {level}
+    if topic != "General Knowledge":  # it mixes the others
+        rows = [row for row in quick_picks._load_bank()[topic] if row["level"] == level]
+        assert len(rows) >= 36  # fewer would soon repeat
+
+
+@pytest.mark.parametrize("mode", ["easy", "medium", "hard"])
+def test_every_question_gets_30_seconds_and_the_chosen_level(client, mode):
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana") as sock:
+        sock.send_json({"action": "start_game", "topic": "Movies", "mode": mode})
+        assert until(sock, "GAME_STARTING")["time_limit_ms"] == 30_000
+        assert until(sock, "QUESTION")["time_limit_ms"] == 30_000
+        assert {q.level for q in state.rooms[code].questions} == {mode}
 
 
 @pytest.mark.parametrize("ending", [

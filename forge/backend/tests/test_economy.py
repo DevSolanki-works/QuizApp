@@ -224,13 +224,14 @@ def test_powerup_is_spent_in_a_game(client):
 
 
 @pytest.mark.parametrize("right, mode, paid", [
-    (0, "easy", 0), (3, "easy", 3), (10, "medium", 10), (1, "hard", 1), (7, "hard", 10), (10, "hard", 15),
+    (0, "easy", 0), (3, "easy", 3), (10, "easy", 10),
+    (3, "medium", 4), (10, "medium", 15), (1, "hard", 2), (7, "hard", 14), (10, "hard", 20),
 ])
 def test_solo_pays_for_each_right_answer(right, mode, paid):
     assert profiles.solo_rewards(right, GameMode(mode)) == (paid, 0)
 
 
-def test_a_solo_game_on_hard_pays_half_as_many_again(client):
+def test_a_solo_game_on_hard_pays_double(client):
     before = profiles.get_profile("u1")["coins"]
     code = make_room(client, "Ana", "solo")
     with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as a:
@@ -240,5 +241,5 @@ def test_a_solo_game_on_hard_pays_half_as_many_again(client):
             room = state.rooms[code]
             a.send_json({"action": "answer", "choice": room.questions[room.current_q_index].correct_index, "time_ms": 1000})
         economy = until(a, "GAME_OVER")["economy"]
-    assert economy["Ana"]["coins_delta"] == 15
-    assert profiles.get_profile("u1")["coins"] == before + 15
+    assert economy["Ana"]["coins_delta"] == 20
+    assert profiles.get_profile("u1")["coins"] == before + 20

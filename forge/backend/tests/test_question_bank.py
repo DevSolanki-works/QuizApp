@@ -37,8 +37,8 @@ def stock(monkeypatch):
     stock = Stock()
     stock.wordings, stock.fresh, stock.saved, stock.draws = {}, [], [], []
 
-    async def draw(wording, players, count, topic=None):
-        stock.draws.append((wording, players, count, topic))
+    async def draw(wording, players, count, level, topic=None):
+        stock.draws.append((wording, players, count, level, topic))
         topic = topic or stock.wordings.get(wording)
         if not topic:
             return bank.Draw()
@@ -95,7 +95,7 @@ def test_a_new_wording_of_a_saved_topic_stops_the_ai(claude, stock):
     replies.append([NAME, RuntimeError("nothing after the name should be read")])
     live = run_quiz("ipl cricket league")
     assert all(q.question.startswith("Saved") for q in live.questions)
-    assert len(requests) == 1 and stock.draws[1] == ("ipl cricket league", ["u1"], 10, KEY)
+    assert len(requests) == 1 and stock.draws[1] == ("ipl cricket league", ["u1"], 10, "medium", KEY)
 
 
 def test_a_question_the_bank_just_supplied_is_not_asked_twice(claude, stock):
@@ -156,7 +156,7 @@ def test_different_facts_are_not_taken_for_repeats(a, b):
 def test_reworded_repeats_are_replaced(claude, stock, monkeypatch):
     requests, replies = claude
 
-    async def draw(wording, players, count, topic=None):
+    async def draw(wording, players, count, level, topic=None):
         return bank.Draw("mahabharata|english", [], FIRST)
 
     monkeypatch.setattr(bank, "draw", draw)
@@ -169,7 +169,7 @@ def test_reworded_repeats_are_replaced(claude, stock, monkeypatch):
 def test_a_topic_with_nothing_new_still_gives_a_quiz_but_saves_no_copies(claude, stock, monkeypatch):
     requests, replies = claude
 
-    async def draw(wording, players, count, topic=None):
+    async def draw(wording, players, count, level, topic=None):
         return bank.Draw("mahabharata|english", [], FIRST + SECOND[8:])
 
     monkeypatch.setattr(bank, "draw", draw)

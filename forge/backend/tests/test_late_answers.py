@@ -6,14 +6,20 @@ import pytest
 
 from app.core import state
 from app.routers import websocket as ws
-from tests.test_game_rooms import make_room, start, until
+from tests import test_game_rooms
+from tests.test_game_rooms import start, until
 
 
 @pytest.fixture(autouse=True)
 def _short_rounds(monkeypatch):
-    monkeypatch.setattr(ws, "time_limit_for_mode", lambda mode: 1000)
     monkeypatch.setattr(ws, "ROUND_GRACE_SECONDS", 0.3)
     monkeypatch.setattr(ws, "SLOW_NETWORK_SECONDS", 2)
+
+
+def make_room(*args):
+    code = test_game_rooms.make_room(*args)
+    state.rooms[code].time_limit_ms = 1000
+    return code
 
 
 def right_choice(code):

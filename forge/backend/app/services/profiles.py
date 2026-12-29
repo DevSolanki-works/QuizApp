@@ -32,7 +32,8 @@ INITIAL_TROPHIES = 50
 INITIAL_COINS = 200
 INITIAL_TICKETS = 3
 ROOM_ENTRY_FEE = 25
-SOLO_COINS_PER_CORRECT = 1
+# Solo, for a full game of ten right answers. Each right answer earns a tenth.
+SOLO_COINS = {GameMode.EASY: 10, GameMode.MEDIUM: 15, GameMode.HARD: 20}
 TUTORIAL_COINS = 20
 TUTORIAL_TICKETS = 1
 AD_BONUS_TTL_SECONDS = 3600
@@ -282,14 +283,11 @@ def claim_tutorial_reward(user_id: str) -> dict[str, Any]:
 
 
 def solo_rewards(correct_answers: int, mode: GameMode) -> tuple[float, int]:
-    """Solo Mode rewards: a coin for each right answer, half as many again on Hard.
+    """Solo Mode rewards: coins for each right answer, more for harder questions.
 
     Solo grants coins only. Trophies are a competitive rank earned/lost
     exclusively through Duel Mode matchmaking, so the trophy delta here is
     always zero (decided July 2026).
     """
 
-    coins_delta = correct_answers * SOLO_COINS_PER_CORRECT
-    if mode == GameMode.HARD:
-        coins_delta += correct_answers // 2  # whole coins only
-    return float(coins_delta), 0
+    return float(correct_answers * SOLO_COINS[mode] // 10), 0  # whole coins only

@@ -34,7 +34,6 @@ from app.services.saved_duels import SavedRival
 
 # ── Tunables ──────────────────────────────────────────────────────────────────
 
-DUEL_TIME_LIMIT_MS      = 15_000  # between Medium (20s) and Hard (10s) — deliberate
 DUEL_QUESTION_COUNT     = 10
 DUEL_RESERVE_QUESTIONS  = 3       # sudden-death pool drawn alongside the main set
 DUEL_SUDDEN_DEATH_MAX   = 3       # after this many tied extra questions → split pot
@@ -186,8 +185,7 @@ def create_duel_room(p1: QueueEntry, p2: QueueEntry) -> Room:
         host=p1.name,
         status=GameStatus.WAITING,
         play_mode=PlayMode.DUEL,
-        mode=GameMode.MEDIUM,          # difficulty label is irrelevant for duels
-        time_limit_ms=DUEL_TIME_LIMIT_MS,
+        mode=GameMode.MEDIUM,          # only a label: duels mix all difficulties
         locked=True,
         duel_topic_options=_duel_topic_options(),
     )
@@ -212,7 +210,6 @@ def create_bot_duel_room(entry: QueueEntry) -> Room:
         status=GameStatus.WAITING,
         play_mode=PlayMode.DUEL,
         mode=GameMode.MEDIUM,
-        time_limit_ms=DUEL_TIME_LIMIT_MS,
         locked=True,
         duel_is_bot=True,
         duel_bot_name=bot_name,
@@ -266,5 +263,5 @@ def bot_answer_choice(room: Room, correct_index: int) -> int:
 
 
 def bot_answer_delay_secs() -> float:
-    """A human-feeling answer delay within the 15-second duel timer."""
+    """A human-feeling answer delay within the question's time."""
     return random.uniform(3.0, 11.0)
