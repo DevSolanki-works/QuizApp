@@ -207,15 +207,14 @@ function _dcFriendRows() {
     <div class="standing ${row.you ? 'is-you' : ''}">
       <span class="place">${row.place}</span>${Art.avatar(row.name, 34)}
       <span class="name">${row.you ? 'You' : _escHtml(row.name)}</span>
-      <span class="small muted">${row.note}</span>
-      ${row.played ? `<span class="value">${row.score.toLocaleString()}</span>` : ''}
+      <span class="small muted">${row.value === null ? 'Not played yet' : row.note}</span>
+      ${row.value === null ? '' : `<span class="value">${row.value.toLocaleString()}</span>`}
     </div>`).join('')}</div>`;
 }
 
-async function dcAddFriends() {
+function dcAddFriends() {
   Sound.click();
-  await goTo('leaderboard');
-  if (_lbActiveTab !== 'friends') lbSwitchTab('friends');
+  Friends.add();
 }
 
 function _dcBoard(today) {

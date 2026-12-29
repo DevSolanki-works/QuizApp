@@ -7,7 +7,7 @@ import string
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Header
 from pydantic import BaseModel
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Literal, Optional, TypeVar
 
 from app.core import state
 from app.core.config import settings
@@ -176,12 +176,12 @@ async def get_room(code: str):
     }
 
 
-async def _daily(action: Callable[..., T], user_id: str | None) -> T:
+async def _daily(action: Callable[..., T], user_id: str | None, *args: str) -> T:
     """Run a daily challenge function for today, off the event loop."""
     if not settings.DAILY_CHALLENGE:
         raise HTTPException(status_code=404, detail="There is no daily challenge.")
     try:
-        return await asyncio.to_thread(action, daily.today(), user_id)
+        return await asyncio.to_thread(action, daily.today(), user_id, *args)
     except daily.DailyError as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -191,6 +191,12 @@ async def daily_challenge(background: BackgroundTasks, user_id: str | None = Non
     """Today's challenge: how long it lasts, who is leading, and this player's result."""
     background.add_task(daily.clear_ended_streaks)
     return await _daily(daily.standing, user_id)
+
+
+@router.get("/daily/ranks")
+async def daily_ranks(by: Literal["today", "week", "streak"], user_id: str | None = None):
+    """The best players on the daily challenge, and this player's own place."""
+    return await _daily(daily.ranks, user_id, by)
 
 
 @router.post("/daily/rescue-streak")

@@ -28,7 +28,7 @@
   #h-duel-waiting { position: absolute; top: -9px; right: -3px; padding: 3px 8px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; }
   #h-duel-waiting:empty { display: none; }
   .h-mode-duel   { --fill: var(--red);    --edge: var(--red-edge);    --on: #fff; }
-  .h-mode-team   { --fill: var(--pink);   --edge: var(--pink-edge);   --on: var(--ink); }
+  .h-mode-friend { --fill: var(--pink);   --edge: var(--pink-edge);   --on: var(--ink); }
   .h-mode-create { --fill: var(--green);  --edge: var(--green-edge);  --on: #fff; }
   .h-mode-join   { --fill: var(--yellow); --edge: var(--yellow-edge); --on: var(--ink); }
 
@@ -99,9 +99,9 @@
         <button class="btn h-any h-solo-card" onclick="hStartSolo('', true)">Or name any topic</button>
         <div class="h-play">
           <button class="press h-mode-card h-mode-duel" onclick="hEnterDuel()"><svg class="ico"><use href="#i-duel"/></svg>Duel<span id="h-duel-waiting"></span></button>
-          <button class="press h-mode-card h-mode-team" onclick="hCreateTeamRoom()"><svg class="ico"><use href="#i-team"/></svg>Teams</button>
           <button class="press h-mode-card h-mode-create" onclick="hCreateRoom()"><svg class="ico"><use href="#i-host"/></svg>Host</button>
           <button class="press h-mode-card h-mode-join" onclick="hJoinRoom()"><svg class="ico"><use href="#i-join"/></svg>Join</button>
+          <button class="press h-mode-card h-mode-friend" onclick="hAddFriend()"><svg class="ico"><use href="#i-add-friend"/></svg>Add friend</button>
         </div>
         <div class="h-once">
           <!-- Hidden until the server says there is a challenge today -->
@@ -215,7 +215,6 @@ const HOME_HIGHLIGHT_STEPS = [
   { sel: '#screen-home [data-tab="leaderboard"]', label: 'Ranks shows how you compare with the world.' },
   { sel: '#screen-home [data-tab="shop"]', label: 'Spend coins on tickets and power-ups in the Shop.' },
   { sel: '.h-mode-card.h-mode-create',    label: 'Host a room and invite your friends.' },
-  { sel: '.h-mode-card.h-mode-team',      label: 'Split into two teams and play each other.' },
   { sel: '.h-mode-card.h-mode-duel',      label: 'Duel one rival. The winner takes the coins.' },
   {
     sel: '.h-solo-card',
@@ -542,6 +541,7 @@ function hOpenSigninModal() {
 
 function hCloseSigninModal(e) {
   if (e && e.target !== document.getElementById('h-signin-modal')) return;
+  Friends.pendingAdd = false;
   _hDismissSigninModal();
 }
 
@@ -695,16 +695,9 @@ function hEnterDuel() {
   goTo('duel');
 }
 
-async function hCreateTeamRoom() {
+function hAddFriend() {
   Sound.click();
-  State._lobbyWantsTeams = true;
-  const name = ensurePlayerName();
-  try {
-    const data = await API.createRoom(name, 'classic');
-    _hSetRoomState(data, name, 'classic');
-    WS.connect(State.roomCode, State.playerName);
-    await goTo('lobby');
-  } catch (e) { console.error(e); Toast.error('Could not create room. Try again.'); }
+  Friends.add();
 }
 
 function _hSetRoomState(data, name, playMode) {

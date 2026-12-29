@@ -272,7 +272,6 @@ let _lobbyMode  = State.playMode || 'classic'; // 'classic' | 'team'
 let _isLocked   = false;  // Room lock state
 let _pickFor    = 'room'; // whose topic the picker sets: 'room' (classic and solo), 'A' or 'B'
 let _roomTopic  = '';     // the topic for classic and solo
-let _roomHint   = false;  // came in through Home's Teams button
 let _makingTimer = null;  // Team start: shows the writing screen if the start is slow
 let _pushTimer  = null;   // Debounce for set_team_info
 let _lobbyTutFinalCleanup = null;
@@ -332,9 +331,7 @@ function onLobbyShow() {
 
   _pickFor   = 'room';
   _roomTopic = State._lobbyTopic || '';
-  _roomHint  = !!State._lobbyWantsTeams;
   State._lobbyTopic = '';
-  State._lobbyWantsTeams = false;
 
   document.getElementById('lobby-code-box').textContent = State.roomCode || '';
   document.getElementById('lobby-tickets').innerHTML = isSolo && State.user
@@ -765,7 +762,7 @@ function _applyModeUI() {
   document.getElementById('toggle-team').classList.toggle('selected', isTeam);
   document.getElementById('lock-status').textContent = isTeam ? 'Each team picks a topic. One gets played.'
     : _isLocked ? 'Locked. Nobody else can join.'
-    : _roomHint ? "When everyone's here, tap Teams." : 'Friends can join with the code.';
+    : 'For Teams, wait until everyone is here.';
   document.getElementById('btn-lock-room').textContent = _isLocked ? 'Unlock' : 'Lock';
 
   _renderRoomTopic();

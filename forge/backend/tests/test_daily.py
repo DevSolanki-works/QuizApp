@@ -186,3 +186,11 @@ def test_a_streak_cannot_be_got_back_after_playing(client, monkeypatch):
 
 def test_getting_a_streak_back_needs_the_account(client):
     assert client.post("/daily/rescue-streak", json={"user_id": "ana"}).status_code == 401
+
+
+def test_ranks_know_only_three_kinds(client, monkeypatch):
+    monkeypatch.setattr(settings, "DAILY_CHALLENGE", True)
+    assert client.get("/daily/ranks", params={"by": "streak"}).json() == {"top": [], "mine": None}
+    assert client.get("/daily/ranks", params={"by": "coins"}).status_code == 422
+    monkeypatch.setattr(settings, "DAILY_CHALLENGE", False)
+    assert client.get("/daily/ranks", params={"by": "week"}).status_code == 404
