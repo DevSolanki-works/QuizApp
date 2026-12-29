@@ -66,9 +66,8 @@ const Invite = {
     Analytics.logEvent('invite_opened', { joined });
   },
 
-  /** Join a room as a guest. Says what went wrong, and returns false, if it can't. */
+  /** Join someone's room. Says what went wrong, and returns false, if it can't. */
   async join(code) {
-    const name = ensurePlayerName();
     let room;
     try {
       room = await API.getRoom(code);
@@ -79,6 +78,12 @@ const Invite = {
     }
     if (State.currentScreen === 'game') return false;  // they started one while we were waiting
     if (room.play_mode === 'solo') { Toast.error('Solo rooms are private.'); return false; }
+
+    let name = await roomPlayerName();
+    if (!name || State.currentScreen === 'game') return false;
+    // Two guests can pick the same nickname, and a room needs different ones.
+    const taken = room.connected || [];
+    if (!State.user) for (let n = 2, plain = name; taken.includes(name); n++) name = `${plain} ${n}`;
 
     State.playerName  = name;
     State.roomCode    = code;

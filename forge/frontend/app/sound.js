@@ -15,7 +15,8 @@ const LOOP_PAD = 0.5;
 
 /**
  * Loops for each place. Every game moves both places on to their next loop, in
- * a cycle, so Home sounds different after each one. `seconds` is the exact loop
+ * a cycle, so Home sounds different after each one. Opening the app always
+ * starts with the first loop, Dev's favourite. `seconds` is the exact loop
  * length make_music.py prints. The files are equally loud; `level` keeps them
  * well under the effects, and the game ones quieter still.
  */
@@ -33,8 +34,8 @@ const MUSIC = {
 };
 const MUSIC_FADE_S = 0.6;
 
-/** How many games have started, so the cycle carries on after a restart. */
-const MUSIC_TURN_KEY = 'forge_music_turn';
+/** Coming back after this long counts as opening the app again. */
+const REOPEN_AFTER_MS = 60000;
 
 /** Answers in a row that get the streak sound instead of the usual chime. */
 const STREAK_SOUND_AT = [3, 5];
@@ -66,9 +67,10 @@ const Sound = {
   _buffers    : {},     // name → AudioBuffer
   _place      : null,   // whose music should be playing: 'menu' | 'game' | null
   _playing    : null,   // { place, source, gain } that is playing
-  _turn       : 0,      // games started, see MUSIC_TURN_KEY
+  _turn       : 0,      // games started since the app was opened
   _music      : null,   // { name, buffer } last decoded loop
   _paused     : false,  // app in background
+  _pausedAt   : 0,
   _adShowing  : false,
   _spinTimers : [],
   sfxEnabled  : true,
@@ -91,7 +93,6 @@ const Sound = {
       if (s.volume != null) volume = s.volume / 100;
       this.sfxEnabled = s.sfx !== false;
       this.bgmEnabled = s.bgm !== false;
-      this._turn = parseInt(localStorage.getItem(MUSIC_TURN_KEY), 10) || 0;
     } catch (_) {}
     this.muted = volume === 0;
     this._masterGain = this._ctx.createGain();
@@ -172,16 +173,26 @@ const Sound = {
   /* ── App in background, ads ────────────────────────────── */
 
   suspend() {
+    if (!this._paused) this._pausedAt = Date.now();
     this._paused = true;
     this.stopSpin();
     this._ctx?.suspend().catch(() => {});
   },
 
   resume() {
+    if (this._paused && Date.now() - this._pausedAt >= REOPEN_AFTER_MS) this._restartCycle();
     this._paused = false;
     if (this._adShowing) return;
     if (this._unlocked) this._ctx.resume().catch(() => {});
     else this.autoStart(); // the app opened in the background
+  },
+
+  /** Back to the first loop, unless a game is on. */
+  _restartCycle() {
+    if (this._place === 'game' || !this._turn) return;
+    this._turn = 0;
+    this._fadeOutMusic();
+    this._syncMusic();
   },
 
   /** An ad has its own sound, and on iPhone it doesn't put the app in the background. */
@@ -315,10 +326,7 @@ const Sound = {
   stopBgMusic()    { this._setPlace(null); },
 
   startGameMusic() {
-    if (this._place !== 'game') {
-      this._turn += 1;
-      try { localStorage.setItem(MUSIC_TURN_KEY, String(this._turn)); } catch (_) {}
-    }
+    if (this._place !== 'game') this._turn += 1;
     this._setPlace('game');
   },
 

@@ -15,12 +15,17 @@
   .duel-state.active { display: flex; }
   #duel-state-intro, #duel-state-queue { padding-top: var(--top); }
 
-  .duel-cover { position: relative; height: 250px; border-radius: 22px; background: linear-gradient(105deg, var(--red) 49.8%, var(--blue) 50%); color: #fff; font: 800 36px/1.1 var(--font); letter-spacing: -1px; }
+  .duel-cover { position: relative; height: 190px; border-radius: 22px; background: linear-gradient(105deg, var(--red) 49.8%, var(--blue) 50%); color: #fff; font: 800 36px/1.1 var(--font); letter-spacing: -1px; }
   .duel-cover span { position: absolute; }
   .duel-cover .you { left: 20px; top: 16px; }
   .duel-cover .rival { right: 20px; bottom: 16px; }
-  .duel-cover .ico { position: absolute; inset: 0; margin: auto; font-size: 136px; color: var(--yellow); }
+  .duel-cover .ico { position: absolute; inset: 0; margin: auto; font-size: 116px; color: var(--yellow); }
   .duel-prize { font-size: 28px; margin: 20px 0 14px; }
+
+  #duel-online { display: none; gap: 12px; }
+  #duel-online.visible { display: flex; }
+  #duel-instead { gap: 12px; }
+  #duel-instead .btn { flex: 1; min-width: 0; font-size: 15px; padding-left: 8px; padding-right: 8px; }
 
   .duel-search { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; }
   .duel-search-blocks { display: flex; align-items: center; gap: 22px; margin-bottom: 22px; }
@@ -46,8 +51,8 @@
   .duel-status { gap: 12px; margin-top: 22px; font-weight: 700; font-size: 16px; }
 
   @media (max-height: 740px) and (max-width: 699px) {
-    .duel-cover { height: 170px; font-size: 29px; }
-    .duel-cover .ico { font-size: 100px; }
+    .duel-cover { height: 118px; font-size: 26px; }
+    .duel-cover .ico { font-size: 76px; }
     .duel-prize { font-size: 24px; margin: 14px 0 10px; }
     #duel-state-intro .list > * { min-height: 48px; }
     .duel-top { min-height: calc(210px + var(--top)); padding-top: calc(var(--top) + 14px); padding-bottom: 14px; }
@@ -88,7 +93,15 @@
       <div><svg class="ico c-purple"><use href="#i-duel"/></svg><b class="grow">If it's a tie</b><span class="muted">Sudden death</span></div>
     </div>
   </div>
-  <div class="page-foot"><button class="btn" onclick="duelFindOpponent()">Find a rival</button></div>
+  <div class="page-foot">
+    <!-- Hidden until the server says how many are here -->
+    <div class="row" id="duel-online"><span id="duel-online-face"></span><b id="duel-online-text"></b></div>
+    <button class="btn" onclick="duelFindOpponent()">Find a rival</button>
+    <div class="row" id="duel-instead">
+      <button class="btn btn-secondary" onclick="duelPractice()">Practice</button>
+      <button class="btn btn-secondary" onclick="duelInviteFriend()">Invite a friend</button>
+    </div>
+  </div>
 </div>
 
 <!-- 2 · QUEUE -->
@@ -130,6 +143,7 @@ let _duelSpinTimer = null;
 let _duelSeekTimer = null;   // changes the character on the queue screen
 let _duelMatch     = null;   // MATCH_FOUND payload
 let _duelPicked    = false;
+let _duelQueue     = null;   // the last QUEUE_STATUS
 
 function onDuelShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
@@ -144,7 +158,40 @@ function onDuelShow() {
     return;
   }
   _duelSetState('intro');
+  Online.refresh();
 }
+
+/* Who is here, so nobody pays attention to an empty queue */
+Online.onChange(({ online, waiting }) => {
+  document.getElementById('duel-online').classList.add('visible');
+  document.getElementById('duel-online-face').innerHTML = Art.block(waiting ? 'green' : 'blue', waiting ? 'grin' : online ? 'look' : 'think', 38);
+  document.getElementById('duel-online-text').textContent =
+    waiting ? `${waiting} player${waiting === 1 ? ' is' : 's are'} waiting for a rival`
+    : online ? `${online} other${online === 1 ? ' player' : 's'} online, but nobody is waiting for a duel yet`
+    : 'Nobody else is online right now';
+  _duelRenderQueue();
+});
+
+/** Under "Looking for a rival": who is waiting, or else who is around. */
+function _duelRenderQueue() {
+  if (!_duelQueue) return;
+  const others = Math.max(0, (_duelQueue.waiting || 1) - 1);
+  const online = Online.last?.online || 0;
+  document.getElementById('duel-queue-count').textContent =
+    others ? `${others} other player${others === 1 ? '' : 's'} waiting`
+    : _duelQueue.same_network ? 'Someone on your internet connection is waiting too, but a duel needs two different ones.'
+    : online ? `${online} other${online === 1 ? ' player' : 's'} online, but nobody is waiting for a duel yet`
+    : 'Nobody else is online right now';
+}
+
+function duelPractice() {
+  Sound.click();
+  if (!State.user?.id) { openSignIn(); return; }
+  _duelConnectQueue(true);
+}
+
+/** A room friends join by link: the lobby has the invite button. */
+function duelInviteFriend() { hCreateRoom(); }
 
 function _duelSetState(name) {
   document.querySelectorAll('.duel-state').forEach(el => el.classList.toggle('active', el.id === `duel-state-${name}`));
@@ -166,8 +213,9 @@ function duelFindOpponent() {
   _duelConnectQueue();
 }
 
-async function _duelConnectQueue() {
+async function _duelConnectQueue(practice = false) {
   _duelCleanupQueue();
+  _duelQueue = null;
   _duelMatch = null;  // a leftover match would hide a dropped queue connection
   _duelSetState('queue');
   _duelHideBotOffer();
@@ -186,18 +234,17 @@ async function _duelConnectQueue() {
   const url = `${WS_BASE}/ws/duel/queue`
     + `?user_id=${encodeURIComponent(userId)}`
     + `&name=${encodeURIComponent(name)}`
-    + `&ticket=${encodeURIComponent(ticket)}`;
+    + `&ticket=${encodeURIComponent(ticket)}`
+    + `&proto=${WS.PROTO}` + (practice ? '&practice=1' : '');
   _duelQueueWs = new WebSocket(url);
 
   _duelQueueWs.onmessage = (e) => {
     let msg; try { msg = JSON.parse(e.data); } catch { return; }
     const d = msg.data || {};
     if (msg.type === 'QUEUE_STATUS') {
-      const el = document.getElementById('duel-queue-count');
       const others = Math.max(0, (d.waiting || 1) - 1);
-      if (el) el.textContent = others > 0
-        ? `${others} other player${others === 1 ? '' : 's'} waiting`
-        : 'Nobody else is waiting yet';
+      _duelQueue = d;
+      _duelRenderQueue();
       // Empty queue → surface the bot offer fast instead of a fake wait.
       if (others === 0) _duelShowBotOfferSoon(2500);
       else _duelHideBotOffer();
@@ -222,7 +269,7 @@ async function _duelConnectQueue() {
   };
 
   // Fallback: even with waiters visible, offer the bot after 30s of no match.
-  _duelShowBotOfferSoon(30000, true);
+  if (!practice) _duelShowBotOfferSoon(30000, true);
 
   // Nudge the server to re-check for a match every few seconds — catches
   // pairs whose trophy windows widen over time.
@@ -250,7 +297,7 @@ function _duelShowBotOfferSoon(ms, longWait = false) {
   _duelBotTimer = setTimeout(() => {
     document.getElementById('duel-bot-offer-text').textContent = longWait
       ? 'Still searching. Want to warm up against the bot? It\'s free, and you get 5 coins if you win.'
-      : 'Nobody is here right now. Warm up against the bot: it\'s free, and you get 5 coins if you win.';
+      : 'No rival yet. Warm up against the bot: it\'s free, and you get 5 coins if you win.';
     document.getElementById('duel-bot-offer').classList.add('visible');
   }, ms);
 }

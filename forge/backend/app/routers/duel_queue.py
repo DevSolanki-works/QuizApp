@@ -10,6 +10,8 @@ Flow:
     normal /ws/{room_code}/{player_name} endpoint (game loop lives there).
   Client actions: {"action": "request_bot"} → practice room vs bot,
                   {"action": "cancel"}      → leave the queue.
+  ?practice=1 skips the queue and goes straight to a practice room.
+  POST /online tells an open app how many others are here and waiting.
 
 The queue is per-instance, same trust model as rooms — see duels.py.
 """
@@ -19,11 +21,12 @@ import json
 import logging
 import random
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
-from app.core.limiter import extract_real_ip_from_ws, is_rate_limited
+from app.core.limiter import extract_real_ip, extract_real_ip_from_ws, is_rate_limited
 from app.core.sanitize import sanitize_string, MAX_NAME_LEN
 from app.routers.websocket import expire_if_unused
+from app.services import online
 from app.services.duels import (
     QueueEntry,
     add_to_queue,
@@ -32,7 +35,6 @@ from app.services.duels import (
     duel_queue,
     find_match,
     get_h2h,
-    queue_size,
     remove_from_queue,
 )
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
@@ -51,11 +53,14 @@ async def _send(ws: WebSocket, msg_type: str, data: dict) -> None:
 
 
 async def _broadcast_queue_status() -> None:
-    """Push the live waiting count to everyone still in the queue."""
-    count = queue_size()
+    """Tell everyone still in the queue how many others they could meet."""
     for entry in list(duel_queue.values()):
+        rivals, same_network = online.rivals_waiting(entry.ip, entry.user_id)
         try:
-            await _send(entry.websocket, "QUEUE_STATUS", {"waiting": count})
+            # "waiting" includes the player: released apps subtract them again.
+            await _send(entry.websocket, "QUEUE_STATUS", {
+                "waiting": rivals + 1, "same_network": same_network,
+            })
         except Exception:
             remove_from_queue(entry.user_id)
 
@@ -92,12 +97,45 @@ async def _announce_match(a: QueueEntry, b: QueueEntry) -> bool:
     return True
 
 
+async def _start_practice(entry: QueueEntry) -> None:
+    """Open a practice room against the bot, and wait until the app moves there."""
+    room = create_bot_duel_room(entry)
+    expire_if_unused(room.code)
+    await _send(entry.websocket, "MATCH_FOUND", {
+        "room_code":         room.code,
+        "opponent_name":     room.duel_bot_name,
+        "opponent_trophies": max(0, entry.trophies + random.randint(-20, 20)),
+        "your_trophies":     entry.trophies,
+        "is_bot":            True,
+        "h2h_you":           0,
+        "h2h_them":          0,
+        "entry_fee":         0,
+    })
+    try:
+        await entry.websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+
+
+@router.post("/online")
+async def still_online(request: Request, id: str = Query(min_length=8, max_length=64)) -> dict:
+    """Count this app as open, and say who else is here and waiting for a duel."""
+    ip = extract_real_ip(request)
+    if is_rate_limited(ip, action="online"):
+        raise HTTPException(status_code=429, detail="Too many requests.")
+    online.seen(id)
+    rivals, _ = online.rivals_waiting(ip)
+    return {"online": online.others_online(id), "waiting": rivals}
+
+
 @router.websocket("/ws/duel/queue")
 async def duel_queue_endpoint(
     websocket: WebSocket,
     user_id: str = "",
     name: str = "",
     ticket: str | None = None,
+    proto: int = 1,
+    practice: bool = False,
 ) -> None:
     """Hold a matchmaking socket open until matched, cancelled, or disconnected."""
 
@@ -129,7 +167,7 @@ async def duel_queue_endpoint(
         await _send(websocket, "ERROR", {"message": str(exc)})
         await websocket.close()
         return
-    if profile["coins"] < ROOM_ENTRY_FEE:
+    if profile["coins"] < ROOM_ENTRY_FEE and not practice:
         await _send(websocket, "ERROR", {
             "message": f"You need {ROOM_ENTRY_FEE} coins to enter the Duel Arena.",
         })
@@ -138,8 +176,11 @@ async def duel_queue_endpoint(
 
     trophies = int(profile["trophies"])
     entry = QueueEntry(
-        name=clean_name, user_id=user_id, trophies=trophies, ip=ip, websocket=websocket
+        name=clean_name, user_id=user_id, trophies=trophies, ip=ip, websocket=websocket, proto=proto
     )
+    if practice:
+        await _start_practice(entry)
+        return
 
     # ── Instant-match attempt before queueing ─────────────────────────────────
     opponent = find_match(entry)
@@ -183,22 +224,7 @@ async def duel_queue_endpoint(
             if action == "request_bot":
                 remove_from_queue(user_id)
                 await _broadcast_queue_status()
-                room = create_bot_duel_room(entry)
-                expire_if_unused(room.code)
-                await _send(websocket, "MATCH_FOUND", {
-                    "room_code":         room.code,
-                    "opponent_name":     room.duel_bot_name,
-                    "opponent_trophies": max(0, trophies + random.randint(-20, 20)),
-                    "your_trophies":     trophies,
-                    "is_bot":            True,
-                    "h2h_you":           0,
-                    "h2h_them":          0,
-                    "entry_fee":         0,
-                })
-                try:
-                    await websocket.receive_text()
-                except WebSocketDisconnect:
-                    pass
+                await _start_practice(entry)
                 return
 
             if action == "retry_match":

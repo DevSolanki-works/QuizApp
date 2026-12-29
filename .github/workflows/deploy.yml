@@ -86,6 +86,16 @@ jobs:
             "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/friendships?select=id&limit=1" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
 
+      # And ranks: run forge/supabase/11_ranks.sql first.
+      - name: Check that the daily challenge ranks work
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/rpc/daily_ranks" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -d '{"p_day": "2027-01-01", "p_by": "streak"}'
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not
