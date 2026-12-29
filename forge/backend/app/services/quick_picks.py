@@ -224,6 +224,15 @@ def get_quick_pick_questions(topic: str, count: int = 10, seen: list[str] | None
         return [_shuffled(row) for row in selected]
 
 
+def questions_by_id(topic: str, ids: list[str]) -> list[Question] | None:
+    """The questions with these ids (question_id), in that order, or None if any is gone."""
+    bank = _load_bank()
+    # General Knowledge has none of its own, see get_quick_pick_questions().
+    rows = bank.get(topic) or [row for topic_rows in bank.values() for row in topic_rows]
+    found = {question_id(row["question"]): row for row in rows}
+    return [_shuffled(found[i]) for i in ids] if all(i in found for i in ids) else None
+
+
 def mixed_questions(count: int, avoid: set[str]) -> list[Question]:
     """
     Return questions spread evenly over every topic, leaving out those in `avoid`.

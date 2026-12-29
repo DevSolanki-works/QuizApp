@@ -1,7 +1,8 @@
 <!--
   DUEL — find a rival, meet them, agree on a topic. States, set by _duelSetState():
     1. intro   what a duel is, and "Find a rival" (takes the entry fee)
-    2. queue   searching, how many are waiting, cancel, practice-bot offer
+    2. queue   searching, how many are waiting, cancel, and after a moment alone the
+               offer of a player's earlier game (SAVED_RIVAL) or the practice bot
     3. match   both players on top; below, the three topics once the server sends them
   The game itself is in game.html, the result in results.html (which also owns
   the rematch). This screen owns two WebSockets up to GAME_STARTING:
@@ -35,6 +36,7 @@
   #duel-bot-offer { display: none; flex-direction: column; gap: 12px; }
   #duel-bot-offer.visible { display: flex; animation: fade-up 0.35s ease both; }
   #duel-bot-offer .row { gap: 14px; text-align: left; }
+  #duel-bot-offer .btn-secondary { background: #fff; }  /* the card has the button's own grey */
 
   .duel-top { flex-shrink: 0; min-height: calc(316px + var(--top)); padding: calc(var(--top) + 24px) 24px 24px; background: linear-gradient(105deg, var(--red) 49.8%, var(--blue) 50%); color: #fff; display: flex; gap: 30px; }
   .duel-top > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
@@ -114,7 +116,8 @@
     </div>
     <div class="card" id="duel-bot-offer">
       <div class="row"><span id="duel-bot-face"></span><p id="duel-bot-offer-text"></p></div>
-      <button class="btn" onclick="duelRequestBot()">Practice with the bot</button>
+      <button class="btn" id="duel-saved-btn" onclick="duelRequestSaved()">Play their earlier game</button>
+      <button class="btn" id="duel-bot-btn" onclick="duelRequestBot()">Practice with the bot</button>
     </div>
   </div>
   <div class="page-foot"><button class="btn btn-secondary" onclick="duelCancelQueue()">Cancel</button></div>
@@ -144,6 +147,8 @@ let _duelSeekTimer = null;   // changes the character on the queue screen
 let _duelMatch     = null;   // MATCH_FOUND payload
 let _duelPicked    = false;
 let _duelQueue     = null;   // the last QUEUE_STATUS
+let _duelSaved     = null;   // SAVED_RIVAL: { name, topic, correct, days } of an earlier game
+let _duelLongWait  = false;  // the offer came because others are here but none fits
 
 function onDuelShow() {
   if (Sound.bgmEnabled) Sound.startBgMusic();
@@ -216,12 +221,12 @@ function duelFindOpponent() {
 async function _duelConnectQueue(practice = false) {
   _duelCleanupQueue();
   _duelQueue = null;
+  _duelSaved = null;
   _duelMatch = null;  // a leftover match would hide a dropped queue connection
   _duelSetState('queue');
   _duelHideBotOffer();
   document.getElementById('duel-queue-count').textContent = 'Connecting…';
   document.getElementById('duel-seeker').innerHTML = Art.avatar(State.user?.name, 96, 'think');
-  document.getElementById('duel-bot-face').innerHTML = Art.block('blue', 'look', 48);
   _duelSeek();
   const name = State.user?.name || State.playerName || 'Player';
   State.playerName = name;
@@ -248,6 +253,9 @@ async function _duelConnectQueue(practice = false) {
       // Empty queue → surface the bot offer fast instead of a fake wait.
       if (others === 0) _duelShowBotOfferSoon(2500);
       else _duelHideBotOffer();
+    } else if (msg.type === 'SAVED_RIVAL') {
+      _duelSaved = d;
+      _duelRenderOffer();
     } else if (msg.type === 'MATCH_FOUND') {
       _duelOnMatchFound(d);
     } else if (msg.type === 'ERROR') {
@@ -295,11 +303,21 @@ function _duelSeek() {
 function _duelShowBotOfferSoon(ms, longWait = false) {
   if (_duelBotTimer) clearTimeout(_duelBotTimer);
   _duelBotTimer = setTimeout(() => {
-    document.getElementById('duel-bot-offer-text').textContent = longWait
-      ? 'Still searching. Want to warm up against the bot? It\'s free, and you get 5 coins if you win.'
-      : 'No rival yet. Warm up against the bot: it\'s free, and you get 5 coins if you win.';
+    _duelLongWait = longWait;
+    _duelRenderOffer();
     document.getElementById('duel-bot-offer').classList.add('visible');
   }, ms);
+}
+
+/** What to do instead of waiting: a real player's earlier game if there is one, or the bot. */
+function _duelRenderOffer() {
+  const s = _duelSaved;
+  document.getElementById('duel-bot-face').innerHTML = s ? Art.avatar(s.name, 48, 'happy') : Art.block('blue', 'look', 48);
+  document.getElementById('duel-bot-offer-text').textContent = `${_duelLongWait ? 'Still searching.' : 'No rival yet.'} ` + (s
+    ? `Beat ${s.name}'s earlier game instead: ${s.correct} of 10 right in ${s.topic}. It's free, and you get 5 coins if you win.`
+    : "Warm up against the bot: it's free, and you get 5 coins if you win.");
+  document.getElementById('duel-saved-btn').style.display = s ? '' : 'none';
+  document.getElementById('duel-bot-btn').classList.toggle('btn-secondary', !!s);
 }
 
 function _duelHideBotOffer() {
@@ -307,11 +325,12 @@ function _duelHideBotOffer() {
   document.getElementById('duel-bot-offer')?.classList.remove('visible');
 }
 
-function duelRequestBot() {
+function duelRequestBot()   { _duelRequest('request_bot'); }
+function duelRequestSaved() { _duelRequest('request_saved'); }
+
+function _duelRequest(action) {
   Sound.click();
-  if (_duelQueueWs?.readyState === WebSocket.OPEN) {
-    _duelQueueWs.send(JSON.stringify({ action: 'request_bot' }));
-  }
+  if (_duelQueueWs?.readyState === WebSocket.OPEN) _duelQueueWs.send(JSON.stringify({ action }));
 }
 
 function duelCancelQueue() {
@@ -345,7 +364,7 @@ function _duelRenderTop(rematch = false) {
   };
   document.getElementById('duel-top').innerHTML =
     side(State.playerName || 'You', rematch ? State.user?.trophies : d.your_trophies, 'happy')
-    + side(State.duelOpponent || 'Rival', d.is_bot || rematch ? null : d.opponent_trophies, 'think');
+    + side(State.duelOpponent || 'Rival', (d.is_bot && !d.saved) || rematch ? null : d.opponent_trophies, 'think');
 }
 
 function _duelOnMatchFound(d) {
@@ -354,13 +373,19 @@ function _duelOnMatchFound(d) {
   Sound.gameStart();
 
   State.duelOpponent = d.opponent_name || '';
+  State.duelSaved = !!d.saved;  // an earlier game: nobody is there to react or play again
   _duelRenderTop();
   const you = d.h2h_you || 0, them = d.h2h_them || 0;
-  document.getElementById('duel-pick-title').textContent = 'Rival found';
+  const saved = d.saved;
+  const played = !saved?.days ? 'today' : saved.days === 1 ? 'yesterday' : `${saved.days} days ago`;
+  document.getElementById('duel-pick-title').textContent = saved ? `${d.opponent_name}'s earlier game` : 'Rival found';
   document.getElementById('duel-pick-note').textContent =
-    you + them > 0 ? `You've won ${you}, they've won ${them}.`
+    saved ? `Played ${played}. You get the same questions, and their answers come in as they gave them.`
+    : you + them > 0 ? `You've won ${you}, they've won ${them}.`
     : d.is_bot ? 'A practice match. No entry fee, no trophies.' : 'Your first duel against each other.';
-  document.getElementById('duel-topic-list').innerHTML = '';
+  const list = document.getElementById('duel-topic-list');
+  list.className = 'duel-topics';
+  list.innerHTML = saved ? `<button data-topic="${_escHtml(saved.topic)}" disabled>${Art.cover(saved.topic)}</button>` : '';
   document.getElementById('duel-pick-status').innerHTML = '';
   _duelSetState('match');
 
@@ -390,7 +415,7 @@ function _duelRegisterRoomHandlers() {
     State.mode   = d.mode;
     State.totalQ = d.total_questions || 10;
     if (typeof Analytics !== 'undefined') {
-      Analytics.track('game_started', { play_mode: 'duel', is_quick_pick: true, difficulty: 'duel' });
+      Analytics.track('game_started', { play_mode: 'duel', rival: State.duelSaved ? 'saved' : _duelMatch?.is_bot ? 'bot' : 'live', is_quick_pick: true, difficulty: 'duel' });
     }
   });
   WS.on('QUESTION', (d) => {

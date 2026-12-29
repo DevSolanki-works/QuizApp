@@ -159,6 +159,13 @@ class Room(BaseModel):
     duel_is_bot: bool = False            # practice match vs bot — no fees/trophies
     duel_bot_name: str = ""              # display name of the bot player, if any
     duel_bot_accuracy: float = 0.6       # per-match bot correctness probability
+    # The saved_duels.SavedRival being played against. It takes the bot's place,
+    # so duel_is_bot is set too: no fees, no trophies, one person in the room.
+    duel_saved: Optional[object] = Field(default=None, exclude=True)
+    duel_deck: str = ""  # names this set of questions, see supabase/12_saved_duels.sql
+    # What each person did, per question: { name → [(option, ms, points)] }.
+    duel_log: dict[str, list[tuple]] = Field(default_factory=dict)
+    answer_ms: dict[str, int] = Field(default_factory=dict)  # this question
     # Reserve bank questions consumed one at a time by sudden-death tiebreakers.
     duel_reserves: list[Question] = Field(default_factory=list)
     sudden_death_count: int = 0
