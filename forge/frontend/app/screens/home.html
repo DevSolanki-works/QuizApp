@@ -24,6 +24,7 @@
     font-weight: 700; font-size: 14px;
   }
   .h-mode-card .ico { font-size: 29px; }
+  @media (max-width: 350px) { .h-mode-card { font-size: 12px; } }
   .h-mode-duel { position: relative; }
   #h-duel-waiting { position: absolute; top: -9px; right: -3px; padding: 3px 8px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; }
   #h-duel-waiting:empty { display: none; }
@@ -99,8 +100,8 @@
         <button class="btn h-any h-solo-card" onclick="hStartSolo('', true)">Or name any topic</button>
         <div class="h-play">
           <button class="press h-mode-card h-mode-duel" onclick="hEnterDuel()"><svg class="ico"><use href="#i-duel"/></svg>Duel<span id="h-duel-waiting"></span></button>
-          <button class="press h-mode-card h-mode-create" onclick="hCreateRoom()"><svg class="ico"><use href="#i-host"/></svg>Host</button>
-          <button class="press h-mode-card h-mode-join" onclick="hJoinRoom()"><svg class="ico"><use href="#i-join"/></svg>Join</button>
+          <button class="press h-mode-card h-mode-create" onclick="hCreateRoom()"><svg class="ico"><use href="#i-host"/></svg>Host game</button>
+          <button class="press h-mode-card h-mode-join" onclick="hJoinRoom()"><svg class="ico"><use href="#i-join"/></svg>Join game</button>
           <button class="press h-mode-card h-mode-friend" onclick="hAddFriend()"><svg class="ico"><use href="#i-add-friend"/></svg>Add friend</button>
         </div>
         <div class="h-once">
@@ -123,7 +124,7 @@
 <div class="sheet-back" id="h-join-overlay" onclick="hJoinOverlayClose(event)">
   <div class="sheet has-block" onclick="event.stopPropagation()">
     <span class="on-edge" id="h-join-block"></span>
-    <h1>Join a room</h1>
+    <h1>Join a game</h1>
     <p class="sheet-text">Type the 4-character code from your friend.</p>
     <label class="h-code" id="h-code-boxes">
       <span></span><span></span><span></span><span></span>
@@ -132,7 +133,7 @@
         oninput="hJoinCodeInput()" onfocus="hJoinCodeInput()" onblur="hJoinCodeInput()"
         onkeydown="if(event.key==='Enter')hJoinRoomConfirm()" />
     </label>
-    <button class="btn" id="h-join-btn" onclick="hJoinRoomConfirm()">Join</button>
+    <button class="btn" id="h-join-btn" onclick="hJoinRoomConfirm()">Join game</button>
     <button class="btn-text" onclick="hJoinOverlayClose()">Cancel</button>
   </div>
 </div>
@@ -492,7 +493,7 @@ async function hJoinRoomConfirm() {
   try {
     if (await Invite.join(code)) hJoinOverlayClose();
   } finally {
-    if (btn) { btn.textContent = 'Join'; btn.disabled = false; }
+    if (btn) { btn.textContent = 'Join game'; btn.disabled = false; }
   }
 }
 
