@@ -1,0 +1,109 @@
+name: Games in a row (temporary)
+on:
+  push:
+    branches: [claude/project-thread-ykfkca]
+    paths: [.github/workflows/tmp-games.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt
+        working-directory: forge/backend
+      - working-directory: forge/backend
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: claude-haiku-5-5
+        run: |
+          cat > /tmp/known.json <<'KNOWN'
+          [
+          "Where was the great war of the Mahabharata fought? → Kurukshetra",
+          "Who acted as Arjuna's charioteer in the Mahabharata war? → Krishna",
+          "The Bhagavad Gita is spoken by Krishna to which warrior? → Arjuna",
+          "Who was the common wife of the five Pandava brothers? → Draupadi",
+          "Which uncle of the Kauravas cheated at the dice game against Yudhishthira? → Shakuni",
+          "For how many years were the Pandavas sent into exile after the dice game? → Thirteen",
+          "Who was Kunti's eldest son, raised by a charioteer and fighting for the Kauravas? → Karna",
+          "Which elder, sworn to celibacy, commanded the Kaurava army on the first days of the war? → Bhishma",
+          "Which guru trained both the Pandavas and the Kauravas in the martial arts? → Drona",
+          "Which Pandava brother vowed to drink Duhshasana's blood, and later kept that vow? → Bhima",
+          "Which Pandava was the eldest, born to Kunti and the god Dharma? → Yudhishthira",
+          "Who was the eldest of the hundred Kaurava brothers and their leader in the war? → Duryodhana",
+          "Which Pandava was named Crown Prince by Dhritarashtra after Pandu's death? → Yudhishthira",
+          "Which sage granted Kunti the mantra that let her call upon gods for sons? → Durvasa",
+          "Which sage, in the guise of a deer, cursed Pandu after being shot by an arrow? → Kindama",
+          "Who argued that the blind Dhritarashtra could not rightly rule, so Pandu got the throne? → Vidura",
+          "Which princess of Gandhara blindfolded herself for life to share her husband's blindness? → Gandhari",
+          "At whose swayamvara did Bhishma abduct princesses for his young half-brother Vichitravirya? → The King of Kashi's daughters' swayamvara",
+          "Which grand ceremony did Yudhishthira perform to be recognized as pre-eminent among kings? → Rajasuya yagna",
+          "What did Krishna do to save Draupadi when the Kauravas tried to disrobe her in court? → He made her dress endless",
+          "At whose court did the Pandavas spend their year in disguise? → Virata",
+          "What did the stray dog that travelled with the Pandavas reveal itself to be? → Yama",
+          "Which Pandava prince did the Bhagavad Gita's teaching in the field of Kurukshetra count among its listeners? → Arjuna",
+          "Which rebirth of Amba, who vowed revenge on Bhishma, caused his fall at Kurukshetra? → Shikhandi",
+          "Which god is traditionally said to have written down the Mahabharata to Vyasa's dictation? → Ganesha",
+          "Which sage fathered Dhritarashtra and Pandu through niyoga after Vichitravirya died? → Vyasa",
+          "Which half-brother of Dhritarashtra and Pandu was born to a maidservant of Vyasa? → Vidura",
+          "Which of the Kauravas was the only sister of the hundred Kaurava brothers? → Duhsala",
+          "Which of these warriors survived the eighteen-day Kurukshetra war on the Kaurava side? → Ashwatthama",
+          "Which of the Pandavas fell first on the climb toward heaven, due to pride in his archery? → Arjuna",
+          "Which twin Pandava brothers fell on the journey to heaven because they were vain about their looks? → Nakula and Sahadeva",
+          "What term does the Mahabharata use for a just war, one fought under strict moral rules? → Dharmayuddha",
+          "Which brother of Gandhari swore to avenge the Kurus after his sister blindfolded herself for life? → Shakuni",
+          "Whose argument that a blind man cannot protect his subjects kept Dhritarashtra from being crowned king? → Vidura",
+          "Which mother, having lost all her sons, cursed Krishna to watch his own family be destroyed? → Gandhari",
+          "What disguise was the sage Kindama wearing when Pandu's arrow struck him in the forest? → A deer",
+          "Who recited the Mahabharata to King Janamejaya, as the epic's frame story describes? → Vaisampayana",
+          "In which forest did the storyteller Ugrashrava Sauti recite the epic to a gathering of sages? → Naimisha Forest",
+          "Which age of humankind does the Mahabharata's ending mark the beginning of? → Kali Yuga",
+          "Whose death by snakebite led his son Janamejaya to stage a great snake sacrifice? → Parikshit",
+          "Which princess, reborn as a warrior, vowed revenge on Bhishma for wronging her? → Amba",
+          "Which uncle of the Kauravas, Gandhari's brother, swore revenge on the Kuru family? → Shakuni",
+          "Which sister of Krishna did Arjuna elope with and marry? → Subhadra",
+          "Why did Bhishma refuse to marry Amba after she returned to him? → His vow of celibacy",
+          "In which rebirth did Amba return to bring about Bhishma's fall at Kurukshetra? → As Shikhandi, son of King Drupada"
+          ]
+          KNOWN
+          cat > /tmp/g.py <<'PY'
+          import asyncio, re, sys, time, json
+          sys.path[:0] = [".", "scripts"]
+          import check_repeats as c
+          from app.models.quiz import Question
+          from app.services import ai, bank, sources
+          KNOWN = json.load(open("/tmp/known.json"))
+          real = sources.find
+          async def find(topic, covered):
+              t = time.monotonic(); text = await real(topic, covered)
+              print(f"  source {len(text)} letters, {time.monotonic() - t:.2f} s,", re.findall("^# .*", text, re.M), flush=True)
+              return text
+          sources.find = find
+          async def go():
+              c.count_spending()
+              for topic, level, n, known in [("Mahabharat", "hard", 4, KNOWN), ("Friends TV show", "medium", 3, []), ("bollywood", "easy", 2, [])]:
+                  had = bank.Covered(topic, known)
+                  for i in range(n):
+                      if c.spent + 0.15 > 0.95:
+                          print("Stopped: limit"); return
+                      print(f"\n## {topic} {level} {i + 1}", flush=True)
+                      t, first, before, qs = time.monotonic(), None, c.requests, []
+                      try:
+                          async for p in ai.write_questions(topic, had.lines, level):
+                              if isinstance(p, Question):
+                                  first = first or time.monotonic() - t
+                                  qs.append((p.question, p.options[p.correct_index]))
+                      except Exception as e:
+                          print(type(e).__name__, e)
+                      for q, a in qs:
+                          print("  ", "REPEAT" if had.has(q, a) else "", bank.Covered.line(q, a))
+                      for q, a in qs:
+                          had.add(q, a)
+                      print(f"  {len(qs)} questions, {c.requests - before} requests, first {first or 0:.1f} s, all {time.monotonic() - t:.1f} s, so far Rs {c.spent:.2f}", flush=True)
+          asyncio.run(go())
+
+          PY
+          python /tmp/g.py
