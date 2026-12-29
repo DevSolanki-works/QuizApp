@@ -137,6 +137,8 @@ def as_reply(lines):
 
 
 def test_the_same_facts_in_new_words_are_recognised():
+    friends = bank.Covered("Friends TV show", ["What does Chandler do for a living? → Statistical analysis"])
+    assert friends.has("What is Chandler's job in the show?", "Statistical analysis")
     covered = bank.Covered("Mahabharat", FIRST)
     assert [covered.has(*line.split(" → ")) for line in SECOND] == [True] * 8 + [False] * 2
 
@@ -144,6 +146,7 @@ def test_the_same_facts_in_new_words_are_recognised():
 @pytest.mark.parametrize("a, b", [
     ("What is the capital of France? → Paris", "What is the capital of Spain? → Madrid"),
     ("Who won the 2010 World Cup? → Spain", "Who won the 2014 World Cup? → Germany"),
+    ("Who is Arjuna's father? → Indra", "Which god sends the rain? → Indra"),
     ("Which planet has the Great Red Spot? → Jupiter", "Which planet has the most mass? → Jupiter"),
 ])
 def test_different_facts_are_not_taken_for_repeats(a, b):

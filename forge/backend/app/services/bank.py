@@ -65,7 +65,8 @@ class Covered:
 
     The AI is told not to repeat them, but on a small topic it still asked the
     same famous facts again. Two questions count as the same when they share
-    enough telling words: fewer when they have the same answer. The limits were
+    enough telling words: fewer when they have the same answer, and none when that
+    answer is more than one word. The limits were
     set on repeats from real games and on the ready-made questions. Calling two
     different questions the same costs one question; missing a repeat annoys a player.
     """
@@ -106,6 +107,8 @@ class Covered:
             # The same answer counts once, as the lower limit.
             same = result == other_result
             a, b = (words - given, other_words - given) if same else (words, other_words)
+            if same and len(given) > 1:
+                return True  # a name or phrase, such as "Central Perk", is asked for once
             limit = self.SAME_ANSWER if same else self.OTHER_ANSWER
             if len(a & b) >= max(2, limit * min(len(a), len(b))):
                 return True

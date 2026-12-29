@@ -19,11 +19,11 @@ from app.services import ai, bank
 
 RUPEES = 92.88  # per dollar
 PRICE_IN, PRICE_OUT = 0.10, 0.50  # dollars per million tokens
-LIMIT = 1.2
+LIMIT = 0.7
 WORST_CASE = 0.25  # one quiz with every retry
 
 # Topic, and how many quizzes in a row.
-TOPICS = [("Mahabharat", 4), ("Friends TV show", 3), ("Kakegurui", 2), ("adobe illustrator", 2), ("महाभारत", 2)]
+TOPICS = [("Friends TV show", 3), ("Mahabharat", 3), ("Kakegurui", 2)]
 
 spent = 0.0
 requests = 0

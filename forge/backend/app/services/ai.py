@@ -191,8 +191,10 @@ def quiz_request(topic: str, already_asked: list[str] | None = None) -> dict[str
         message += (
             "\n\nThe players have already had the questions below, each shown with its answer. They must get new ones. "
             "Asking about the same fact again is a repeat, even in other words or turned around. "
-            "The best-known facts are taken, so look at other people, events, places, objects and details of the "
-            "topic, but only where you are just as certain.\n" + "\n".join(already_asked)
+            "Move on to the next best-known things: other main people, events, places and objects that fans remember. "
+            "Not small details, which is where mistakes creep in. For every fact you must know exactly where it comes "
+            "from, such as the scene, chapter, match or year. If you don't, drop it and take another.\n"
+            + "\n".join(already_asked)
         )
     return {
         "model": settings.ANTHROPIC_MODEL,
