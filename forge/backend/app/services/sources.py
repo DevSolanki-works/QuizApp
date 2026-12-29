@@ -31,7 +31,7 @@ SHORTEST_PARAGRAPH = 120
 _SKIPPED = re.compile(
     r"references|notes|footnotes|citations|sources|bibliography|further reading|external links|see also|"
     r"reception|critical res|ratings|broadcast|distribution|home media|release|syndication|merchandise|"
-    r"translations|sales|remaster|awards and nom|box office|marketing|historiography|explanatory", re.I)
+    r"translations|sales|remaster|awards and nom|box office|marketing|^production|filming|casting|conception|historiography|explanatory", re.I)
 _HEADING = re.compile(r"^(==+)\s*(.*?)\s*==+$")
 
 
@@ -87,6 +87,8 @@ async def _extract(client: httpx.AsyncClient, title: str) -> tuple[str, str]:
 
 async def find(topic: str) -> str:
     """Return text about the topic, or "" when there is none in time."""
+    if not re.search("[a-z]", topic, re.I):
+        return ""  # the English Wikipedia finds the wrong pages for Hindi and other scripts
     try:
         async with asyncio.timeout(SECONDS), httpx.AsyncClient(headers={"User-Agent": settings.WIKIPEDIA_USER_AGENT}) as client:
             hits = [h["title"] for h in (await _query(client, list="search", srsearch=topic, srlimit=8))["search"]]

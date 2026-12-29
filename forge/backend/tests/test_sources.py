@@ -63,6 +63,11 @@ def test_without_a_page_there_is_no_text(wikipedia, found):
     assert find() == ""
 
 
+def test_other_scripts_are_not_looked_up(wikipedia):
+    wikipedia[0]["Pradeep Rawat (actor)"] = PAGE
+    assert find("महाभारत") == "" and not wikipedia[1]
+
+
 def test_the_ai_writes_from_the_text(claude, monkeypatch):  # noqa: F811
     async def find(topic):
         return f"# {topic}\nIts capital is Zed."
