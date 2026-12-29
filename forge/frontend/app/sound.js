@@ -146,7 +146,9 @@ const Sound = {
     this._firm = firm || (this._reviving && this._firm);
     if (this._reviving) return;
     this._reviving = true;
-    for (let i = 0; i < REVIVE_WAITS_MS.length && wanted(); i++) {
+    const state = this._ctx.state;
+    let i = 0;
+    for (; i < REVIVE_WAITS_MS.length && wanted(); i++) {
       if (this._firm && i === 1) this._ctx.suspend().catch(() => {});
       if (this._firm && i >= 2) this._replaceContext();
       const ctx = this._ctx;
@@ -156,6 +158,8 @@ const Sound = {
       if (ctx.state === 'running' && ctx.currentTime > before) break;
     }
     this._reviving = false;
+    // Seen on a real iPhone once and never in a simulator, so ask phones about it.
+    if (this._firm && i) window.CrashReports?.record(new Error(`Sound was ${state}, ${i} extra tries`), 'revive sound');
     if (wanted()) this._syncMusic(); // in case the music itself was lost
   },
 
