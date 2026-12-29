@@ -61,7 +61,8 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks", "12_saved_duels"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks", "12_saved_duels",
+                     "13_known_answers", "14_question_levels"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -221,11 +222,12 @@ def test_the_question_bank_remembers_who_had_what(db, monkeypatch):
     written = [Question(question=f"Q{i}?", options=["a", "b", "c", str(i)], correct_index=3, source="haiku") for i in range(10)]
 
     async def play():
-        assert (await bank.draw("IPL", ["ana"], 10)).topic is None
+        assert (await bank.draw("IPL", ["ana"], 10, "medium")).topic is None
         await bank.save("IPL", "ipl|english", written, ["ana", "a guest"])
-        assert (await bank.draw("ipl quiz", ["ana"], 10)).questions == []
+        assert (await bank.draw("ipl quiz", ["ana"], 10, "medium")).questions == []
         await reports.save_report(written[0], "IPL", 1)
-        ben = await bank.draw("ipl quiz", ["ben"], 10)
+        ben = await bank.draw("ipl quiz", ["ben"], 10, "medium")
+        assert (await bank.draw("ipl quiz", ["ben"], 10, "hard")).questions == []
         assert sorted(q.question for q in ben.questions) == [f"Q{i}?" for i in range(1, 10)]
         assert all(q.options[q.correct_index] == q.question[1:-1] and q.source == "haiku" for q in ben.questions)
         assert len(ben.known) == 10
