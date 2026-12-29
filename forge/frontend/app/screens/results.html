@@ -211,7 +211,15 @@ function _iWonThisGame() {
    New rule, deliberately simple: exactly ONE plain interstitial, on
    every "back to home" exit, for every mode and every topic type —
    UNLESS a rewarded ad already played on this screen (see _adOfferFor),
-   tracked by _adWatched. */
+   tracked by _adWatched. A new player's first games have none, so they get
+   to like Forge first (Dec 2026). */
+const GAMES_WITHOUT_ADS = 3;
+
+function _isNewHere() {
+  try { return Number(localStorage.getItem('forge_stat_played') || 0) <= GAMES_WITHOUT_ADS; }  // counts this game
+  catch (_) { return false; }
+}
+
 async function resultsBackToHome() {
   Sound.click();
   if (State.playMode === 'duel') {
@@ -219,7 +227,7 @@ async function resultsBackToHome() {
     // Leave before the ad, so the rival isn't kept waiting for a rematch.
     if (State.ws) { State.ws.close(); State.ws = null; }
   }
-  if (!_adWatched && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
+  if (!_adWatched && !_isNewHere() && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
     try {
       const shown = await Interstitial.show();
       if (shown && typeof Analytics !== 'undefined') {

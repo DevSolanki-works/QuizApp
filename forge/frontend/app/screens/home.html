@@ -191,6 +191,7 @@ function onHomeShow() {
   Friends.onHome();  // first, because a friend's link also keeps the daily reward away
   if (State._skipDailyRewardOnce) State._skipDailyRewardOnce = false;
   else checkAndShowDailyReward();
+  if (State.resultStats) askAboutFullName();  // back from a game
 }
 
 /* ── TOP BAR AND TABS ─────────────────────────────────────── */

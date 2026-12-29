@@ -179,17 +179,17 @@
     </div>
   </div>
 
-  <!-- A GUEST'S NAME — asked once, before their first room with friends -->
+  <!-- A NICKNAME — for a guest's first room, a new account, or a change of name. Filled by _askName() -->
   <div id="name-sheet" class="sheet-back" style="z-index:720;" onclick="nameSheetDone(false)">
     <div class="sheet has-block" onclick="event.stopPropagation()">
       <span class="on-edge" id="name-block"></span>
-      <h1>What should friends call you?</h1>
-      <p class="sheet-text">Everyone in your room sees this. A nickname is best.</p>
+      <h1 id="name-title"></h1>
+      <p class="sheet-text" id="name-text"></p>
       <label class="field"><svg class="ico"><use href="#i-pencil"/></svg>
         <input id="name-input" type="text" placeholder="Your nickname" aria-label="Your nickname" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
           oninput="nameSheetInput()" onkeydown="if(event.key==='Enter')nameSheetDone(true)" /></label>
       <button class="btn" id="name-save" onclick="nameSheetDone(true)">Save</button>
-      <button class="btn-text" onclick="nameSheetDone(false)">Cancel</button>
+      <button class="btn-text" id="name-cancel" onclick="nameSheetDone(false)"></button>
     </div>
   </div>
 
@@ -516,17 +516,19 @@ const Difficulty = {
   },
 };
 
-/* ── A GUEST'S NAME ───────────────────────────────────────
+/* ── NICKNAMES ────────────────────────────────────────────
    Friends in a room need to know who is who, so a guest picks a nickname
-   before their first one. Solo games never ask. Kept on this device. */
+   before their first one. Solo games never ask. Kept on this device.
+   Accounts keep theirs in the database, for everyone to see in Ranks and
+   duels, so it is never taken from Google or Apple: that is a real name. */
 const GUEST_NAME_KEY = 'forge_guest_name';
-const GUEST_NAME_MAX = 16;
+const NAME_MAX = 16;
 let _nameSheetResolve = null;
 
 /** As the server cleans it, or the app would no longer recognise its own player. */
 function _cleanName(text) {
   const plain = String(text || '').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim();
-  return [...plain].slice(0, GUEST_NAME_MAX).join('').trim();
+  return [...plain].slice(0, NAME_MAX).join('').trim();
 }
 
 function guestName() {
@@ -539,11 +541,103 @@ async function roomPlayerName() {
   return ensurePlayerName();
 }
 
-/** Show the nickname sheet. True once a name is saved. */
-function askGuestName() {
-  _nameSheetResolve?.(false);
+/** Ask a guest for their nickname. True once it is saved. */
+async function askGuestName() {
+  const name = await _askName({
+    title: 'What should friends call you?',
+    text: 'Everyone in your room sees this. A nickname is best.',
+    value: guestName(),
+  });
+  if (!name) return false;
+  try { localStorage.setItem(GUEST_NAME_KEY, name); } catch (_) {}
+  State.playerName = name;
+  return true;
+}
+
+/** Ask a signed-in player for a nickname and put it on their account. True once it is saved. */
+async function askAccountName(sheet) {
+  const id = State.user?.id;
+  const name = id && await _askName(sheet);
+  if (!name || State.user?.id !== id) return false;
+  try {
+    await lbRename(id, name);
+  } catch (e) {
+    console.error('[Name] Not saved:', e);
+    Toast.error("Your name wasn't saved. Check your internet and try again in Settings.");
+    return false;
+  }
+  State.user.name = State.playerName = name;
+  Session.save();
+  _nameChosen(id);
+  return true;
+}
+
+/** Name for a new account: the nickname they play under as a guest, or a made-up one. */
+function newAccountName() {
+  return guestName() || `Player${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+/** Someone who just made an account and has no nickname yet picks one. Skipping keeps the made-up name. */
+async function nameNewAccount() {
+  _nameChosen(State.user.id);
+  if (guestName()) return;
+  const signIn = document.getElementById('h-signin-modal');  // still open on Home
+  if (signIn) signIn.style.display = 'none';
+  await askAccountName({
+    title: 'Pick a nickname',
+    text: "Other players see it in Ranks, rooms and duels. Don't use your full name.",
+    cancel: 'Skip for now',
+  });
+}
+
+/**
+ * Accounts made before nicknames carry the full name from Google or Apple.
+ * Ask once whether strangers should go on seeing it. Home calls this after a game.
+ */
+const NAME_CHOSEN_KEY = 'forge_name_chosen';
+function _nameChosen(id) { try { localStorage.setItem(NAME_CHOSEN_KEY, id); } catch (_) {} }
+async function askAboutFullName() {
+  const user = State.user;
+  if (!user || !/\S\s+\S/.test(user.name || '')) return;
+  try {
+    if (localStorage.getItem(NAME_CHOSEN_KEY) === user.id) return;
+    const { data } = await _initSupabase().auth.getSession();
+    const known = data?.session?.user?.user_metadata;
+    // Apple gives the name to the app only, so there may be nothing to compare with
+    const full = known?.full_name || known?.name;
+    if (!known || (full && full !== user.name)) return;
+    if (State.user !== user || State.currentScreen !== 'home') return;
+    localStorage.setItem(NAME_CHOSEN_KEY, user.id);
+  } catch (_) { return; }  // nowhere to note the answer: don't ask after every game
+  const renamed = await askAccountName({
+    title: 'Switch to a nickname?',
+    text: `Strangers see "${user.name}" in Ranks and duels. You can change this later in Settings.`,
+    value: user.name.split(/\s+/)[0],
+    cancel: `Keep ${user.name}`,
+  });
+  if (renamed) Toast.success(`You're ${State.user.name} now.`);
+}
+
+/** Why a nickname can't be used, or ''. Everyone can read it, teenagers included. */
+function _nameProblem(name) {
+  if (/@|www\.|https?:|(\d[\s.-]*){7}/i.test(name)) return 'Leave out phone numbers, emails and links. Strangers can read this.';
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[013457@$!]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' }[c]));
+  const joined = plain.replace(/[^a-z]/g, '');
+  // Short words only count on their own, or Harshit, Ishita and Pornima couldn't use their names
+  const rude = /fuck|bitch|nigg(a|e)|faggot|hitler|asshole|pussy|chutiy|madarchod|behenchod|bhenchod|bhosd|gaandu/.test(joined)
+    || plain.split(/[^a-z]+/).some((word) => /^(sex|sexy|shit|shitty|whore|porno?|pornhub|cunt|dick|cock|cum|fag|slut|rape|rapist|nazi|anal|penis|vagina|boobs?|tits|nudes?|gandu|lund)$/.test(word));
+  return rude ? 'Pick a different name. Everyone can read this one.' : '';
+}
+
+/** Show the nickname sheet. Gives the name, or '' if they close it. */
+function _askName({ title, text, value = '', cancel = 'Cancel' }) {
+  _nameSheetResolve?.('');
+  document.getElementById('name-title').textContent = title;
+  document.getElementById('name-text').textContent = text;
+  document.getElementById('name-cancel').textContent = cancel;
   const input = document.getElementById('name-input');
-  input.value = guestName();
+  input.value = _cleanName(value);
   nameSheetInput();
   document.getElementById('name-sheet').style.display = 'flex';
   setTimeout(() => input.focus(), 100);
@@ -561,10 +655,11 @@ function nameSheetDone(save) {
   const name = _cleanName(input.value);
   if (save && !name) return;
   Sound.click();
-  if (save) { try { localStorage.setItem(GUEST_NAME_KEY, name); } catch (_) {} State.playerName = name; }
+  const problem = save && _nameProblem(name);
+  if (problem) { Toast.error(problem); return; }
   input.blur();
   document.getElementById('name-sheet').style.display = 'none';
-  _nameSheetResolve?.(save);
+  _nameSheetResolve?.(save ? name : '');
   _nameSheetResolve = null;
 }
 
@@ -575,10 +670,10 @@ function nameSheetDone(save) {
  * including the very first one.
  */
 function ensurePlayerName() {
-  if (!State.user && guestName()) {
-    State.playerName = guestName();
+  if (State.user?.name || (!State.user && guestName())) {
+    State.playerName = State.user?.name || guestName();
   } else if (!State.playerName) {
-    State.playerName = State.user?.name || `Guest${Math.floor(1000 + Math.random() * 9000)}`;
+    State.playerName = `Guest${Math.floor(1000 + Math.random() * 9000)}`;
   }
   return State.playerName;
 }
@@ -654,7 +749,8 @@ async function openSignIn() {
   hOpenSigninModal();
 }
 
-const TROPHY_RANKS = [[0, 'Rookie'], [20, 'Apprentice'], [50, 'Skilled'], [100, 'Expert'], [200, 'Champion'], [500, 'Grandmaster']];
+/** Everyone starts with 50 trophies, so Rookie has to reach past that. */
+const TROPHY_RANKS = [[0, 'Rookie'], [75, 'Apprentice'], [110, 'Skilled'], [150, 'Expert'], [200, 'Champion'], [500, 'Grandmaster']];
 
 /** A trophy count's rank as { label, from, next: { at, label } | null }. */
 function trophyRank(trophies) {
@@ -1461,7 +1557,7 @@ async function handleGoogleLogin(response) {
 
     const user = {
       id:      googleSub, // Google sub — matches every existing profiles.json / leaderboard row
-      name:    supaUser.user_metadata?.full_name || supaUser.user_metadata?.name || 'Player',
+      name:    '',  // from the leaderboard row below, never the real name Google gives us
       email:   supaUser.email || '',
       picture: supaUser.user_metadata?.picture || supaUser.user_metadata?.avatar_url || '',
       _credential:  authData.session.access_token,
@@ -1473,13 +1569,11 @@ async function handleGoogleLogin(response) {
     }
 
     let fresh = await lbFetchProfile(user.id);
+    let newName = '';
     if (!fresh) {
-      // Brand-new player — no starter economy exists client-side anymore
-      // (previously came from /auth/google's response; that endpoint is
-      // no longer part of this flow). Use the same starter values the
-      // backend's own _new_profile() applies, so a fresh Supabase row
-      // and a fresh backend profile agree from the very first game.
-      await lbUpsertPlayer(user.id, user.name || 'PLAYER', 200, 50);
+      // Brand-new player. The database sets the starting balances itself.
+      newName = newAccountName();
+      await lbCreatePlayer(user.id, newName);
       fresh = await lbFetchProfile(user.id);
       if (!fresh) {
         throw new Error('Supabase profile fetch failed after create');
@@ -1498,7 +1592,7 @@ async function handleGoogleLogin(response) {
     user.tickets_today = fresh.tickets_today;
     user.ad_tickets_used_today = fresh.ad_tickets_used_today;
     user.last_ticket_date = fresh.last_ticket_date || '';
-    if (fresh.display_name) user.name = fresh.display_name;
+    user.name = fresh.display_name || 'Player';
 
     State.user = user;
     State.playerName = user.name;
@@ -1509,6 +1603,7 @@ async function handleGoogleLogin(response) {
     const nameInput = document.getElementById('input-name');
     if (nameInput) nameInput.value = user.name;
     Session.save();
+    if (newName && user.name === newName) await nameNewAccount();
     if (typeof _initGoogleSignIn === 'function') _initGoogleSignIn();
     Toast.success(`Signed in as ${user.name}`);
   } catch (e) {
@@ -1533,7 +1628,7 @@ async function handleGoogleLogin(response) {
   if (typeof Push !== 'undefined') Push.initAndRegister().catch(() => {});
 }
 
-async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
+async function handleAppleLogin({ identityToken, rawNonce, email }) {
   try {
     const ready = await waitForSupabase();
     if (!ready || typeof _initSupabase !== 'function') {
@@ -1562,14 +1657,9 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
     // is not a reliable identity signal).
     const googleSub = `apple:${appleSub}`;
 
-    const displayName = fullName
-      || supaUser.user_metadata?.full_name
-      || supaUser.user_metadata?.name
-      || 'Player';
-
     const user = {
       id:      googleSub,
-      name:    displayName,
+      name:    '',  // from the leaderboard row below, never the real name Apple gives us
       email:   supaUser.email || email || '',
       picture: '',
       _credential:   authData.session.access_token,
@@ -1581,8 +1671,10 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
     }
 
     let fresh = await lbFetchProfile(user.id);
+    let newName = '';
     if (!fresh) {
-      await lbUpsertPlayer(user.id, user.name || 'PLAYER', 200, 50);
+      newName = newAccountName();
+      await lbCreatePlayer(user.id, newName);
       fresh = await lbFetchProfile(user.id);
       if (!fresh) {
         throw new Error('Supabase profile fetch failed after create');
@@ -1601,13 +1693,14 @@ async function handleAppleLogin({ identityToken, rawNonce, email, fullName }) {
     user.tickets_today            = fresh.tickets_today;
     user.ad_tickets_used_today    = fresh.ad_tickets_used_today;
     user.last_ticket_date         = fresh.last_ticket_date || '';
-    if (fresh.display_name) user.name = fresh.display_name;
+    user.name = fresh.display_name || 'Player';
 
     State.user = user;
     State.playerName = user.name;
     _watchSupabaseSession(db);
     if (typeof Analytics !== 'undefined') Analytics.identify(user.id).catch(() => {});
     Session.save();
+    if (newName && user.name === newName) await nameNewAccount();
     Toast.success(`Signed in as ${user.name}`);
   } catch (e) {
     console.error(e);
