@@ -196,6 +196,10 @@ def _to_question(item: dict[str, Any]) -> Question:
         raise ValueError("has an all/none of the above option")
     if re.search(rf"(?<!\w){re.escape(re.sub(r'^(the|an?) ', '', answer, flags=re.I))}(?!\w)", question, re.I):
         raise ValueError("gives its own answer away")
+    if len(answer.split()) > 1 and bank.repeats_words(answer, question) and not any(
+        bank.repeats_words(o, question) for o in wrong
+    ):
+        raise ValueError("gives its own answer away in other words")
     # Models favour the middle positions, so the server decides the order.
     random.shuffle(options)
     return Question(question=question, options=options, correct_index=options.index(answer))

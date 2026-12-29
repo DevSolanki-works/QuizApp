@@ -46,6 +46,12 @@ def normalise(text: str) -> str:
     return " ".join([w for w in words if w not in _FILLER] or words)
 
 
+def repeats_words(answer: str, question: str) -> bool:
+    """Whether every word of the answer is in the question: "Which sons of Drupada fell?" "Drupada's sons"."""
+    asked = {word.removesuffix("s") for word in normalise(question).split()}
+    return {word.removesuffix("s") for word in normalise(answer).split()} <= asked
+
+
 def topic_key(name: str, language: str) -> str:
     """The key a topic is saved under, from the name and language the AI gave it."""
     return f"{normalise(name)}|{normalise(language)}"

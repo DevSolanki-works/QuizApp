@@ -174,6 +174,7 @@ def test_unusable_lines_are_skipped(claude):
         '{"question": "Q?", "answer": "a", "wrong": ["b", "c"]}',
         '{"question": "Q?", "answer": "a", "wrong": ["A", "b", "c"]}',
         '{"question": "Which clan is Sasuke Uchiha from?", "answer": "The Uchiha", "wrong": ["b", "c", "d"]}',
+        '{"question": "Which sons of Drupada fell?", "answer": "Drupada\'s sons", "wrong": ["b", "c", "d"]}',
         '{"question": "Q?", "answer": "All of the above", "wrong": ["a", "b", "c"]}',
     ]
     replies.append(["\n".join(bad) + "\n" + quiz(0, 10).replace("}\n", "},\n") + "]\n```"])
