@@ -1,0 +1,89 @@
+# Temporary: proves on an iPhone simulator that sound files load. Removed before merging.
+name: tmp iOS ad check
+on:
+  push:
+    branches: [claude/project-thread-9rr3dk]
+    paths: [.github/workflows/tmp-ios-ad.yml]
+permissions:
+  contents: read
+jobs:
+  sound:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        run: |
+          xcodebuild -version
+          cd forge && npm install --ignore-scripts --no-audit --no-fund && npx cap sync ios
+          python3 - <<'PY'
+          p='ios/App/App/SceneDelegate.swift'; t=open(p).read()
+          t=t.replace("        window?.makeKeyAndVisible()\n","        window?.makeKeyAndVisible()\n        var seen = 0\n        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in\n            guard let root = self?.window?.rootViewController else { return }\n            guard let ad = root.presentedViewController else { seen = 0; return }\n            seen += 1\n            if seen == 1 { NSLog(\"PROBE native: presented \\(type(of: ad))\") }\n            if seen == 12 { NSLog(\"PROBE native: closing\"); root.dismiss(animated: true) }\n        }\n",1)
+          assert 'seen == 12' in t; open(p,'w').write(t)
+          PY
+          cd ios/App && (ruby -e 'require "xcodeproj"' 2>/dev/null || gem install xcodeproj --no-document) && ruby ../register_plist.rb
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath /tmp/b CODE_SIGNING_ALLOWED=NO build > /tmp/x.log 2>&1 || { grep -n "error:" /tmp/x.log | head; tail -40 /tmp/x.log; exit 1; }
+      - name: Open the app and ask it about its sounds
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          r=json.load(sys.stdin)['devices']
+          k=max((x for x in r if '.iOS-' in x and any('iPhone' in d['name'] for d in r[x])),key=lambda x:[int(n) for n in x.split('.iOS-')[1].split('-')][:2])
+          d=next(d for d in r[k] if 'iPhone' in d['name']); print(k,d['name'],file=sys.stderr); print(d['udid'])")
+          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" > /dev/null
+          APP=$(ls -d /tmp/b/Build/Products/Debug-iphonesimulator/App.app)
+          cat > /tmp/probe.js <<'JS'
+          ;setTimeout(async () => {
+            const say = (...a) => console.log('PROBE ' + a.join(' '));
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+            const t0 = Date.now();
+            const now = async l => {
+              const c = Sound._ctx, a = c.currentTime;
+              const an = c.createAnalyser(); an.fftSize = 32768; Sound._musicBus.connect(an);
+              await wait(900);
+              const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d);
+              say(((Date.now() - t0) / 1000).toFixed(1), l, 'state', c.state, 'moved', (c.currentTime - a).toFixed(2), 'peak', Math.max(...d.map(Math.abs)).toFixed(3), 'playing', Sound._playing && Sound._playing.place, 'place', Sound._place, 'paused', Sound._paused, 'ad', Sound._adShowing, 'hidden', document.hidden, Sound._ctx === c ? '' : 'NEW CONTEXT');
+            };
+            const ev = n => say(((Date.now() - t0) / 1000).toFixed(1), 'EVENT', n, Sound._ctx.state);
+            document.addEventListener('visibilitychange', () => ev('visibility ' + document.visibilityState));
+            document.addEventListener('pause', () => ev('pause')); document.addEventListener('resume', () => ev('resume'));
+            Sound._ctx.addEventListener('statechange', () => ev('statechange'));
+            const A = Capacitor.Plugins.AdMob;
+            for (const e of ['interstitialAdShowed', 'interstitialAdDismissed', 'interstitialAdFailedToShow', 'onRewardedVideoAdShowed', 'onRewardedVideoAdDismissed']) A.addListener(e, () => ev(e));
+            try {
+              await now('before');
+              await A.initialize({ initializeForTesting: true });
+              for (const kind of ['full-screen', 'reward', 'leaving results']) {
+                say('---', kind);
+                const reward = kind === 'reward';
+                if (reward) await A.prepareRewardVideoAd({ adId: 'ca-app-pub-3940256099942544/1712485313', isTesting: true });
+                else await A.prepareInterstitial({ adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true });
+                if (kind === 'leaving results') { Sound.startGameMusic(); await wait(1500); Sound.stopBgMusic(); await wait(300); }
+                reward ? A.showRewardVideoAd() : A.showInterstitial();
+                if (kind === 'leaving results') { await wait(300); Sound.startBgMusic(); }
+                await wait(6000); await now('during');
+                await wait(9000);
+                for (let i = 0; i < 6; i++) { await now('after'); await wait(1500); }
+                Sound.unlock(); await now('after a tap'); await wait(3000); await now('later');
+              }
+            } catch (e) { say('error', e.message || JSON.stringify(e)); }
+            say('END');
+          }, 12000);
+          JS
+          run() {
+            echo "=== $1"
+            cp "$2" "$APP/public/sound.js"; cat /tmp/probe.js >> "$APP/public/sound.js"
+            xcrun simctl uninstall "$DEVICE" com.devsolanki.forge || true
+            xcrun simctl install "$DEVICE" "$APP"
+            (xcrun simctl launch --console-pty "$DEVICE" com.devsolanki.forge > "/tmp/$3.log" 2>&1 &)
+            for i in $(seq 1 260); do sleep 1; grep -q "PROBE END" "/tmp/$3.log" && break; done
+            grep -a "PROBE\|Could not load\|FullScreenDelegate" "/tmp/$3.log" | head -150 || tail -40 "/tmp/$3.log"
+            xcrun simctl terminate "$DEVICE" com.devsolanki.forge || true
+          }
+          git show 5ae0fba:forge/frontend/app/sound.js > /tmp/old.js
+          run "before (as in 1.3.0 test version)" /tmp/old.js old
+          run "this branch" forge/frontend/app/sound.js fixed
