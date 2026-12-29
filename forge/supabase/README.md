@@ -21,6 +21,7 @@ SQL to paste into the Supabase SQL editor, in order. Nothing here runs by itself
 | `12_saved_duels.sql` | Keeps finished duels, so that a player who finds nobody waiting can play against someone's earlier game. | **Before** deploying the server with `SAVED_DUELS=true`. Until then the deploy stops. |
 | `13_known_answers.sql` | Gives the AI the answers of the saved questions too, so that it doesn't ask the same facts in new words. | Before or after deploying; both work. |
 | `14_question_levels.sql` | Gives each saved question a level (easy, medium, hard) and draws only the level asked for. Older questions count as medium. | After `13`, **before** deploying a server that sends `p_level`. Until then that server logs an error and AI writes every quiz. |
+| `15_feedback.sql` | Adds `feedback`, where the server saves what players send from Settings. | **Before** deploying the server that has `/feedback`. Until then the deploy stops. |
 
 `01_undo.sql`, `02_undo.sql` and `04_undo.sql` go back if something breaks.
 
@@ -49,6 +50,18 @@ select * from reported_questions;
 
 `source` is `bank` for Quick Picks (fix those in
 `backend/app/data/quick_picks_questions.json`) or the model that wrote it.
+
+## Feedback
+
+Open the table `feedback` in the Supabase table editor and sort by `created_at`,
+or run:
+
+```sql
+select * from feedback order by created_at desc;
+```
+
+It never says who wrote a message. The app sends one a day, and the server takes 10 a
+day from one network and 300 in all, and blanks out email addresses, links and phone numbers.
 
 ## Question bank
 

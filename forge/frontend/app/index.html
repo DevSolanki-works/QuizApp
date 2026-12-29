@@ -1090,6 +1090,16 @@ const API = {
     return r.json();
   },
 
+  /** Send what a player thinks of Forge. Works for guests too, and doesn't say who they are. */
+  async sendFeedback(mood, message) {
+    const r = await fetch(`${API_BASE}/feedback`, {
+      method  : 'POST',
+      headers : { 'Content-Type': 'application/json' },
+      body    : JSON.stringify({ mood, message, platform: window.Capacitor?.getPlatform?.() || 'web' }),
+    });
+    if (!r.ok) throw Object.assign(new Error(await r.text()), { status: r.status });
+  },
+
   async deleteAccount(userId) {
     const credential = State.user?._credential;
     if (!credential) throw new Error('Not signed in');
