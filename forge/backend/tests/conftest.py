@@ -21,17 +21,19 @@ from app.routers import websocket as ws
 def _clean_state(monkeypatch):
     """Every test starts with no rooms, no rate limits and no saved profiles."""
     from app.core.config import settings
-    from app.services import daily
+    from app.services import daily, saved_duels
     from app.services.duels import duel_queue
 
     state.rooms.clear()
     state.quiz_rate_limits.clear()
     duel_queue.clear()
+    saved_duels._local.clear()
     daily._local_questions.clear()
     daily._local_results.clear()
     daily._local_rescues.clear()
     monkeypatch.setattr(daily, "_loaded", None)
     monkeypatch.setattr(settings, "DAILY_CHALLENGE", True)
+    monkeypatch.setattr(settings, "SAVED_DUELS", True)
     store = os.environ["PROFILE_STORE_PATH"]
     if os.path.exists(store):
         os.remove(store)

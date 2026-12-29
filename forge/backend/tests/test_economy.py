@@ -6,7 +6,7 @@ import time
 import pytest
 
 from app.core import state
-from app.models.quiz import GameStatus, Player, PlayMode, Room
+from app.models.quiz import GameMode, GameStatus, Player, PlayMode, Room
 from app.routers import http, websocket as ws
 from app.services import lucky_draw, powerups, profiles, tickets
 from tests.test_game_rooms import answer, make_room, start, until
@@ -221,3 +221,24 @@ def test_powerup_is_spent_in_a_game(client):
         a.send_json({"action": "use_powerup", "powerup_id": "fifty_fifty"})
         assert len(until(a, "POWERUP_5050")["remove"]) == 2
     assert powerups.get_state("u1")["inventory"]["fifty_fifty"] == 0
+
+
+@pytest.mark.parametrize("right, mode, paid", [
+    (0, "easy", 0), (3, "easy", 3), (10, "medium", 10), (1, "hard", 1), (7, "hard", 10), (10, "hard", 15),
+])
+def test_solo_pays_for_each_right_answer(right, mode, paid):
+    assert profiles.solo_rewards(right, GameMode(mode)) == (paid, 0)
+
+
+def test_a_solo_game_on_hard_pays_half_as_many_again(client):
+    before = profiles.get_profile("u1")["coins"]
+    code = make_room(client, "Ana", "solo")
+    with client.websocket_connect(f"/ws/{code}/Ana?user_id=u1") as a:
+        a.send_json({"action": "start_game", "topic": "Science", "mode": "hard"})
+        for _ in range(10):
+            until(a, "QUESTION")
+            room = state.rooms[code]
+            a.send_json({"action": "answer", "choice": room.questions[room.current_q_index].correct_index, "time_ms": 1000})
+        economy = until(a, "GAME_OVER")["economy"]
+    assert economy["Ana"]["coins_delta"] == 15
+    assert profiles.get_profile("u1")["coins"] == before + 15

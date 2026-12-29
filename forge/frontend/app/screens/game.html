@@ -330,7 +330,8 @@ function onGameShow() {
 
   const topicEl = document.getElementById('game-topic-label');
   const lettering = Art.lettering(State.topic || 'Quiz');
-  topicEl.textContent = Daily.isOn() ? State.topic : lettering.name;
+  topicEl.textContent = Daily.isOn() ? State.topic
+    : State.playMode === 'duel' && State.duelSaved ? `${lettering.name}, earlier game` : lettering.name;
   topicEl.style.fontFamily = lettering.font;
   document.getElementById('leave-block').innerHTML = Art.avatar(State.playerName, 72, 'sad');
   document.getElementById('duel-emoji-bar').innerHTML = Art.reactionButtons('duelGameReact');
@@ -364,7 +365,7 @@ function onGameShow() {
   document.getElementById('game-my-score').style.display = isDuel ? 'none' : '';
   const emojiBar = document.getElementById('duel-emoji-bar');
   if (emojiBar) {
-    emojiBar.style.display = isDuel ? 'flex' : 'none';
+    emojiBar.style.display = isDuel && !State.duelSaved ? 'flex' : 'none';
     emojiBar.classList.remove('cooling');
   }
 
@@ -466,6 +467,7 @@ function _onQuestion(data) {
   _qIndex      = data.index;
   State.phase  = data.phase || 'question';
   State.currentQ = data;
+  SeenQuestions.add(data.id);
   _hideReportButton();
 
   // Fresh question → per-question power-up state resets
@@ -848,7 +850,7 @@ function _puRenderBar() {
   const inv = (FirstGame.isOn() ? FirstGame.powerups() : State.user?.powerups) || {};
   const isDuel = State.playMode === 'duel';
   const usable = PU_CATALOG.filter(p =>
-    (isDuel || !p.duelOnly) && Number(inv[p.id] || 0) > 0
+    ((isDuel && !State.duelSaved) || !p.duelOnly) && Number(inv[p.id] || 0) > 0
   );
   const show = (!!State.user || FirstGame.isOn()) && usable.length > 0 && !Daily.isOn();
   if (!show) { bar.style.display = 'none'; return; }

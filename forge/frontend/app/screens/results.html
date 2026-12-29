@@ -145,7 +145,7 @@ function onResultsShow() {
   const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
   show('play-again-btn', !isDuel);
   show('duel-rematch-btn', isDuel);
-  show('duel-reactions', isDuel);
+  show('duel-reactions', isDuel && !State.duelSaved);
   show('results-share-btn', Daily.isOn());
   document.getElementById('play-again-btn').classList.toggle('btn-secondary', Daily.isOn());
   document.getElementById('play-again-btn').textContent = Daily.isOn() ? "Today's best" : 'Play again';
@@ -211,7 +211,15 @@ function _iWonThisGame() {
    New rule, deliberately simple: exactly ONE plain interstitial, on
    every "back to home" exit, for every mode and every topic type —
    UNLESS a rewarded ad already played on this screen (see _adOfferFor),
-   tracked by _adWatched. */
+   tracked by _adWatched. A new player's first games have none, so they get
+   to like Forge first (Dec 2026). */
+const GAMES_WITHOUT_ADS = 3;
+
+function _isNewHere() {
+  try { return Number(localStorage.getItem('forge_stat_played') || 0) <= GAMES_WITHOUT_ADS; }  // counts this game
+  catch (_) { return false; }
+}
+
 async function resultsBackToHome() {
   Sound.click();
   if (State.playMode === 'duel') {
@@ -219,7 +227,7 @@ async function resultsBackToHome() {
     // Leave before the ad, so the rival isn't kept waiting for a rematch.
     if (State.ws) { State.ws.close(); State.ws = null; }
   }
-  if (!_adWatched && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
+  if (!_adWatched && !_isNewHere() && window.Capacitor?.isNativePlatform?.() && typeof Interstitial !== 'undefined') {
     try {
       const shown = await Interstitial.show();
       if (shown && typeof Analytics !== 'undefined') {
@@ -521,16 +529,17 @@ async function resultsPlayAgain() {
     finally { _playAgainBusy = false; }
   }
   if (State.isHost) {
-    try {
+    await openingRoom(document.getElementById('play-again-btn'), async () => {
       const mode = State.playMode === 'solo' ? 'solo' : 'classic';  // rooms become Team in the lobby
       const data = await API.createRoom(State.playerName, mode);
+      if (State.currentScreen !== 'results') return;
       State.playMode = mode;
       State.roomCode = data.room_code;
       State.players = [State.playerName]; State.scores = {};
       State.teams = {}; State.teamScores = {};
       WS.connect(State.roomCode, State.playerName);
       await goTo('lobby');
-    } catch(e) { Toast.error('Could not open a new room. Try again.'); }
+    });
   } else {
     State._lobbyTopic = '';
     resultsGoHome();
@@ -583,6 +592,7 @@ function _renderDuelResult() {
   let why = '';
   if (stats.is_forfeit)              why = iWon ? 'Your rival left' : 'You left the duel';
   else if (stats.sudden_death_count) why = `Sudden death, round ${stats.sudden_death_count}`;
+  else if (stats.is_saved_match)     why = `Against ${_escHtml(oppName)}'s earlier game, no trophies`;
   else if (isBot)                    why = 'Practice match, no trophies';
   const mood = (won) => (tie ? 'happy' : won ? 'grin' : 'sad');
   _splitHero(tie ? "It's a draw!" : iWon ? 'You won!' : 'You lost', why, [
@@ -600,8 +610,9 @@ function _duelResultsBind() {
   note.textContent = '';
   const btn = document.getElementById('duel-rematch-btn');
   const alive = State.ws && State.ws.readyState === WebSocket.OPEN;
-  btn.disabled = !alive;
-  btn.textContent = alive ? 'Rematch' : 'Your rival left';
+  btn.disabled = !alive && !State.duelSaved;
+  btn.textContent = State.duelSaved ? 'New rival' : alive ? 'Rematch' : 'Your rival left';
+  if (State.duelSaved) return;  // nobody is there to play again
 
   WS.on('DUEL_RIVAL_LEFT', () => {
     note.textContent = '';
@@ -643,6 +654,12 @@ function _duelResultsUnbind() {
 function duelRequestRematch() {
   if (_duelRematchAsked) return;
   Sound.click();
+  if (State.duelSaved) {
+    if (State.ws) { State.ws.close(); State.ws = null; }
+    State.scores = {}; State.resultStats = null;
+    goTo('duel');
+    return;
+  }
   if (!State.ws || State.ws.readyState !== WebSocket.OPEN) {
     Toast.error('You lost the connection. Find a new rival from Duel.');
     return;

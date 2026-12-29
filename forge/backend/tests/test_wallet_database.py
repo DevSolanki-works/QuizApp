@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -22,7 +23,8 @@ import pytest
 from app.core.config import settings
 from app.models.quiz import Question
 from app.routers import friends as friends_router
-from app.services import bank, daily, powerups, profiles, reports, tickets
+from app.services import bank, daily, powerups, profiles, reports, saved_duels, tickets
+from app.services.quick_picks import get_quick_pick_questions, question_id
 from tests.test_economy import play_classic
 
 SQL = Path(__file__).resolve().parents[2] / "supabase"
@@ -59,7 +61,7 @@ def supabase(tmp_path_factory):
     api = None
     try:
         for name in ("tests/setup", "01_players_and_donations", "02_server_only_tables", "04_wallets", "05_finish_wallets",
-                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks"):
+                     "06_question_reports", "07_question_bank", "08_daily_challenge", "09_daily_streak", "10_friends", "11_ranks", "12_saved_duels"):
             subprocess.run([*psql, "-f", str(SQL / f"{name}.sql")], check=True, capture_output=True)
         api = subprocess.Popen([POSTGREST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={
             "PGRST_DB_URI": f"postgresql://postgres@/postgres?host={tmp}", "PGRST_DB_SCHEMAS": "public",
@@ -302,3 +304,19 @@ def test_friends_see_each_others_daily_results(db, client, monkeypatch):
     assert call("ana", "/new-code").json()["code"] != code
     assert len(call("ana", "/remove", id=request["id"]).json()["players"]) == 1
     assert len(call("dia").json()["players"]) == 1
+
+
+def test_a_saved_duel_becomes_someone_elses_rival(db, monkeypatch):
+    _, sql = db
+    monkeypatch.setattr(settings, "SAVED_DUELS", True)
+    sql("insert into leaderboard (google_id, display_name) values ('eve', 'Eve') on conflict do nothing")
+    assert saved_duels.find_rival("eve", "Eve", 0) is None
+    questions = get_quick_pick_questions("Cricket", 10)
+    answers = [(q.options[q.correct_index], 3000, 125) for q in questions[:9]] + [(None, 0, 0)]
+    saved_duels.save("ana", "Ana", str(uuid.uuid4()), "Cricket", [question_id(q.question) for q in questions], answers)
+
+    rival = saved_duels.find_rival("eve", "Eve", 0)
+    assert (rival.name, rival.trophies, rival.topic, rival.days, rival.correct) == ("Ana", 60, "Cricket", 0, 9)
+    assert [q.question for q in rival.questions] == [q.question for q in questions]
+    assert rival.answers == answers
+    assert saved_duels.find_rival("ana", "Ana", 0) is None

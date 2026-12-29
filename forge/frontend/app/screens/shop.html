@@ -15,12 +15,12 @@
   .shop-packs button:disabled { opacity: 0.55; pointer-events: none; }
   #shop-scroll h2 { margin: 18px 0 10px; }
   .shop-powerups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .shop-powerups button { --edge: var(--soft-edge); position: relative; min-height: 132px; padding: 13px; border-radius: 18px; background: var(--soft); text-align: left; display: flex; flex-direction: column; }
-  .shop-powerups button > .ico { font-size: 30px; margin-bottom: 7px; }
+  .shop-powerups .press { --edge: var(--soft-edge); position: relative; min-height: 132px; padding: 13px; border-radius: 18px; background: var(--soft); text-align: left; display: flex; flex-direction: column; }
+  .shop-powerups .press > .ico { font-size: 30px; margin-bottom: 7px; }
   .shop-powerups .amount { position: absolute; right: 12px; top: 14px; font-size: 15px; }
   .shop-powerups .about { font-size: 13px; line-height: 1.3; color: var(--muted); margin-top: 2px; }
   .shop-powerups .have { font-size: 13px; font-weight: 700; margin-top: auto; padding-top: 6px; }
-  .shop-powerups button.poor .amount { opacity: 0.5; }
+  .shop-powerups .press.poor .amount { opacity: 0.5; }
   .shop-powerups .wait { grid-column: 1 / -1; padding: 40px 0; text-align: center; color: var(--muted); }
   .shop-ad { width: 100%; margin-top: 14px; gap: 12px; min-height: 62px; text-align: left; }
   .shop-ad > .ico { font-size: 27px; color: var(--red); }

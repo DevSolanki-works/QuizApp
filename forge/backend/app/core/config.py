@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     # supabase/10_friends.sql). Off means apps hide it.
     FRIENDS: bool = False
 
+    # Duels against a real player's earlier game when nobody is waiting (needs
+    # supabase/12_saved_duels.sql when WALLETS_IN_DATABASE is on).
+    SAVED_DUELS: bool = False
+
     @property
     def supabase_server_key(self) -> str:
         """Key for server-only tables; the public key until the secret one is set."""

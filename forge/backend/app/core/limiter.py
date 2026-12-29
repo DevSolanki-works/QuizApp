@@ -26,16 +26,16 @@ from app.core import state
 
 
 # ── Per-action limits ─────────────────────────────────────────────────────────
-# These are intentionally conservative. Adjust if legitimate usage hits them.
+# Phone networks, colleges and homes put many players behind one address, so the
+# limits by address only stop floods. What costs money is limited by account.
 RATE_LIMITS: dict[str, tuple[int, int]] = {
-    "room":     (5,  60),   # 5 room creations per minute
-    "quiz":     (3,  60),   # 3 quiz generations per minute  
-    "auth":     (10, 60),   # 10 auth attempts per minute
-    "ws_join":  (15, 60),   # 15 WS connections per minute
+    "room":     (120, 60),  # every tap on a deck opens a room
+    "quiz":     (5,  60),   # AI quizzes started per minute, by account
+    "ws_join":  (240, 60),  # a game is one connection, a dropped one a few more
     "friend_ask": (10, 60),  # 10 friend codes tried per minute, by account
     "online":   (120, 60),  # one app asks 2-4 times a minute; many can share a network
-    "answer":   (60, 60),   # 60 answers per minute (10 questions × 6 reconnects)
 }
+_PRUNE_ABOVE = 5000  # addresses remembered before the idle ones are forgotten
 
 
 def extract_real_ip(request: Request) -> str:
@@ -95,6 +95,11 @@ def is_rate_limited(
 
     now = time.time()
     key = f"{action}:{ip}"
+
+    if len(state.quiz_rate_limits) > _PRUNE_ABOVE:
+        for other, times in list(state.quiz_rate_limits.items()):
+            if not times or now - times[-1] >= 60:  # every period above is a minute
+                del state.quiz_rate_limits[other]
 
     if key not in state.quiz_rate_limits:
         state.quiz_rate_limits[key] = []

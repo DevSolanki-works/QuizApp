@@ -191,6 +191,7 @@ function onHomeShow() {
   Friends.onHome();  // first, because a friend's link also keeps the daily reward away
   if (State._skipDailyRewardOnce) State._skipDailyRewardOnce = false;
   else checkAndShowDailyReward();
+  if (State.resultStats) askAboutFullName();  // back from a game
 }
 
 /* ── TOP BAR AND TABS ─────────────────────────────────────── */
@@ -355,27 +356,32 @@ function hSignOut() {
 /** Set up a solo game. `topic` starts chosen; `typing` puts the cursor in the topic box. */
 async function hStartSolo(topic = '', typing = false) {
   Sound.click();
-  State._lobbyTopic = topic;
-  State._lobbyTyping = typing;
   const name = ensurePlayerName();
-  try {
-    const data = await API.createRoom(name, 'solo');
-    _hSetRoomState(data, name, 'solo');
-    WS.connect(State.roomCode, State.playerName);
+  const button = document.querySelector(topic ? `#h-covers [data-topic="${CSS.escape(topic)}"]` : typing ? '.h-solo-card' : '#h-see-all');
+  await openingRoom(button, async () => {
+    if (!await _hOpenRoom(name, 'solo')) return;
+    State._lobbyTopic = topic;
+    State._lobbyTyping = typing;
     await goTo('lobby');
-  } catch (e) { console.error(e); Toast.error('Could not start solo game. Try again.'); }
+  });
 }
 
 async function hCreateRoom() {
   Sound.click();
   const name = await roomPlayerName();
   if (!name) return;
-  try {
-    const data = await API.createRoom(name, 'classic');
-    _hSetRoomState(data, name, 'classic');
-    WS.connect(State.roomCode, State.playerName);
-    await goTo('lobby');
-  } catch (e) { console.error(e); Toast.error('Could not create room. Try again.'); }
+  await openingRoom(document.querySelector('.h-mode-create'), async () => {
+    if (await _hOpenRoom(name, 'classic')) await goTo('lobby');
+  });
+}
+
+/** Make a room and connect to it. False if they went to another screen meanwhile. */
+async function _hOpenRoom(name, playMode) {
+  const data = await API.createRoom(name, playMode);
+  if (State.currentScreen !== 'home') return false;
+  _hSetRoomState(data, name, playMode);
+  WS.connect(State.roomCode, State.playerName);
+  return true;
 }
 
 function hEnterLuckyDraw() {

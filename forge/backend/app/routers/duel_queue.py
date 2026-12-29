@@ -10,6 +10,8 @@ Flow:
     normal /ws/{room_code}/{player_name} endpoint (game loop lives there).
   Client actions: {"action": "request_bot"} → practice room vs bot,
                   {"action": "cancel"}      → leave the queue.
+                  {"action": "request_saved"} → play the earlier game that
+                  SAVED_RIVAL offered (see saved_duels.py).
   ?practice=1 skips the queue and goes straight to a practice room.
   POST /online tells an open app how many others are here and waiting.
 
@@ -26,12 +28,13 @@ from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSock
 from app.core.limiter import extract_real_ip, extract_real_ip_from_ws, is_rate_limited
 from app.core.sanitize import sanitize_string, MAX_NAME_LEN
 from app.routers.websocket import expire_if_unused
-from app.services import online
+from app.services import online, saved_duels
 from app.services.duels import (
     QueueEntry,
     add_to_queue,
     create_bot_duel_room,
     create_duel_room,
+    create_saved_duel_room,
     duel_queue,
     find_match,
     get_h2h,
@@ -99,14 +102,40 @@ async def _announce_match(a: QueueEntry, b: QueueEntry) -> bool:
 
 async def _start_practice(entry: QueueEntry) -> None:
     """Open a practice room against the bot, and wait until the app moves there."""
-    room = create_bot_duel_room(entry)
+    await _move_to_room(entry, create_bot_duel_room(entry), max(0, entry.trophies + random.randint(-20, 20)))
+
+
+async def _start_saved(entry: QueueEntry) -> None:
+    """The same against another player's earlier game."""
+    rival = entry.saved_rival
+    await _move_to_room(entry, create_saved_duel_room(entry, rival), rival.trophies, _describe(rival))
+
+
+def _describe(rival: saved_duels.SavedRival) -> dict:
+    return {"name": rival.name, "topic": rival.topic, "correct": rival.correct, "days": rival.days}
+
+
+async def _offer_saved(entry: QueueEntry) -> None:
+    """Look for an earlier game to play against, in case nobody turns up."""
+    entry.saved_rival = await asyncio.to_thread(
+        saved_duels.find_rival, entry.user_id, entry.name, entry.trophies
+    )
+    if entry.saved_rival and duel_queue.get(entry.user_id) is entry:
+        try:
+            await _send(entry.websocket, "SAVED_RIVAL", _describe(entry.saved_rival))
+        except Exception:
+            pass  # they left; the queue notices by itself
+
+
+async def _move_to_room(entry: QueueEntry, room, rival_trophies: int, saved: dict | None = None) -> None:
     expire_if_unused(room.code)
     await _send(entry.websocket, "MATCH_FOUND", {
         "room_code":         room.code,
         "opponent_name":     room.duel_bot_name,
-        "opponent_trophies": max(0, entry.trophies + random.randint(-20, 20)),
+        "opponent_trophies": rival_trophies,
         "your_trophies":     entry.trophies,
         "is_bot":            True,
+        "saved":             saved,
         "h2h_you":           0,
         "h2h_them":          0,
         "entry_fee":         0,
@@ -143,13 +172,13 @@ async def duel_queue_endpoint(
 
     ip = extract_real_ip_from_ws(websocket)
     if is_rate_limited(ip, action="ws_join"):
-        await _send(websocket, "ERROR", {"message": "Too many attempts. Please wait a moment."})
+        await _send(websocket, "ERROR", {"message": "Too many players on your network. Try again in a minute."})
         await websocket.close()
         return
 
     clean_name = sanitize_string(name, MAX_NAME_LEN)
     if not user_id or not clean_name:
-        await _send(websocket, "ERROR", {"message": "Sign in with Google to play Duels."})
+        await _send(websocket, "ERROR", {"message": "Sign in to play duels."})
         await websocket.close()
         return
 
@@ -204,6 +233,7 @@ async def duel_queue_endpoint(
         return
 
     await _broadcast_queue_status()
+    looking = asyncio.create_task(_offer_saved(entry))  # the name keeps it alive
 
     try:
         while True:
@@ -225,6 +255,12 @@ async def duel_queue_endpoint(
                 remove_from_queue(user_id)
                 await _broadcast_queue_status()
                 await _start_practice(entry)
+                return
+
+            if action == "request_saved" and entry.saved_rival and duel_queue.get(user_id) is entry:
+                remove_from_queue(user_id)
+                await _broadcast_queue_status()
+                await _start_saved(entry)
                 return
 
             if action == "retry_match":

@@ -50,6 +50,7 @@ import logging
 import math
 import random
 import time
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -62,6 +63,7 @@ from app.core.sanitize import (
     validate_action,
     validate_topic,
     validate_choice,
+    validate_seen,
     validate_time_ms,
     validate_team_id,
     validate_play_mode,
@@ -80,7 +82,7 @@ from app.models.quiz import (
     RoundPhase,
     time_limit_for_mode,
 )
-from app.services import daily
+from app.services import daily, saved_duels
 from app.services.identity import UNPROVEN_ACCOUNT_MESSAGE, socket_identity_ok
 from app.services.profiles import (
     ROOM_ENTRY_FEE,
@@ -108,6 +110,7 @@ from app.services.quick_picks import (
     QUICK_PICK_TOPICS,
     is_quick_pick_topic,
     get_quick_pick_questions,
+    question_id,
 )
 from app.services.duels import (
     DUEL_BOT_WIN_COINS,
@@ -137,6 +140,7 @@ MISSED_RESULT_SECONDS            = 60    # how long a dropped player can still c
 TEAM_REVEAL_SECONDS              = 3.2   # the app's countdown on the picked topic
 DUEL_VS_SECONDS                  = 3.0   # VS screen time before the topic picker replaces it
 DUEL_RIVAL_GRACE_SECONDS         = 20    # before the game: time to connect, or to come back
+SAVED_ANSWER_SECONDS             = 0.8   # an earlier game's answer comes at most this long after the player's
 DUEL_RIVAL_POLL_SECONDS          = 0.5   # how often a duel about to start looks for an absent player
 
 # Close codes the app sends when a player deliberately leaves. Anything else is
@@ -486,7 +490,7 @@ async def _finalize_economy(
             if not player.user_id:
                 continue
             correct = int(correct_answers.get(name, 0))
-            coins_delta, trophies_delta = solo_rewards(correct)
+            coins_delta, trophies_delta = solo_rewards(correct, room.mode)
             streak_bonus = 0
             if room.daily_day:
                 coins_delta = float(correct * daily.COINS_PER_CORRECT)
@@ -687,6 +691,7 @@ async def broadcast_question(room_code: str) -> None:
     question = room.questions[room.current_q_index]
     room.phase = RoundPhase.QUESTION
     room.answers_this_round = {}
+    room.answer_ms = {}
     room.points_gained = {name: 0 for name in room.players}
     room.question_started_at = time.time()
     room.round_powerups_used = set()
@@ -706,6 +711,8 @@ async def broadcast_question(room_code: str) -> None:
         "phase":         room.phase.value,
         "time_limit_ms": room.time_limit_ms,
     }
+    if question.source == "bank":
+        msg_data["id"] = question_id(question.question)  # sent back as `seen`, against repeats
     if room.play_mode == PlayMode.DUEL:
         msg_data["final_stretch"] = _duel_is_final_stretch(room)
     if room.play_mode == PlayMode.TEAM:
@@ -825,6 +832,8 @@ async def resolve_round(room_code: str, question_index: int) -> None:
         for name, player in room.players.items():
             if name not in room.answers_this_round:
                 player.streak = 0
+        if room.play_mode == PlayMode.DUEL:
+            _log_duel_round(room)
 
         room.phase   = RoundPhase.ANSWER_REVEAL
         reveal_data  = _round_payload(room)
@@ -919,6 +928,16 @@ async def _open_duel_topic_pick(room, delay: float = 0, only: WebSocket | None =
         await broadcast(room.code, message)
 
 
+async def _start_saved_duel(room) -> None:
+    """Start against an earlier game after the VS screen. Its topic is already settled."""
+    await asyncio.sleep(DUEL_VS_SECONDS)
+    await broadcast(room.code, {
+        "type": "DUEL_TOPIC_RESOLVED",
+        "data": {"topic": room.topic, "picks": {}, "spin": False, "confirm_ms": 1500},
+    })
+    await _start_duel_game(room.code, delay=1.5)
+
+
 def _duel_rival_missing(room) -> bool:
     """Whether a duel between two people has only one of them (or nobody) here."""
     return (
@@ -1002,11 +1021,14 @@ async def _start_duel_game(room_code: str, delay: float) -> None:
             return
 
     room.status = GameStatus.STARTING
+    room.duel_log  = {}
+    room.duel_deck = room.duel_saved.deck if room.duel_saved else str(uuid.uuid4())
     try:
         # Main set + sudden-death reserves in one draw, so a tiebreaker can
         # never fail mid-duel on a thin bank. Duels are bank-only by design:
         # zero AI cost, and both players provably get identical questions.
-        combined = get_quick_pick_questions(
+        # An earlier game brings its own, and has no answers for a tiebreaker.
+        combined = room.duel_saved.questions if room.duel_saved else get_quick_pick_questions(
             room.topic, DUEL_QUESTION_COUNT + DUEL_RESERVE_QUESTIONS
         )
         room.questions     = combined[:DUEL_QUESTION_COUNT]
@@ -1052,23 +1074,75 @@ def _everyone_answered(room) -> bool:
     bot's scheduled answer lands.
     """
     waiting_for = {p.name for p in _connected_players(room)}
-    if room.play_mode == PlayMode.DUEL and room.duel_is_bot:
+    if room.play_mode == PlayMode.DUEL and room.duel_is_bot and not _saved_rival_ran_out(room):
         waiting_for.add(room.duel_bot_name)
     return waiting_for <= room.answers_this_round.keys()
+
+
+def _saved_rival_ran_out(room) -> bool:
+    """Whether this question is one the earlier game's player never answered."""
+    return room.duel_saved is not None and room.duel_saved.answers[room.current_q_index][0] is None
+
+
+async def _wait_for_saved_answer(room, question_index: int, delay: float) -> None:
+    """Wait as long as the earlier game's player took, but not on someone who has answered already."""
+    deadline = time.time() + delay
+    while time.time() < deadline and room.current_q_index == question_index:
+        if room.answers_this_round:
+            await asyncio.sleep(min(SAVED_ANSWER_SECONDS, max(0, deadline - time.time())))
+            return
+        await asyncio.sleep(min(0.1, max(0, deadline - time.time())))
+
+
+def _log_duel_round(room) -> None:
+    """Note what each person did with this question, for saved_duels."""
+    if room.current_q_index >= DUEL_QUESTION_COUNT:
+        return  # sudden death
+    options = room.questions[room.current_q_index].options
+    for player in room.players.values():
+        if player.user_id:
+            choice = room.answers_this_round.get(player.name)
+            room.duel_log.setdefault(player.name, []).append((
+                None if choice is None else options[choice],
+                room.answer_ms.get(player.name, 0),
+                room.points_gained.get(player.name, 0),
+            ))
+
+
+def _save_duel(room) -> None:
+    """Keep the game of everyone who played it to the end, for others to play against."""
+    if not settings.SAVED_DUELS:
+        return
+    ids = [question_id(q.question) for q in room.questions[:DUEL_QUESTION_COUNT]]
+    for player in room.players.values():
+        log = room.duel_log.get(player.name, [])
+        if player.user_id and len(log) == DUEL_QUESTION_COUNT:
+            _spawn(asyncio.to_thread(
+                saved_duels.save, player.user_id, player.name, room.duel_deck, room.topic, ids, log
+            ))
 
 
 def _maybe_schedule_bot_answer(room_code: str) -> None:
     """Arm the practice bot's answer task for the just-broadcast question."""
     room = rooms.get(room_code)
-    if not room or room.play_mode != PlayMode.DUEL or not room.duel_is_bot:
+    if not room or room.play_mode != PlayMode.DUEL or not room.duel_is_bot or _saved_rival_ran_out(room):
         return
     _spawn(_bot_answer_task(room_code, room.current_q_index))
 
 
 async def _bot_answer_task(room_code: str, question_index: int) -> None:
-    """Have the bot answer after a human-feeling delay, then maybe resolve."""
-    delay = bot_answer_delay_secs()
-    await asyncio.sleep(delay)
+    """Have the bot answer after a human-feeling delay, then maybe resolve.
+
+    In an earlier game's place, it gives that player's answer when they gave it.
+    """
+    room = rooms.get(room_code)
+    if room and room.duel_saved:
+        option, answer_ms, saved_points = room.duel_saved.answers[question_index]
+        await _wait_for_saved_answer(room, question_index, min(answer_ms, room.time_limit_ms - 300) / 1000)
+    else:
+        delay = bot_answer_delay_secs()
+        await asyncio.sleep(delay)
+        answer_ms, saved_points = int(delay * 1000), None
     room = rooms.get(room_code)
     if (
         not room
@@ -1082,12 +1156,14 @@ async def _bot_answer_task(room_code: str, question_index: int) -> None:
         return
 
     question = room.questions[question_index]
-    choice = bot_answer_choice(room, question.correct_index)
+    choice = question.options.index(option) if room.duel_saved else bot_answer_choice(room, question.correct_index)
     if choice == question.correct_index:
         bot.streak += 1
-        points, tier = calculate_duel_score(int(delay * 1000), room.time_limit_ms)
+        points, tier = calculate_duel_score(answer_ms, room.time_limit_ms)
         if _duel_is_final_stretch(room):
             points *= DUEL_FINAL_STRETCH_MUL
+        if saved_points is not None:
+            points = saved_points  # may hold a power-up
         room.round_speed_tiers[bot.name] = tier
         bot.correct_answers += 1
     else:
@@ -1195,6 +1271,8 @@ async def _finish_game(room_code: str) -> None:
         game_over["is_forfeit"]         = bool(room.duel_forfeit_winner)
         game_over["sudden_death_count"] = room.sudden_death_count
         game_over["is_bot_match"]       = room.duel_is_bot
+        game_over["is_saved_match"]     = room.duel_saved is not None
+        _save_duel(room)
     if room.play_mode == PlayMode.TEAM:
         game_over["team_scores"] = _team_scores(room)
         game_over["teams"]       = dict(room.teams)
@@ -1597,13 +1675,13 @@ async def websocket_endpoint(
     if is_rate_limited(ip, action="ws_join"):
         await send_to(websocket, {
             "type": "ERROR",
-            "data": {"message": "Too many connection attempts. Please wait a moment."},
+            "data": {"message": "Too many players on your network. Try again in a minute.", "closed": True},
         })
         await websocket.close()
         return
 
     if not socket_identity_ok(user_id, ticket):
-        await send_to(websocket, {"type": "ERROR", "data": {"message": UNPROVEN_ACCOUNT_MESSAGE}})
+        await send_to(websocket, {"type": "ERROR", "data": {"message": UNPROVEN_ACCOUNT_MESSAGE, "closed": True}})
         await websocket.close()
         return
 
@@ -1703,11 +1781,16 @@ async def websocket_endpoint(
     if room.play_mode == PlayMode.DUEL and room.status == GameStatus.WAITING:
         humans_needed = 1 if room.duel_is_bot else 2
         if len(_connected_players(room)) >= humans_needed and not room.duel_picks:
-            if room.duel_vs_shown:
+            if room.duel_vs_shown and room.duel_saved:
+                pass  # it starts by itself
+            elif room.duel_vs_shown:
                 await _open_duel_topic_pick(room)
             else:
                 room.duel_vs_shown = True
-                _spawn(_open_duel_topic_pick(room, delay=DUEL_VS_SECONDS))
+                _spawn(
+                    _start_saved_duel(room) if room.duel_saved
+                    else _open_duel_topic_pick(room, delay=DUEL_VS_SECONDS)
+                )
         elif _duel_rival_missing(room):
             if any(p.left for p in room.players.values()):
                 await _call_off_duel(room)
@@ -1963,7 +2046,7 @@ async def websocket_endpoint(
 
             # ── duel_rematch ──────────────────────────────────────────────────
             elif action == "duel_rematch":
-                if room.play_mode != PlayMode.DUEL or room.status != GameStatus.FINISHED:
+                if room.play_mode != PlayMode.DUEL or room.status != GameStatus.FINISHED or room.duel_saved:
                     continue
                 room.duel_rematch_votes.add(player_name)
                 if room.duel_is_bot:
@@ -2083,7 +2166,7 @@ async def websocket_endpoint(
                         if not spent:
                             await send_to(websocket, {
                                 "type": "ERROR",
-                                "data": {"message": "You don't own that power-up — grab it in the Shop!"},
+                                "data": {"message": "You don't have that power-up. You can get it in the Shop."},
                             })
                             continue
                 except WalletError as exc:
@@ -2170,14 +2253,6 @@ async def websocket_endpoint(
                         await send_to(websocket, {"type": "ERROR", "data": {"message": problem}})
                     continue
 
-                # Rate-limit quiz generation (uses last-IP)
-                if is_rate_limited(ip, action="quiz"):
-                    await send_to(websocket, {
-                        "type": "ERROR",
-                        "data": {"message": "Quiz generation limit reached. Wait a minute!"},
-                    })
-                    continue
-
                 # Resolve play mode
                 if room.play_mode != PlayMode.SOLO:
                     raw_pm = validate_play_mode(msg.get("play_mode"), allowed=("classic", "team"))
@@ -2250,9 +2325,15 @@ async def websocket_endpoint(
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
-                                "message": "Sign in with Google to play a custom AI topic. "
-                                           "Quick Pick topics are free to play without signing in."
+                                "message": "Sign in to play your own topics. The free decks never need an account."
                             },
+                        })
+                        continue
+                    if is_rate_limited(host_player.user_id, action="quiz"):
+                        await _cancel_start(room)
+                        await send_to(websocket, {
+                            "type": "ERROR",
+                            "data": {"message": "That's a lot of new quizzes. Wait a minute, or play a free deck."},
                         })
                         continue
                     try:
@@ -2265,9 +2346,8 @@ async def websocket_endpoint(
                             "type": "ERROR",
                             "data": {
                                 "message": str(exc) if isinstance(exc, WalletError) else
-                                           "You've used today's free quiz and have no tickets. Play a Quick "
-                                           "Pick topic for free, buy tickets in the Shop, or come "
-                                           "back tomorrow."
+                                           "You've used today's free quiz and have no tickets. Play a free "
+                                           "deck, get tickets in the Shop, or come back tomorrow."
                             },
                         })
                         continue
@@ -2300,7 +2380,7 @@ async def websocket_endpoint(
                 served_from_bank = False
                 if is_quick_pick_topic(topic):
                     try:
-                        room.questions = get_quick_pick_questions(topic)
+                        room.questions = get_quick_pick_questions(topic, seen=validate_seen(msg.get("seen")))
                         served_from_bank = True
                         await announce()
                     except ValueError as exc:
@@ -2379,6 +2459,7 @@ async def websocket_endpoint(
                 player.last_answer = choice
                 room.answers_this_round[player_name] = choice
                 room.points_gained[player_name]      = points
+                room.answer_ms[player_name]          = time_ms
 
                 # Live "opponent locked in" cue for duels — reveals only THAT a
                 # player answered, never the choice or correctness, so it can't

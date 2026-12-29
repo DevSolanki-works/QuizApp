@@ -23,6 +23,7 @@ from typing import Any, Callable, TypeVar
 import httpx
 
 from app.core.config import settings
+from app.models.quiz import GameMode
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -31,7 +32,7 @@ INITIAL_TROPHIES = 50
 INITIAL_COINS = 200
 INITIAL_TICKETS = 3
 ROOM_ENTRY_FEE = 25
-SOLO_PASSING_COIN_REWARD = 10
+SOLO_COINS_PER_CORRECT = 1
 TUTORIAL_COINS = 20
 TUTORIAL_TICKETS = 1
 AD_BONUS_TTL_SECONDS = 3600
@@ -280,13 +281,15 @@ def claim_tutorial_reward(user_id: str) -> dict[str, Any]:
     return update(user_id, change)
 
 
-def solo_rewards(correct_answers: int) -> tuple[float, int]:
-    """Calculate Solo Mode rewards from correct-answer count.
+def solo_rewards(correct_answers: int, mode: GameMode) -> tuple[float, int]:
+    """Solo Mode rewards: a coin for each right answer, half as many again on Hard.
 
     Solo grants coins only. Trophies are a competitive rank earned/lost
     exclusively through Duel Mode matchmaking, so the trophy delta here is
     always zero (decided July 2026).
     """
 
-    coins_delta = SOLO_PASSING_COIN_REWARD if correct_answers >= 5 else 0
+    coins_delta = correct_answers * SOLO_COINS_PER_CORRECT
+    if mode == GameMode.HARD:
+        coins_delta += correct_answers // 2  # whole coins only
     return float(coins_delta), 0
