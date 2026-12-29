@@ -41,6 +41,9 @@ const NEXT_TUNE_LEAD_S = 8;
 /** Coming back after this long counts as opening the app again. */
 const REOPEN_AFTER_MS = 3 * 60000;
 
+/** Waits between checks that sound is running again, see _revive(). */
+const REVIVE_WAITS_MS = [500, 700, 1000, 2000, 4000, 8000];
+
 /** Answers in a row that get the streak sound instead of the usual chime. */
 const STREAK_SOUND_AT = [3, 5];
 
@@ -73,11 +76,14 @@ const Sound = {
   _playing    : null,   // { place, source, gain, endsAt, last } that is playing
   _tune       : -1,     // place in the running order, see MUSIC
   _music      : null,   // { name, buffer } last decoded loop
+  _musicLoad  : null,   // { name, buffer: Promise } being decoded
   _paused     : false,  // app in background
   _pausedAt   : 0,
   _sawAd      : false,  // an ad was on screen while the app was paused
   _adShowing  : false,
   _spinTimers : [],
+  _reviving   : false,
+  _firm       : false,
   sfxEnabled  : true,
   bgmEnabled  : true,
   muted       : false,
@@ -85,13 +91,7 @@ const Sound = {
   /* ── Setup ─────────────────────────────────────────────── */
 
   init() {
-    if (this._ctx) return;
-    try {
-      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
-    } catch (e) {
-      console.warn('[Sound] Web Audio API unavailable:', e);
-      return;
-    }
+    if (this._ctx || !this._openContext()) return;
     let volume = 1;
     try {
       const s = JSON.parse(localStorage.getItem('forge_settings_v1') || '{}');
@@ -100,12 +100,63 @@ const Sound = {
       this.bgmEnabled = s.bgm !== false;
     } catch (_) {}
     this.muted = volume === 0;
-    this._masterGain = this._ctx.createGain();
     this._masterGain.gain.value = volume;
+    EFFECTS.forEach(name => this._load(name));
+  },
+
+  _openContext() {
+    try {
+      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      console.warn('[Sound] Web Audio API unavailable:', e);
+      return false;
+    }
+    // The system can stop the sound by itself, for a call or an ad.
+    this._ctx.onstatechange = () => this._revive(false);
+    this._masterGain = this._ctx.createGain();
     this._masterGain.connect(this._ctx.destination);
     this._musicBus = this._ctx.createGain();
     this._musicBus.connect(this._masterGain);
-    EFFECTS.forEach(name => this._load(name));
+    return true;
+  },
+
+  /** Decoded sounds work in any context, so only what is playing starts again. */
+  _replaceContext() {
+    const old = this._ctx;
+    const volume = this._masterGain.gain.value;
+    if (!this._openContext()) return;
+    this._masterGain.gain.value = volume;
+    this._playing = null;
+    this._musicLoad = null;
+    old.onstatechange = null;
+    old.close().catch(() => {});
+  },
+
+  /**
+   * Bring the sound back after an ad, a call or time in the background. On
+   * iPhone one resume() is not enough: it can be ignored while the ad still
+   * holds the audio, or leave a context that says it runs but stands still. So
+   * look whether audio time moves, and get firmer until it does.
+   * @param {boolean} [firm] — false only asks: during a call the system has
+   * the audio, and gives it back to this same context by itself
+   */
+  async _revive(firm = true) {
+    const wanted = () => this._unlocked && !this._paused && !this._adShowing;
+    if (!wanted()) return;
+    this._firm = firm || (this._reviving && this._firm);
+    if (this._reviving) return;
+    this._reviving = true;
+    for (let i = 0; i < REVIVE_WAITS_MS.length && wanted(); i++) {
+      if (this._firm && i === 1) this._ctx.suspend().catch(() => {});
+      if (this._firm && i >= 2) this._replaceContext();
+      const ctx = this._ctx;
+      const before = ctx.currentTime;
+      if (ctx.state !== 'running' || i) ctx.resume().catch(() => {});
+      await new Promise(done => setTimeout(done, REVIVE_WAITS_MS[i]));
+      if (ctx.state === 'running' && ctx.currentTime > before) break;
+    }
+    this._reviving = false;
+    if (wanted()) this._syncMusic(); // in case the music itself was lost
   },
 
   /** Fetch the effects early so the first tap already has a sound. */
@@ -129,10 +180,12 @@ const Sound = {
   /** Call from a real tap: starts audio if it is still off, and again after a call. */
   unlock() {
     this.init();
-    if (!this._ctx || this._paused) return;
-    this._adShowing = false; // a tap can't reach the page through an ad
+    if (!this._ctx) return;
+    this._paused = false;    // a tap can't reach a page in the background,
+    this._adShowing = false; // or one under an ad
     if (this._ctx.state !== 'running') this._ctx.resume().catch(() => {});
     this._begin();
+    this._revive();
   },
 
   _begin() {
@@ -191,7 +244,7 @@ const Sound = {
     if (this._paused && !this._sawAd && Date.now() - this._pausedAt >= REOPEN_AFTER_MS) this._backToFirstTune();
     this._paused = false;
     if (this._adShowing) return;
-    if (this._unlocked) this._ctx.resume().catch(() => {});
+    if (this._unlocked) this._revive();
     else this.autoStart(); // the app opened in the background
   },
 
@@ -439,6 +492,13 @@ const Sound = {
   /** Keeps only the last loop decoded: each one takes about 25 MB of memory. */
   async _loadMusic(name) {
     if (this._music?.name === name) return this._music.buffer;
+    if (this._musicLoad?.name !== name) this._musicLoad = { name, buffer: this._decodeMusic(name) };
+    const buffer = await this._musicLoad.buffer;
+    if (this._musicLoad?.name === name) this._musicLoad = null;
+    return buffer;
+  },
+
+  async _decodeMusic(name) {
     try {
       const buffer = await this._ctx.decodeAudioData(await this._read(name));
       this._music = { name, buffer };
