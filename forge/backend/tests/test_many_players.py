@@ -24,12 +24,12 @@ def test_a_player_gets_no_repeats_for_five_games_whatever_others_play(topic):
 
 
 @pytest.mark.parametrize("level", ["easy", "medium", "hard"])
-def test_a_level_does_not_repeat_the_last_two_games(level):
+def test_a_level_does_not_repeat_the_last_five_games(level):
     for topic in qp.QUICK_PICK_TOPICS:
         seen = []
         for _ in range(10):
             ids = [qp.question_id(q.question) for q in qp.get_quick_pick_questions(topic, seen=seen, level=level)]
-            assert not set(ids) & set(seen[-20:])
+            assert not set(ids) & set(seen[-50:])
             seen += ids
 
 
