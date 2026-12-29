@@ -302,6 +302,10 @@ let _answerClockStart = null;  // what the speed score is measured from
 let _answered       = false;
 let _chosenIndex    = null;
 let _qIndex         = 0;
+let _onScreen       = null;    // index of the question being answered
+let _unconfirmed    = null;    // answer (or "time's up") the server hasn't confirmed yet
+let _confirmTimer   = null;
+let _renewals       = 0;
 let _lbShowTimer    = null;
 let _lbHideTimer    = null;
 let _latestScores   = null;
@@ -374,6 +378,8 @@ function onGameShow() {
   // Reset local per-game state
   _answered = false;
   _qIndex   = 0;
+  _onScreen = null;
+  _confirmed();
   _myStreak = 0;
   State.bestStreak = 0;
   _hideLB();
@@ -383,6 +389,7 @@ function onGameShow() {
   wrapEl?.classList.toggle('is-first', FirstGame.isOn());
 
   WS.on('QUESTION',                _onQuestion);
+  WS.on('ANSWER_RECEIVED',         (d) => { if (d.index === _unconfirmed?.index) _confirmed(); });
   WS.on('ANSWER_REVEAL',           _onAnswerReveal);
   WS.on('INTERMISSION_LEADERBOARD',_onIntermissionLeaderboard);
   WS.on('GAME_OVER',               _onGameOver);
@@ -462,6 +469,14 @@ function _hideStreak(instant) {
 /* ── QUESTION ────────────────────────────────────────────── */
 
 function _onQuestion(data) {
+  if (data.index === _onScreen) {
+    // Back on a new connection in the same question. This clock never stopped,
+    // and what was answered still stands.
+    if (_unconfirmed) _sendUnconfirmed();
+    return;
+  }
+  _onScreen    = data.index;
+  _confirmed();
   _answered    = false;
   _chosenIndex = null;
   _qIndex      = data.index;
@@ -575,12 +590,11 @@ function _startTimer(limitMs, receivedAt = null) {
     }
     if (remaining <= 0) {
       _stopTimer();
-      // Added 500ms client-side "soft" buffer to avoid racing the server's grace period.
-      // If we haven't answered, we wait for the server to force the reveal.
       if (!_answered) {
-        // We don't force _answered = true here immediately to allow a late-arrival
-        // ANSWER_REVEAL message to take precedence, but we disable interaction.
+        _answered = true;
         _disableOptions();
+        _puRenderBar();
+        _tellServer({ action: 'time_up' });  // or it waits a few seconds for an answer
       }
     }
   }, 200);
@@ -592,6 +606,37 @@ function _stopTimer() {
 
 /* ── ANSWER ──────────────────────────────────────────────── */
 
+// How long to wait for the server's word before each new connection. It
+// normally takes well under half a second.
+const CONFIRM_MS = [1500, 2000, 3000, 4000];
+
+/** Send an answer, and again on a new connection for as long as the server doesn't confirm it. */
+function _tellServer(message) {
+  _unconfirmed = { ...message, index: _onScreen };
+  _renewals = 0;
+  _sendUnconfirmed();
+}
+
+function _sendUnconfirmed() {
+  clearTimeout(_confirmTimer);
+  WS.send(_unconfirmed);
+  _awaitConfirmation();
+}
+
+/** The server greets a new connection with the question, and _onQuestion() then repeats the answer. */
+function _awaitConfirmation() {
+  if (_renewals >= CONFIRM_MS.length) return;
+  _confirmTimer = setTimeout(() => {
+    _renewals += 1;
+    if (WS.renew()) _awaitConfirmation();
+  }, CONFIRM_MS[_renewals]);
+}
+
+function _confirmed() {
+  clearTimeout(_confirmTimer);
+  _unconfirmed = null;
+}
+
 function gameAnswer(choiceIndex) {
   if (_answered) return;
   Sound.click();
@@ -600,7 +645,7 @@ function gameAnswer(choiceIndex) {
   _stopTimer();
 
   const timeMs = Date.now() - (_answerClockStart || Date.now());
-  WS.send({ action: 'answer', choice: choiceIndex, time_ms: timeMs });
+  _tellServer({ action: 'answer', choice: choiceIndex, time_ms: timeMs });
   _disableOptions(choiceIndex);
   _puRenderBar(); // answered → all power-up buttons disable
 }
@@ -623,12 +668,15 @@ function _onAnswerReveal(data) {
   _clearLeaderboardTimers();
   _hideLB();
   State.phase = data.phase || 'answer_reveal';
+  _confirmed();
   document.getElementById('game-wrap').classList.add('revealed');
   _setReportButton('Report a wrong answer', true);
 
   const correctIdx = data.correct_index;
-  const isCorrect  = _chosenIndex === correctIdx;
   const didAnswer  = _chosenIndex !== null;
+  // Even the repeats can fail when the internet is gone for longer
+  const gotLost    = didAnswer && !!data.answers && State.playerName in (data.scores || {}) && !(State.playerName in data.answers);
+  const isCorrect  = _chosenIndex === correctIdx && !gotLost;
   if (Daily.isOn()) Daily.mark(_qIndex, isCorrect);
 
   // Update local streak from server source-of-truth
@@ -637,7 +685,7 @@ function _onAnswerReveal(data) {
   State.bestStreak = Math.max(State.bestStreak || 0, _myStreak);
 
   // Sound
-  if (didAnswer) {
+  if (didAnswer && !gotLost) {
     if (isCorrect) Sound.correct(_myStreak);
     else           Sound.wrong();
   } else {
@@ -661,7 +709,7 @@ function _onAnswerReveal(data) {
   const fast   = State.playMode === 'duel' && data.speed_tiers?.[State.playerName] === 'fast';
   const note   = document.createElement('p');
   note.className = `game-note fade-up${isCorrect ? ' good' : ''}`;
-  note.textContent = isCorrect ? `${fast ? 'Fast! ' : ''}+${gained.toLocaleString()} points` : didAnswer ? 'Not this one' : "Time's up";
+  note.textContent = isCorrect ? `${fast ? 'Fast! ' : ''}+${gained.toLocaleString()} points` : gotLost ? 'Your connection dropped, so this answer was lost' : didAnswer ? 'Not this one' : "Time's up";
   document.getElementById('game-question-card').appendChild(note);
 
   _latestScores = data.scores || _latestScores;
@@ -1001,6 +1049,7 @@ function _clearLeaderboardTimers() {
 
 async function _onGameOver(data) {
   _stopTimer();
+  _confirmed();
   _clearLeaderboardTimers();
   _hideLB();
   _hideStreak(true);
@@ -1084,8 +1133,10 @@ function leaveModalConfirm() {
   leaveModalClose();
   _stopTimer();
   _clearLeaderboardTimers();
+  _confirmed();
   _hideStreak(true);
   WS.off('QUESTION');
+  WS.off('ANSWER_RECEIVED');
   WS.off('ANSWER_REVEAL');
   WS.off('INTERMISSION_LEADERBOARD');
   WS.off('GAME_OVER');
