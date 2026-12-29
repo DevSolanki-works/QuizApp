@@ -143,6 +143,18 @@ def test_the_same_facts_in_new_words_are_recognised():
     assert [covered.has(*line.split(" → ")) for line in SECOND] == [True] * 8 + [False] * 2
 
 
+@pytest.mark.parametrize("a, b", [  # from the same player's third quiz, later that day
+    ("Who argued that the blind Dhritarashtra could not rightly rule, so Pandu got the throne? → Vidura",
+     "Whose argument that a blind man cannot protect his subjects kept Dhritarashtra from being crowned king? → Vidura"),
+    ("Which sage, in the guise of a deer, cursed Pandu after being shot by an arrow? → Kindama",
+     "What disguise was the sage Kindama wearing when Pandu's arrow struck him in the forest? → A deer"),
+    ("Which rebirth of Amba, who vowed revenge on Bhishma, caused his fall at Kurukshetra? → Shikhandi",
+     "Which princess, reborn as a warrior, vowed revenge on Bhishma for wronging her? → Amba"),
+])
+def test_facts_turned_around_or_told_differently_are_recognised(a, b):
+    assert bank.Covered("Mahabharat", [a]).has(*b.split(" → "))
+
+
 @pytest.mark.parametrize("a, b", [
     ("What is the capital of France? → Paris", "What is the capital of Spain? → Madrid"),
     ("Who won the 2010 World Cup? → Spain", "Who won the 2014 World Cup? → Germany"),

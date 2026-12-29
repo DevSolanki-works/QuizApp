@@ -46,6 +46,12 @@ def normalise(text: str) -> str:
     return " ".join([w for w in words if w not in _FILLER] or words)
 
 
+def repeats_words(answer: str, question: str) -> bool:
+    """Whether every word of the answer is in the question: "Which sons of Drupada fell?" "Drupada's sons"."""
+    asked = {word.removesuffix("s") for word in normalise(question).split()}
+    return {word.removesuffix("s") for word in normalise(answer).split()} <= asked
+
+
 def topic_key(name: str, language: str) -> str:
     """The key a topic is saved under, from the name and language the AI gave it."""
     return f"{normalise(name)}|{normalise(language)}"
@@ -65,19 +71,21 @@ class Covered:
 
     The AI is told not to repeat them, but on a small topic it still asked the
     same famous facts again. Two questions count as the same when they share
-    enough telling words: fewer when they have the same answer, and none when that
-    answer is more than one word. The limits were
-    set on repeats from real games and on the ready-made questions. Calling two
+    enough telling words: fewer when one is the other turned around, so that its
+    answer is in the other's question, still fewer when they have the same answer,
+    and none when that answer is more than one word. The limits were set on
+    repeats from real games and on the ready-made questions. Calling two
     different questions the same costs one question; missing a repeat annoys a player.
     """
 
-    SAME_ANSWER = 0.4
-    OTHER_ANSWER = 0.75  # "Who drove for Arjuna?" and "Whom did Krishna drive for?"
+    SAME_ANSWER = 0.2
+    TURNED_AROUND = 0.5  # "Which sage was a deer?" and "What was the sage Kindama disguised as?"
+    OTHER_ANSWER = 0.75
 
     def __init__(self, topic: str, lines: list[str]) -> None:
         self._topic = self._stems(topic)
         self.lines: list[str] = []
-        self._facts: list[tuple[str, str, set[str]]] = []
+        self._facts: list[tuple[str, str, set[str], set[str], set[str]]] = []
         for line in lines:
             question, _, answer = line.rpartition(" → ")
             self.add(question or answer, answer if question else "")
@@ -91,17 +99,17 @@ class Covered:
         # The start of a word, so "Kaurava" and "Kauravas" are the same.
         return {word[:5] for word in normalise(text).split() if word not in _COMMON}
 
-    def _fact(self, question: str, answer: str) -> tuple[str, str, set[str]]:
-        return normalise(question), normalise(answer), self._stems(f"{question} {answer}") - self._topic
+    def _fact(self, question: str, answer: str) -> tuple[str, str, set[str], set[str], set[str]]:
+        asked, given = self._stems(question), self._stems(answer)
+        return normalise(question), normalise(answer), (asked | given) - self._topic, asked, given
 
     def add(self, question: str, answer: str) -> None:
         self.lines.append(self.line(question, answer))
         self._facts.append(self._fact(question, answer))
 
     def has(self, question: str, answer: str) -> bool:
-        text, result, words = self._fact(question, answer)
-        given = self._stems(answer)
-        for other_text, other_result, other_words in self._facts:
+        text, result, words, asked, given = self._fact(question, answer)
+        for other_text, other_result, other_words, other_asked, other_given in self._facts:
             if text == other_text:
                 return True
             # The same answer counts once, as the lower limit.
@@ -109,10 +117,24 @@ class Covered:
             a, b = (words - given, other_words - given) if same else (words, other_words)
             if same and len(given) > 1:
                 return True  # a name or phrase, such as "Central Perk", is asked for once
-            limit = self.SAME_ANSWER if same else self.OTHER_ANSWER
+            turned = (given and given <= other_asked) or (other_given and other_given <= asked)
+            limit = self.SAME_ANSWER if same else self.TURNED_AROUND if turned else self.OTHER_ANSWER
             if len(a & b) >= max(2, limit * min(len(a), len(b))):
                 return True
         return False
+
+    def tells(self, sentence: str) -> bool:
+        """Whether a sentence gives away a fact that was already asked for."""
+        words = self._stems(sentence)
+        return any(
+            len(words & fact) >= max(2, len(fact) / (3 if given and given <= words else 2))
+            for _, _, fact, _, given in self._facts
+        )
+
+    def mentions(self, name: str) -> int:
+        """How many of the questions are about this person, place or thing."""
+        name_words = self._stems(name) - self._topic
+        return sum(1 for _, _, fact, _, _ in self._facts if name_words & fact)
 
 
 def _wording(topic: str) -> str:

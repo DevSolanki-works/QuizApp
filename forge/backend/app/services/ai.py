@@ -42,6 +42,10 @@ QUIZ_SIZE = 10
 # A few spares, so one unusable question doesn't cost another request.
 # Reading stops at QUIZ_SIZE usable ones.
 QUESTIONS_REQUESTED = 12
+# More spares when the topic already has questions: some will be repeats.
+QUESTIONS_REQUESTED_AGAIN = 24
+# With this many more repeats than new questions, the first reply is going nowhere.
+TOO_MANY_REPEATS = 9
 ATTEMPTS = 3
 # The first question usually takes a second or two, the others half a second each.
 FIRST_QUESTION_SECONDS = 7
@@ -192,6 +196,10 @@ def _to_question(item: dict[str, Any]) -> Question:
         raise ValueError("has an all/none of the above option")
     if re.search(rf"(?<!\w){re.escape(re.sub(r'^(the|an?) ', '', answer, flags=re.I))}(?!\w)", question, re.I):
         raise ValueError("gives its own answer away")
+    if len(answer.split()) > 1 and bank.repeats_words(answer, question) and not any(
+        bank.repeats_words(o, question) for o in wrong
+    ):
+        raise ValueError("gives its own answer away in other words")
     # Models favour the middle positions, so the server decides the order.
     random.shuffle(options)
     return Question(question=question, options=options, correct_index=options.index(answer))
@@ -210,6 +218,7 @@ def quiz_request(
             "Not small details, which is where mistakes creep in. For every fact you must know exactly where it comes "
             "from, such as the scene, chapter, match or year. If you don't, drop it and take another.\n"
             + "\n".join(already_asked)
+            + f"\n\nWrite {QUESTIONS_REQUESTED_AGAIN} questions this time, the ones on the newest ground first."
         )
     if source:
         message += f"\n\n{SOURCE_INSTRUCTIONS}\n\n{source}"
@@ -281,9 +290,9 @@ async def write_questions(
             yield Question(**item)
         return
 
-    anthropic, source = await asyncio.gather(load_sdk(), sources.find(topic))
-    model = settings.ANTHROPIC_MODEL
     covered = bank.Covered(topic, known or [])
+    anthropic, source = await asyncio.gather(load_sdk(), sources.find(topic, covered))
+    model = settings.ANTHROPIC_MODEL
     quiz = bank.Covered(topic, [])  # only what this quiz has
     written = 0
     repeats: list[Question] = []
@@ -291,6 +300,8 @@ async def write_questions(
         for attempt in range(ATTEMPTS):
             if attempt >= 2 and written + len(repeats) >= QUIZ_SIZE:
                 break  # it has little new to say, and players are waiting
+            if attempt and repeats:
+                source = await sources.find(topic, covered)  # that text had too little new
             try:
                 async with asyncio.timeout(FIRST_QUESTION_SECONDS) as limit, client.messages.stream(
                     **quiz_request(topic, covered.lines, level, source)
@@ -305,6 +316,8 @@ async def write_questions(
                         answer = question.options[question.correct_index]
                         if covered.has(question.question, answer):
                             repeats.append(question)
+                            if not attempt and len(repeats) - written >= TOO_MANY_REPEATS:
+                                break
                             continue
                         covered.add(question.question, answer)
                         quiz.add(question.question, answer)
