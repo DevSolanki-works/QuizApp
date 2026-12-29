@@ -68,7 +68,7 @@ class FakeStream:
         return SimpleNamespace(stop_reason=self.stop_reason)
 
 
-async def no_source(topic):
+async def no_source(topic, covered):
     return ""
 
 

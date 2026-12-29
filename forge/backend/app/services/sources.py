@@ -18,12 +18,14 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.services.bank import Covered
 
 logger = logging.getLogger(__name__)
 
 API = "https://en.wikipedia.org/w/api.php"
 SECONDS = 2.5  # players are waiting
 PAGES = 3
+RELATED_PAGES = 4  # more to read, once the topic has questions already
 TEXT_LENGTH = 10_000  # letters, about 2,500 tokens
 SHORTEST_PARAGRAPH = 120
 
@@ -50,21 +52,25 @@ def paragraphs(extract: str) -> list[str]:
     return found
 
 
-def choose(pages: list[tuple[str, str]]) -> str:
+def choose(pages: list[tuple[str, str]], covered: Covered) -> str:
     """
     Pick paragraphs up to TEXT_LENGTH, from (title, extract) pairs, best page first.
 
     The first page's opening is always in. The rest is drawn at random, so that a
-    second quiz on the same topic is written from other parts.
+    second quiz on the same topic is written from other parts. Sentences about facts
+    that were already asked for are left out, so the AI can't ask for them again.
     """
     drawn, used = [], 0
     pool = [(p, i, text) for p, (_, extract) in enumerate(pages) for i, text in enumerate(paragraphs(extract))]
     opening, rest = pool[:1], pool[1:]
     random.shuffle(rest)
-    for item in opening + rest:
-        if used + len(item[2]) <= TEXT_LENGTH:
-            drawn.append(item)
-            used += len(item[2])
+    for p, i, text in opening + rest:
+        if used + len(text) > TEXT_LENGTH:
+            continue
+        text = " ".join(s for s in re.split(r"(?<=[.!?]) +", text) if not covered.tells(s))
+        if len(text) >= SHORTEST_PARAGRAPH:
+            drawn.append((p, i, text))
+            used += len(text)
     parts, page = [], None
     for p, _, text in sorted(drawn):
         if p != page:
@@ -85,8 +91,20 @@ async def _extract(client: httpx.AsyncClient, title: str) -> tuple[str, str]:
     return title, page.get("extract", "")
 
 
-async def find(topic: str) -> str:
-    """Return text about the topic, or "" when there is none in time."""
+async def _related(client: httpx.AsyncClient, title: str, name: str) -> list[str]:
+    """Pages around a page, such as a show's characters and episodes, in random order."""
+    found = (await _query(client, list="search", srsearch=f'morelikethis:{title} "{name}"', srlimit=15))["search"]
+    titles = [h["title"] for h in found if not h["title"].startswith("List of")]
+    return random.sample(titles, len(titles))
+
+
+async def find(topic: str, covered: Covered) -> str:
+    """
+    Return text about the topic, or "" when there is none in time.
+
+    Once the topic has questions, its own page soon runs out of new facts, so
+    related pages are read too.
+    """
     if not re.search("[a-z]", topic, re.I):
         return ""  # the English Wikipedia finds the wrong pages for Hindi and other scripts
     try:
@@ -98,7 +116,13 @@ async def find(topic: str) -> str:
             # Other pages only count when they are about the same thing.
             name = re.sub(r" \(.*\)$", "", hits[0]).casefold()
             titles = hits[:1] + [h for h in hits[1:] if name in h.casefold()][:PAGES - 1]
-            return choose(await asyncio.gather(*(_extract(client, t) for t in titles)))
+            related = []
+            if covered.lines:
+                related = [t for t in await _related(client, hits[0], name) if t not in titles][:RELATED_PAGES]
+            pages = await asyncio.gather(*(_extract(client, t) for t in titles + related))
+            # A related page that hardly names the topic is about something else.
+            pages = [p for p in pages if p[0] in titles or p[1].casefold().count(name) >= 3]
+            return choose(pages, covered)
     except (TimeoutError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
         logger.warning("No source text for '%s': %s: %s", topic, type(e).__name__, e)
         return ""

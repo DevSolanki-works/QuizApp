@@ -42,6 +42,8 @@ QUIZ_SIZE = 10
 # A few spares, so one unusable question doesn't cost another request.
 # Reading stops at QUIZ_SIZE usable ones.
 QUESTIONS_REQUESTED = 12
+# More spares when the topic already has questions: some will be repeats.
+QUESTIONS_REQUESTED_AGAIN = 18
 ATTEMPTS = 3
 # The first question usually takes a second or two, the others half a second each.
 FIRST_QUESTION_SECONDS = 7
@@ -210,6 +212,7 @@ def quiz_request(
             "Not small details, which is where mistakes creep in. For every fact you must know exactly where it comes "
             "from, such as the scene, chapter, match or year. If you don't, drop it and take another.\n"
             + "\n".join(already_asked)
+            + f"\n\nWrite {QUESTIONS_REQUESTED_AGAIN} questions this time, the ones on the newest ground first."
         )
     if source:
         message += f"\n\n{SOURCE_INSTRUCTIONS}\n\n{source}"
@@ -281,9 +284,9 @@ async def write_questions(
             yield Question(**item)
         return
 
-    anthropic, source = await asyncio.gather(load_sdk(), sources.find(topic))
-    model = settings.ANTHROPIC_MODEL
     covered = bank.Covered(topic, known or [])
+    anthropic, source = await asyncio.gather(load_sdk(), sources.find(topic, covered))
+    model = settings.ANTHROPIC_MODEL
     quiz = bank.Covered(topic, [])  # only what this quiz has
     written = 0
     repeats: list[Question] = []

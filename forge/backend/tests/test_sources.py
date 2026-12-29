@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 
-from app.services import ai, sources
+from app.services import ai, bank, sources
 from tests.test_questions import claude, quiz, write  # noqa: F401  (claude is a fixture)
 
 LONG = "This sentence is long enough to count as a real paragraph of the page, because short lines are only labels. " * 2
@@ -32,8 +32,8 @@ def wikipedia(monkeypatch):
     return pages, requests
 
 
-def find(topic="Forge"):
-    return asyncio.run(sources.find(topic))
+def find(topic="Forge", known=()):
+    return asyncio.run(sources.find(topic, bank.Covered(topic, list(known))))
 
 
 def test_the_useful_parts_of_a_page_are_kept():
@@ -50,9 +50,24 @@ def test_other_pages_count_only_when_they_are_about_the_same_thing(wikipedia):
     assert all("Forge" in r.headers["user-agent"] for r in requests)
 
 
+def test_related_pages_are_read_once_the_topic_has_questions(wikipedia):
+    pages, requests = wikipedia
+    pages.update({"Forge": PAGE, "Anvil": f"The Forge anvil. Forge, Forge. {LONG}", "Bakery": f"Bread. {LONG}"})
+    assert "Anvil" not in find()
+    text = find(known=["What burns? → Coal"])
+    assert "# Anvil" in text and "Bakery" not in text
+
+
+def test_facts_already_asked_for_are_left_out():
+    page = f"Vidura argued that blind Dhritarashtra could not rule. Yama was the stray dog. {LONG}"
+    covered = bank.Covered("Mahabharat", ["Who argued that the blind Dhritarashtra could not rule? → Vidura"])
+    text = sources.choose([("Mahabharata", page)], covered)
+    assert "Vidura" not in text and "Yama was the stray dog." in text
+
+
 def test_long_pages_are_cut_and_differ_from_quiz_to_quiz():
     page = "\n".join(f"Paragraph {i}. {LONG}" for i in range(200))
-    texts = {sources.choose([("Forge", page)]) for _ in range(5)}
+    texts = {sources.choose([("Forge", page)], bank.Covered("Forge", [])) for _ in range(5)}
     assert len(texts) == 5
     assert all(len(t) < sources.TEXT_LENGTH * 1.1 and "Paragraph 0." in t for t in texts)
 
@@ -69,7 +84,7 @@ def test_other_scripts_are_not_looked_up(wikipedia):
 
 
 def test_the_ai_writes_from_the_text(claude, monkeypatch):  # noqa: F811
-    async def find(topic):
+    async def find(topic, covered):
         return f"# {topic}\nIts capital is Zed."
 
     monkeypatch.setattr(ai.sources, "find", find)
