@@ -115,8 +115,11 @@ Wrapper: `frontend/app/analytics.js`, via `@capacitor-firebase/analytics`. Metho
 
 **Events currently tracked:**
 - Automatic screen views on every `goTo()` navigation.
-- `game_started` (play_mode, is_quick_pick, difficulty) — Solo/Classic only, not Team.
-- `game_completed` (play_mode, score, total_questions, is_quick_pick).
+- `tutorial_started` (topic) and `tutorial_completed` — a new player's first game, on the phone only.
+- `sign_up` / `login` (method) — a new account, or an existing one coming back.
+- `game_started` (play_mode, is_quick_pick, difficulty, and rival for duels) — sent by the host only, never for the first game.
+- `game_completed` (play_mode, difficulty, score, total_questions, is_quick_pick) — every player sends it; play_mode is `first_game` for the first game and `daily` for the Daily Challenge.
+- Events sent before Google has answered about consent wait in memory, and are thrown away where the player has to be asked. Parameters: text and numbers only.
 - `game_abandoned` (play_mode, question_index) — fires on Leave Game. Best available drop-off signal.
 - `ad_reward_granted` (trigger, amount) — wired on all rewarded-ad success paths: `entry_fee_recovery`, `double_winnings`, `solo_double_coins`, `streak_rescue`, `shop_watch_for_ticket`.
 - `Analytics.identify(userId)` on sign-in (not where the privacy message applies), `Analytics.reset()` on sign-out.
