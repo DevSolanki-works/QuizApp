@@ -464,7 +464,7 @@ function duelPickTopic(btn) {
   Sound.click();
   const topic = btn.dataset.topic;
   _duelMark(topic);
-  WS.send({ action: 'pick_topic', topic });
+  WS.send({ action: 'pick_topic', topic, seen: SeenQuestions.list() });
 }
 
 function _duelResolveTopic(d) {

@@ -917,7 +917,7 @@ async function openingRoom(button, open) {
 /** Questions from the free decks shown on this device lately, so that new games bring others. */
 const SeenQuestions = {
   KEY: 'forge_seen_questions',
-  MAX: 400,
+  MAX: 1200,
   list() {
     try { return JSON.parse(localStorage.getItem(this.KEY)) || []; } catch (_) { return []; }
   },
