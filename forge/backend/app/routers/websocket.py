@@ -62,6 +62,7 @@ from app.core.sanitize import (
     validate_action,
     validate_topic,
     validate_choice,
+    validate_seen,
     validate_time_ms,
     validate_team_id,
     validate_play_mode,
@@ -108,6 +109,7 @@ from app.services.quick_picks import (
     QUICK_PICK_TOPICS,
     is_quick_pick_topic,
     get_quick_pick_questions,
+    question_id,
 )
 from app.services.duels import (
     DUEL_BOT_WIN_COINS,
@@ -706,6 +708,8 @@ async def broadcast_question(room_code: str) -> None:
         "phase":         room.phase.value,
         "time_limit_ms": room.time_limit_ms,
     }
+    if question.source == "bank":
+        msg_data["id"] = question_id(question.question)  # sent back as `seen`, against repeats
     if room.play_mode == PlayMode.DUEL:
         msg_data["final_stretch"] = _duel_is_final_stretch(room)
     if room.play_mode == PlayMode.TEAM:
@@ -1597,13 +1601,13 @@ async def websocket_endpoint(
     if is_rate_limited(ip, action="ws_join"):
         await send_to(websocket, {
             "type": "ERROR",
-            "data": {"message": "Too many connection attempts. Please wait a moment."},
+            "data": {"message": "Too many players on your network. Try again in a minute.", "closed": True},
         })
         await websocket.close()
         return
 
     if not socket_identity_ok(user_id, ticket):
-        await send_to(websocket, {"type": "ERROR", "data": {"message": UNPROVEN_ACCOUNT_MESSAGE}})
+        await send_to(websocket, {"type": "ERROR", "data": {"message": UNPROVEN_ACCOUNT_MESSAGE, "closed": True}})
         await websocket.close()
         return
 
@@ -2083,7 +2087,7 @@ async def websocket_endpoint(
                         if not spent:
                             await send_to(websocket, {
                                 "type": "ERROR",
-                                "data": {"message": "You don't own that power-up — grab it in the Shop!"},
+                                "data": {"message": "You don't have that power-up. You can get it in the Shop."},
                             })
                             continue
                 except WalletError as exc:
@@ -2170,14 +2174,6 @@ async def websocket_endpoint(
                         await send_to(websocket, {"type": "ERROR", "data": {"message": problem}})
                     continue
 
-                # Rate-limit quiz generation (uses last-IP)
-                if is_rate_limited(ip, action="quiz"):
-                    await send_to(websocket, {
-                        "type": "ERROR",
-                        "data": {"message": "Quiz generation limit reached. Wait a minute!"},
-                    })
-                    continue
-
                 # Resolve play mode
                 if room.play_mode != PlayMode.SOLO:
                     raw_pm = validate_play_mode(msg.get("play_mode"), allowed=("classic", "team"))
@@ -2250,9 +2246,15 @@ async def websocket_endpoint(
                         await send_to(websocket, {
                             "type": "ERROR",
                             "data": {
-                                "message": "Sign in with Google to play a custom AI topic. "
-                                           "Quick Pick topics are free to play without signing in."
+                                "message": "Sign in to play your own topics. The free decks never need an account."
                             },
+                        })
+                        continue
+                    if is_rate_limited(host_player.user_id, action="quiz"):
+                        await _cancel_start(room)
+                        await send_to(websocket, {
+                            "type": "ERROR",
+                            "data": {"message": "That's a lot of new quizzes. Wait a minute, or play a free deck."},
                         })
                         continue
                     try:
@@ -2265,9 +2267,8 @@ async def websocket_endpoint(
                             "type": "ERROR",
                             "data": {
                                 "message": str(exc) if isinstance(exc, WalletError) else
-                                           "You've used today's free quiz and have no tickets. Play a Quick "
-                                           "Pick topic for free, buy tickets in the Shop, or come "
-                                           "back tomorrow."
+                                           "You've used today's free quiz and have no tickets. Play a free "
+                                           "deck, get tickets in the Shop, or come back tomorrow."
                             },
                         })
                         continue
@@ -2300,7 +2301,7 @@ async def websocket_endpoint(
                 served_from_bank = False
                 if is_quick_pick_topic(topic):
                     try:
-                        room.questions = get_quick_pick_questions(topic)
+                        room.questions = get_quick_pick_questions(topic, seen=validate_seen(msg.get("seen")))
                         served_from_bank = True
                         await announce()
                     except ValueError as exc:

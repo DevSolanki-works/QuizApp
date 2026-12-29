@@ -779,6 +779,44 @@ function _escHtml(s) {
 /* ══════════════════════════════════════════════════════════
    API
    ══════════════════════════════════════════════════════════ */
+let _openingRoom = false;
+
+/**
+ * Open a room with `open`, once however often they tap. The `button` they
+ * tapped shows it is busy. Returns false if it was already under way.
+ */
+async function openingRoom(button, open) {
+  if (_openingRoom) return false;
+  _openingRoom = true;
+  button?.classList.add('opening');
+  const slow = setTimeout(() => Toast.info('Slow connection. Still opening your game.'), 4000);
+  try {
+    await open();
+  } catch (e) {
+    console.error('[Room] Could not open:', e);
+    Toast.error(e.status === 429 ? 'Too many games are starting on your network. Try again in a minute.'
+      : 'Could not start the game. Check your internet and try again.');
+  } finally {
+    clearTimeout(slow);
+    button?.classList.remove('opening');
+    _openingRoom = false;
+  }
+  return true;
+}
+
+/** Questions from the free decks shown on this device lately, so that new games bring others. */
+const SeenQuestions = {
+  KEY: 'forge_seen_questions',
+  MAX: 400,
+  list() {
+    try { return JSON.parse(localStorage.getItem(this.KEY)) || []; } catch (_) { return []; }
+  },
+  add(id) {
+    if (!id) return;
+    try { localStorage.setItem(this.KEY, JSON.stringify([...this.list().filter((other) => other !== id), id].slice(-this.MAX))); } catch (_) {}
+  },
+};
+
 const API = {
   async createRoom(hostName, playMode = 'classic', daily = false) {
     const r = await fetch(`${API_BASE}/rooms/create`, {
@@ -791,7 +829,7 @@ const API = {
         daily,
       }),
     });
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw Object.assign(new Error(await r.text()), { status: r.status });
     return r.json();
   },
 
@@ -1088,6 +1126,7 @@ const WS = {
     if (!_isReconnect) {
       this._reconnectAttempts = 0;
       this._pending = {};  // leftovers from the last room must not replay here
+      this._outbox = [];
     }
 
     let params = `?proto=${this.PROTO}` + (playAgain ? '&play_again=1' : '');
@@ -1107,6 +1146,7 @@ const WS = {
 
     ws.onopen = () => {
       console.log('[WS] Connected');
+      if (State.ws === ws) this._outbox.splice(0).forEach((text) => ws.send(text));
       if (_isReconnect) {
         this._reconnectAttempts = 0;
         Toast.success('Reconnected!');
@@ -1167,9 +1207,12 @@ const WS = {
     goTo('home');
   },
   send(payload) {
-    if (State.ws?.readyState === WebSocket.OPEN)
-      State.ws.send(JSON.stringify(payload));
+    const text = JSON.stringify(payload);
+    if (State.ws?.readyState === WebSocket.OPEN) State.ws.send(text);
+    // On a slow connection, Play can be tapped before the room is open.
+    else if (State.ws?.readyState === WebSocket.CONNECTING) this._outbox.push(text);
   },
+  _outbox: [],
   _handlers: {},
   _pending: {},
   on(type, fn) {

@@ -466,6 +466,7 @@ function _onQuestion(data) {
   _qIndex      = data.index;
   State.phase  = data.phase || 'question';
   State.currentQ = data;
+  SeenQuestions.add(data.id);
   _hideReportButton();
 
   // Fresh question → per-question power-up state resets

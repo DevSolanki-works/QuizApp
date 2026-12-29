@@ -143,13 +143,13 @@ async def duel_queue_endpoint(
 
     ip = extract_real_ip_from_ws(websocket)
     if is_rate_limited(ip, action="ws_join"):
-        await _send(websocket, "ERROR", {"message": "Too many attempts. Please wait a moment."})
+        await _send(websocket, "ERROR", {"message": "Too many players on your network. Try again in a minute."})
         await websocket.close()
         return
 
     clean_name = sanitize_string(name, MAX_NAME_LEN)
     if not user_id or not clean_name:
-        await _send(websocket, "ERROR", {"message": "Sign in with Google to play Duels."})
+        await _send(websocket, "ERROR", {"message": "Sign in to play duels."})
         await websocket.close()
         return
 

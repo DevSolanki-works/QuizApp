@@ -124,7 +124,7 @@ async def create_room(body: CreateRoomRequest, request: Request):
         logger.warning("Rate limit hit for IP %s (create_room)", ip)
         raise HTTPException(
             status_code=429,
-            detail="Too many rooms created. Please wait a minute before starting another!",
+            detail="Too many games are starting on your network. Try again in a minute.",
         )
 
     if body.daily and not settings.DAILY_CHALLENGE:
