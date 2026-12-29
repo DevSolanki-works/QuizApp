@@ -20,9 +20,9 @@ jobs:
           git merge --no-edit origin/claude/project-thread-gx7jz2
       - run: pip install -q -r requirements.txt
         working-directory: forge/backend
-      - run: python scripts/probe_sources.py
+      - run: python scripts/check_answers.py
         working-directory: forge/backend
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: claude-haiku-5-5
-# run 3, free
+# run 4
