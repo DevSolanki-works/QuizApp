@@ -67,6 +67,10 @@ class FakeStream:
         return SimpleNamespace(stop_reason=self.stop_reason)
 
 
+async def no_source(topic):
+    return ""
+
+
 @pytest.fixture
 def claude(monkeypatch):
     """Fake Claude. Returns the requests made and the replies to give, in order."""
@@ -91,6 +95,7 @@ def claude(monkeypatch):
     monkeypatch.setattr(anthropic, "AsyncAnthropic", Client)
     monkeypatch.setattr(ai, "FIRST_QUESTION_SECONDS", 0.05)
     monkeypatch.setattr(ai, "NEXT_QUESTION_SECONDS", 0.05)
+    monkeypatch.setattr(ai.sources, "find", no_source)
     monkeypatch.setattr(ai.settings, "ANTHROPIC_API_KEY", "test")
     monkeypatch.setattr(ai.settings, "ANTHROPIC_MODEL", "haiku")
     return requests, replies
@@ -121,7 +126,7 @@ def test_a_second_request_asks_only_for_what_is_missing(claude, ending):
     replies.extend([[quiz(0, 3), *ending], [quiz(1)]])
     qs = write()
     assert len({q.question for q in qs}) == 10
-    assert len(requests) == 2 and "Q0?\nQ1?\nQ2?" in requests[1]
+    assert len(requests) == 2 and "Q0? → right0\nQ1? → right1\nQ2? → right2" in requests[1]
 
 
 def test_failing_every_time_is_an_error(claude):

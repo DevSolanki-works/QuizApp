@@ -109,7 +109,8 @@ class Room(BaseModel):
     # The ai.LiveQuiz still filling `questions`, when AI writes them.
     quiz: Optional[object] = Field(default=None, exclude=True)
     current_q_index: int = 0
-    answers_this_round: dict[str, int] = Field(default_factory=dict)
+    # None: their clock ran out
+    answers_this_round: dict[str, Optional[int]] = Field(default_factory=dict)
     points_gained: dict[str, int] = Field(default_factory=dict)
     # (player, question index) pairs already reported as wrong this game.
     reported: set[tuple[str, int]] = Field(default_factory=set)

@@ -149,6 +149,13 @@ LEFT_ON_PURPOSE_CODES = frozenset({1000, 1005})
 
 # First app version (sent as ?proto=) that can be made host of a lobby it joined.
 HOST_TRANSFER_PROTO = 2
+
+# First app version that reports its clock reaching 0, and that repeats an
+# answer until it gets a receipt. Hearing nothing from it means a bad connection.
+ANSWER_RECEIPT_PROTO = 4
+ROUND_GRACE_SECONDS  = 3   # after the clock, for answers still on their way
+SLOW_NETWORK_SECONDS = 4   # on top, while such an app finds a working connection
+
 REJOIN_MIN_REMAINING_MS          = 1000  # floor so a reconnect never insta-expires
 
 _round_timeout_tasks: dict[str, asyncio.Task] = {}
@@ -317,7 +324,7 @@ def _round_payload(room) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "scores":        {n: p.score for n, p in room.players.items()},
         "points_gained": dict(room.points_gained),
-        "answers":       dict(room.answers_this_round),
+        "answers":       {n: c for n, c in room.answers_this_round.items() if c is not None},
         "correct_index": question.correct_index,
         "play_mode":     room.play_mode.value,
         "streaks":       {n: p.streak for n, p in room.players.items()},
@@ -664,13 +671,26 @@ async def _finalize_economy(
 
 # ── Round lifecycle ───────────────────────────────────────────────────────────
 
+async def _wait_for_slow_networks(room) -> None:
+    """Hold a round open for an app that would have reported in if it could.
+
+    Everyone being heard from ends the round, which cancels this wait.
+    """
+    if any(
+        p.proto >= ANSWER_RECEIPT_PROTO and not p.left and p.name not in room.answers_this_round
+        for p in room.players.values()
+    ):
+        await asyncio.sleep(SLOW_NETWORK_SECONDS)
+
+
 async def _expire_question(room_code: str, question_index: int) -> None:
     """Resolve a round when the timer runs out server-side."""
     try:
         room = rooms.get(room_code)
         if not room:
             return
-        await asyncio.sleep((room.time_limit_ms / 1000) + 3)
+        await asyncio.sleep((room.time_limit_ms / 1000) + ROUND_GRACE_SECONDS)
+        await _wait_for_slow_networks(room)
         await resolve_round(room_code, question_index)
     except asyncio.CancelledError:
         return
@@ -680,6 +700,8 @@ async def _expire_question_in(room_code: str, question_index: int, delay_secs: f
     """Re-armed round timeout with an explicit delay (used by TIME_FREEZE)."""
     try:
         await asyncio.sleep(max(0.5, delay_secs))
+        if room := rooms.get(room_code):
+            await _wait_for_slow_networks(room)
         await resolve_round(room_code, question_index)
     except asyncio.CancelledError:
         return
@@ -2172,8 +2194,12 @@ async def websocket_endpoint(
                 except WalletError as exc:
                     await send_to(websocket, {"type": "ERROR", "data": {"message": str(exc)}})
                     continue
-                if room.phase != RoundPhase.QUESTION or room.current_q_index != asked_at:
-                    # The question ended while the spend was being saved.
+                if (
+                    room.phase != RoundPhase.QUESTION
+                    or room.current_q_index != asked_at
+                    or player_name in room.answers_this_round
+                ):
+                    # The question (or their time) ended while the spend was being saved.
                     if spent:
                         try:
                             await asyncio.to_thread(give_back_powerup, uid, pid)
@@ -2198,7 +2224,7 @@ async def websocket_endpoint(
                         room.question_started_at
                         + (room.time_limit_ms / 1000)
                         + room.round_extra_secs
-                        + 3  # same grace as _expire_question
+                        + ROUND_GRACE_SECONDS
                     )
                     _cancel_round_timeout(room_code)
                     _round_timeout_tasks[room_code] = asyncio.create_task(
@@ -2413,10 +2439,27 @@ async def websocket_endpoint(
                 _spawn(_report_question(room, player_name, index, websocket))
 
             # ── answer ────────────────────────────────────────────────────────
-            elif action == "answer":
+            elif action in ("answer", "time_up"):
                 if room.status != GameStatus.ACTIVE or room.phase != RoundPhase.QUESTION:
                     continue
+                # Newer apps name the question, so one that arrives very late
+                # doesn't count for the next question.
+                if msg.get("index", room.current_q_index) != room.current_q_index:
+                    continue
+                receipt = {"type": "ANSWER_RECEIVED", "data": {"index": room.current_q_index}}
                 if player_name in room.answers_this_round:
+                    if seat.proto >= ANSWER_RECEIPT_PROTO:
+                        await send_to(websocket, receipt)  # the first one got lost
+                    continue
+
+                if action == "time_up":
+                    seat.streak = 0
+                    room.answers_this_round[player_name] = None
+                    if _everyone_answered(room):
+                        _cancel_round_timeout(room_code)
+                        _spawn(resolve_round(room_code, room.current_q_index))
+                    else:
+                        await send_to(websocket, receipt)
                     continue
 
                 choice = validate_choice(msg.get("choice"))
@@ -2460,6 +2503,8 @@ async def websocket_endpoint(
                 room.answers_this_round[player_name] = choice
                 room.points_gained[player_name]      = points
                 room.answer_ms[player_name]          = time_ms
+                if seat.proto >= ANSWER_RECEIPT_PROTO:
+                    await send_to(websocket, receipt)
 
                 # Live "opponent locked in" cue for duels — reveals only THAT a
                 # player answered, never the choice or correctness, so it can't
