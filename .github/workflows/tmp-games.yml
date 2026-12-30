@@ -42,7 +42,7 @@ jobs:
                       c.spent+=(c.tokens(ai.PAGES_INSTRUCTIONS)*.1+c.tokens(' '.join(p))*1.3*.5)/1e6*c.RUPEES
                       print('## pages',t,round(time.monotonic()-s,2),'s',p,flush=True)
           async def play(t,level,known):
-              if c.spent+.2>0.6: print('## limit'); return
+              if c.spent+.2>0.62: print('## limit'); return
               had=bank.Covered(t,known); s=time.monotonic(); first=0; n=c.requests; lines=[]
               try:
                   async for q in ai.write_questions(t,had.lines,level):
@@ -52,10 +52,10 @@ jobs:
               except Exception as e: lines.append(repr(e))
               print('##',t,level,'first',round(first,1),'all',round(time.monotonic()-s,1),'requests',c.requests-n,'Rs',round(c.spent,2)); print('\n'.join('   '+l for l in lines),flush=True)
           async def go():
-              await pages(["Mahabharat","graphic design","Indian God Goddesses","ipl","Friends TV show","महाभारत"])
-              await play("Mahabharat","hard",K["m"])
+              await pages(["graphic design","ipl","bollywood"])
               await play("graphic design","hard",K["g"])
-              await play("Indian God Goddesses","hard",[])
+              await play("ipl","hard",[])
+              await play("bollywood","medium",[])
           
           asyncio.run(go())
           PY
