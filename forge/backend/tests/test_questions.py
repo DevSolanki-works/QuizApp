@@ -68,7 +68,7 @@ class FakeStream:
         return SimpleNamespace(stop_reason=self.stop_reason)
 
 
-async def no_source(topic, covered):
+async def no_source(topic, covered, titles):
     return ""
 
 
@@ -86,6 +86,9 @@ def claude(monkeypatch):
 
         async def __aexit__(self, *_):
             return False
+
+        async def create(self, **request):
+            raise anthropic.AnthropicError("no list of pages")
 
         def stream(self, **request):
             requests.append(request["messages"][0]["content"])
