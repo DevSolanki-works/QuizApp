@@ -52,10 +52,8 @@ jobs:
               except Exception as e: lines.append(repr(e))
               print('##',t,level,'first',round(first,1),'all',round(time.monotonic()-s,1),'requests',c.requests-n,'Rs',round(c.spent,2)); print('\n'.join('   '+l for l in lines),flush=True)
           async def go():
-              await pages(["graphic design","ipl","bollywood"])
+              await pages(["graphic design"])
               await play("graphic design","hard",K["g"])
-              await play("ipl","hard",[])
-              await play("bollywood","medium",[])
           
           asyncio.run(go())
           PY
