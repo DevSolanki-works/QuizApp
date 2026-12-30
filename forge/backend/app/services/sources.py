@@ -29,6 +29,7 @@ PAGES_FOUND = 3  # when they come from a search
 USED_UP = 20  # questions after which the topic's own page has little new to tell
 TEXT_LENGTH = 10_000  # letters, about 2,500 tokens
 SHORTEST_PARAGRAPH = 120
+SHORTEST_PAGE = 2_500  # bytes
 
 # Sections about the business around a topic, or about nothing: dull questions.
 _SKIPPED = re.compile(
@@ -51,6 +52,25 @@ def paragraphs(extract: str) -> list[str]:
         elif not skipped_at and len(line) >= SHORTEST_PARAGRAPH:
             found.append(f"[{heading}] {line}" if heading else line)
     return found
+
+
+def pick(titles: list[str], covered: Covered) -> list[str]:
+    """
+    Choose PAGES titles from all over the list, those asked about least.
+
+    The AI lists similar things together, such as ten typefaces in a row, so one
+    comes from each part of the list.
+    """
+    known = len(covered.lines)
+    if known >= USED_UP and len(titles) > PAGES:
+        titles = titles[1:]  # the topic's own page has little new left
+    if len(titles) <= PAGES:
+        return titles
+    edges = [len(titles) * i // PAGES for i in range(PAGES + 1)]
+    return [
+        min(titles[a:b], key=lambda t: (covered.mentions(t), random.random() if known else 0))
+        for a, b in zip(edges, edges[1:])
+    ]
 
 
 def choose(pages: list[tuple[str, str]], covered: Covered) -> str:
@@ -92,6 +112,21 @@ async def _extract(client: httpx.AsyncClient, title: str) -> tuple[str, str]:
     return title, page.get("extract", "")
 
 
+async def _existing(client: httpx.AsyncClient, titles: list[str]) -> list[str]:
+    """The titles that lead to a real page, in the same order. The AI gets some of them wrong."""
+    asked = titles[:50]  # as many as Wikipedia takes at once
+    found = await _query(client, prop="info|pageprops", ppprop="disambiguation", redirects=1, titles="|".join(asked))
+    moved = {m["from"]: m["to"] for kind in ("normalized", "redirects") for m in found.get(kind, [])}
+    real = {p["title"] for p in found["pages"] if p.get("length", 0) >= SHORTEST_PAGE and "pageprops" not in p}
+    ends = []
+    for title in asked:
+        for _ in range(3):  # a corrected spelling can be a redirect too
+            title = moved.get(title, title)
+        ends.append(title)
+    # "Mahabharata (TV series)" is about something else than "Mahabharata".
+    return [t for t in dict.fromkeys(ends) if t in real and not t.startswith(f"{ends[0]} (")]
+
+
 async def _search(client: httpx.AsyncClient, topic: str) -> list[str]:
     """The topic's own page and pages with its name in their title."""
     if not re.search("[a-z]", topic, re.I):
@@ -106,18 +141,16 @@ async def find(topic: str, covered: Covered, titles: list[str]) -> str:
     """
     Return text about the topic, or "" when there is none in time.
 
-    `titles` are the pages at the heart of the topic, its own page first and then
-    from best to least known. Those asked about least are read, so quizzes move
-    through the whole topic without leaving it. Without titles, Wikipedia is
+    `titles` are the pages at the heart of the topic, its own page first (see
+    ai.core_pages). Quizzes move through them, see pick(). Without titles, Wikipedia is
     searched for the topic's own page only: pages "related" to that one were
     about TV actors for the Mahabharata and graphics cards for graphic design.
     """
-    if len(covered.lines) >= USED_UP and len(titles) > PAGES:
-        titles = titles[1:]  # the topic's own page has little new left
-    chosen = sorted(titles, key=covered.mentions)[:PAGES]  # equal ones stay in order
     try:
         async with asyncio.timeout(SECONDS), httpx.AsyncClient(headers={"User-Agent": settings.WIKIPEDIA_USER_AGENT}) as client:
-            pages = await asyncio.gather(*(_extract(client, t) for t in chosen or await _search(client, topic)))
+            titles = pick(await _existing(client, titles), covered) if titles else []
+            titles = titles or await _search(client, topic)
+            pages = await asyncio.gather(*(_extract(client, t) for t in titles))
             return choose(pages, covered)
     except (TimeoutError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
         logger.warning("No source text for '%s': %s: %s", topic, type(e).__name__, e)

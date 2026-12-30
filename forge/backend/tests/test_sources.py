@@ -23,6 +23,10 @@ def wikipedia(monkeypatch):
         params = request.url.params
         if pages.get("status"):
             return httpx.Response(pages["status"])
+        if params.get("prop") == "info|pageprops":
+            found = [{"title": t, "length": 9999} if t in pages else {"title": t, "missing": True}
+                     for t in params["titles"].split("|")]
+            return httpx.Response(200, json={"query": {"pages": found}})
         if "srsearch" in params:
             return httpx.Response(200, json={"query": {"search": [{"title": t} for t in pages]}})
         return httpx.Response(200, json={"query": {"pages": [{"extract": pages[params["titles"]]}]}})
@@ -61,16 +65,23 @@ def test_only_the_topics_own_pages_are_read_and_no_related_ones(wikipedia):
     assert headings(find(known=["What burns? → Coal"])) == ["Forge"]
 
 
-CORE = ["Forge", "Hammer", "Anvil", "Bellows", "Tongs", "Apron", "Chimney", "Smith"]
-
-
-def test_quizzes_move_through_the_core_pages(wikipedia):
+def test_quizzes_move_through_all_parts_of_the_core_pages(wikipedia):
     pages, requests = wikipedia
-    pages.update({n: f"The {n}. {LONG}" for n in CORE})
-    assert headings(find(titles=CORE)) == CORE[:sources.PAGES]
+    core = ["Forge"] + [f"{i}{kind}" for kind in ("Font", "Colour", "Logo", "Poster", "Person", "Tool") for i in range(3)]
+    pages.update({n: f"The {n}. {LONG}" for n in core})
+    first = headings(find(titles=core + ["Made up page"]))
+    assert first[0] == "Forge" and len(first) == sources.PAGES
     assert not any("srsearch" in r.url.params for r in requests)
-    known = [f"What does the hammer hit, number {i}? → Iron{i}" for i in range(sources.USED_UP)]
-    assert headings(find(known=known, titles=CORE)) == CORE[2:]
+    known = [f"What about {title}, number {i}? → Iron{i}" for title in first for i in range(4)]
+    later = headings(find(known=known, titles=core))
+    assert len(later) == sources.PAGES and not set(later) & set(first)
+    assert len({title[1:] for title in later}) == sources.PAGES
+
+
+def test_a_series_about_the_story_is_not_the_story(wikipedia):
+    pages, _ = wikipedia
+    pages.update({n: f"The {n}. {LONG}" for n in ("Mahabharata", "Mahabharata (TV series)", "Karna")})
+    assert headings(find("Mahabharat", titles=list(pages))) == ["Mahabharata", "Karna"]
 
 
 def test_a_long_page_does_not_fill_the_text():
