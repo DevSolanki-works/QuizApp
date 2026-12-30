@@ -78,6 +78,12 @@ def test_quizzes_move_through_all_parts_of_the_core_pages(wikipedia):
     assert len({title[1:] for title in later}) == sources.PAGES
 
 
+def test_the_parts_of_a_page_that_name_the_topic_come_first():
+    page = "\n".join([f"Modernism. {LONG}"] + [f"Paintings {i}. {LONG}" for i in range(60)] + [f"Graphic design. {LONG}"])
+    text = sources.choose([("Modernism", page)], bank.Covered("graphic design", []))
+    assert text.split("\n")[2].startswith("Graphic design.")
+
+
 def test_a_series_about_the_story_is_not_the_story(wikipedia):
     pages, _ = wikipedia
     pages.update({n: f"The {n}. {LONG}" for n in ("Mahabharata", "Mahabharata (TV series)", "Karna")})

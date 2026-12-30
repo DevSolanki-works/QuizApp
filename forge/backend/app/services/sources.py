@@ -79,13 +79,15 @@ def choose(pages: list[tuple[str, str]], covered: Covered) -> str:
 
     The pages take turns, so that a long one doesn't fill the quiz. Each gives its
     opening first and then others at random, so that a second quiz is written from
-    other parts. Sentences about facts that were already asked for are left out,
+    other parts. Those that name the topic come before the rest: a page such as
+    "Modernism" has little about graphic design and much about everything else. Sentences about facts that were already asked for are left out,
     so the AI can't ask for them again.
     """
     piles = []
     for title, extract in pages:
         opening, rest = paragraphs(extract)[:1], paragraphs(extract)[1:]
-        piles.append((title, opening + random.sample(rest, len(rest)), []))
+        rest = sorted(random.sample(rest, len(rest)), key=lambda text: not covered.names_topic(text))
+        piles.append((title, opening + rest, []))
     used = 0
     while any(waiting for _, waiting, _ in piles):
         for _, waiting, drawn in piles:

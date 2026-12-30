@@ -131,6 +131,9 @@ class Covered:
             for _, _, fact, _, given in self._facts
         )
 
+    def names_topic(self, text: str) -> bool:
+        return bool(self._topic) and self._topic <= self._stems(text)
+
     def mentions(self, name: str) -> int:
         """How many of the questions are about this person, place or thing."""
         name_words = self._stems(name) - self._topic
