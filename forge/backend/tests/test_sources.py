@@ -1,6 +1,7 @@
 """Text from Wikipedia for the AI to write from."""
 
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -22,6 +23,10 @@ def wikipedia(monkeypatch):
         params = request.url.params
         if pages.get("status"):
             return httpx.Response(pages["status"])
+        if params.get("prop") == "info|pageprops":
+            found = [{"title": t, "length": 9999} if t in pages else {"title": t, "missing": True}
+                     for t in params["titles"].split("|")]
+            return httpx.Response(200, json={"query": {"pages": found}})
         if "srsearch" in params:
             return httpx.Response(200, json={"query": {"search": [{"title": t} for t in pages]}})
         return httpx.Response(200, json={"query": {"pages": [{"extract": pages[params["titles"]]}]}})
@@ -32,8 +37,12 @@ def wikipedia(monkeypatch):
     return pages, requests
 
 
-def find(topic="Forge", known=()):
-    return asyncio.run(sources.find(topic, bank.Covered(topic, list(known))))
+def find(topic="Forge", known=(), titles=()):
+    return asyncio.run(sources.find(topic, bank.Covered(topic, list(known)), list(titles)))
+
+
+def headings(text):
+    return [line[2:] for line in text.split("\n") if line.startswith("# ")]
 
 
 def test_the_useful_parts_of_a_page_are_kept():
@@ -50,20 +59,42 @@ def test_other_pages_count_only_when_they_are_about_the_same_thing(wikipedia):
     assert all("Forge" in r.headers["user-agent"] for r in requests)
 
 
-def test_related_pages_are_read_once_the_topic_has_questions(wikipedia):
+def test_only_the_topics_own_pages_are_read_and_no_related_ones(wikipedia):
     pages, requests = wikipedia
-    pages.update({"Forge": PAGE, "Anvil": f"The Forge anvil. Forge, Forge. {LONG}", "Bakery": f"Bread. {LONG}"})
-    assert "Anvil" not in find()
-    text = find(known=["What burns? → Coal"])
-    assert "# Anvil" in text and "Bakery" not in text
+    pages.update({"Forge": PAGE, "Anvil": f"The Forge anvil. Forge, Forge. {LONG}"})
+    assert headings(find(known=["What burns? → Coal"])) == ["Forge"]
 
 
-def test_a_topic_with_many_questions_moves_on_to_pages_not_asked_about(wikipedia):
+def test_quizzes_move_through_all_parts_of_the_core_pages(wikipedia):
+    pages, requests = wikipedia
+    core = ["Forge"] + [f"{i}{kind}" for kind in ("Font", "Colour", "Logo", "Poster", "Person", "Tool") for i in range(3)]
+    pages.update({n: f"The {n}. {LONG}" for n in core})
+    first = headings(find(titles=core + ["Made up page"]))
+    assert first[0] == "Forge" and len(first) == sources.PAGES
+    assert not any("srsearch" in r.url.params for r in requests)
+    known = [f"What about {title}, number {i}? → Iron{i}" for title in first for i in range(4)]
+    later = headings(find(known=known, titles=core))
+    assert len(later) == sources.PAGES and not set(later) & set(first)
+    assert len({title[1:] for title in later}) == sources.PAGES
+
+
+def test_the_parts_of_a_page_that_name_the_topic_come_first():
+    page = "\n".join([f"Modernism. {LONG}"] + [f"Paintings {i}. {LONG}" for i in range(60)] + [f"Graphic design. {LONG}"])
+    text = sources.choose([("Modernism", page)], bank.Covered("graphic design", []))
+    assert text.split("\n")[2].startswith("Graphic design.")
+
+
+def test_a_series_about_the_story_is_not_the_story(wikipedia):
     pages, _ = wikipedia
-    pages.update({"Forge": PAGE} | {n: f"The Forge {n}. Forge, Forge. {LONG}" for n in
-                                    ("Hammer", "Anvil", "Bellows", "Tongs", "Apron", "Chimney", "Smith")})
-    text = find(known=[f"What does the hammer hit, number {i}? → Iron{i}" for i in range(sources.USED_UP)])
-    assert "# Forge" not in text and "# Hammer" not in text and text.count("# ") == sources.RELATED_PAGES
+    pages.update({n: f"The {n}. {LONG}" for n in ("Mahabharata", "Mahabharata (TV series)", "Karna")})
+    assert headings(find("Mahabharat", titles=list(pages))) == ["Mahabharata", "Karna"]
+
+
+def test_a_long_page_does_not_fill_the_text():
+    long = "\n".join(f"Paragraph {i}. {LONG}" for i in range(200))
+    text = sources.choose([("Shiva", long), ("Vishnu", long), ("Durga", long)], bank.Covered("Gods", []))
+    counts = [part.count("Paragraph") for part in text.split("# ")[1:]]
+    assert len(counts) == 3 and max(counts) - min(counts) <= 1
 
 
 def test_facts_already_asked_for_are_left_out():
@@ -92,7 +123,7 @@ def test_other_scripts_are_not_looked_up(wikipedia):
 
 
 def test_the_ai_writes_from_the_text(claude, monkeypatch):  # noqa: F811
-    async def find(topic, covered):
+    async def find(topic, covered, titles):
         return f"# {topic}\nIts capital is Zed."
 
     monkeypatch.setattr(ai.sources, "find", find)
@@ -100,3 +131,23 @@ def test_the_ai_writes_from_the_text(claude, monkeypatch):  # noqa: F811
     replies.append([quiz()])
     assert len(write("Zedland")) == 10
     assert "\n\nSOURCE TEXT" in requests[0] and requests[0].endswith("Its capital is Zed.")
+
+
+@pytest.mark.parametrize("reply, stop, pages", [
+    ("Mahabharata\n- Arjuna\nKarna\nKarna\n\nBhishma\nDraupadi\n", "end_turn",
+     ["Mahabharata", "Arjuna", "Karna", "Bhishma", "Draupadi"]),
+    ("I can't help with that.", "end_turn", []),
+    ("A\nB\nC\nD\nE\nF", "refusal", []),
+], ids=["list", "apology", "refusal"])
+def test_the_ai_lists_the_pages_of_a_topic_once(monkeypatch, reply, stop, pages):
+    calls = []
+
+    async def create(**request):
+        calls.append(request)
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=reply)], stop_reason=stop)
+
+    monkeypatch.setattr(ai, "_pages", {})
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    assert asyncio.run(ai.core_pages(client, "Mahabharat")) == pages
+    assert asyncio.run(ai.core_pages(client, "mahabharat ")) == pages
+    assert len(calls) == (1 if pages else 2)
