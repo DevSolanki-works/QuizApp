@@ -18,6 +18,7 @@ from app.routers import duel_queue as duel_queue_router   # Duel Phase 2 (1v1 qu
 from app.routers import push as push_router               # Push notifications
 from app.routers import friends as friends_router
 from app.routers import feedback as feedback_router
+from app.routers import links as links_router
 from app.core.config import settings
 from app.services import ai
 
@@ -77,3 +78,4 @@ app.include_router(auth_router.router, prefix="/auth", tags=["auth"])  # Milesto
 app.include_router(push_router.router, tags=["push"])       # Push notifications
 app.include_router(friends_router.router, prefix="/friends", tags=["friends"])
 app.include_router(feedback_router.router, tags=["feedback"])
+app.include_router(links_router.router, tags=["links"])

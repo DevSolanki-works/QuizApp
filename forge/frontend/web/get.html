@@ -51,6 +51,11 @@
         android.href += '&referrer=' + encodeURIComponent('utm_source=' + from + '&utm_medium=social');
         // Apple's own campaign link; the numbers show in App Store Connect > Analytics > Campaigns.
         ios.href = 'https://apps.apple.com/app/apple-store/id6798197821?pt=129266666&ct=' + from + '&mt=8';
+        // Adds one to this link's total for the day. Sends the link's name and nothing about the visitor;
+        // a beacon still arrives after the page has moved on to the store.
+        try {
+          navigator.sendBeacon('https://forge-backend-878124462453.us-central1.run.app/link-tap?link=' + from);
+        } catch (e) { /* not counted, the store still opens */ }
       }
 
       var isAndroid = /Android/i.test(navigator.userAgent);

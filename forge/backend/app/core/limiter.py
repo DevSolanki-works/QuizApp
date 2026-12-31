@@ -35,6 +35,7 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
     "ws_join":  (240, 60),  # a game is one connection, a dropped one a few more
     "friend_ask": (10, 60),  # 10 friend codes tried per minute, by account
     "feedback": (10, 86400),  # by network, because guests can send it; the app allows one a day
+    "link_tap": (600, 60),  # video links opened, by everyone together
     "online":   (120, 60),  # one app asks 2-4 times a minute; many can share a network
 }
 _PRUNE_ABOVE = 5000  # addresses remembered before the idle ones are forgotten
