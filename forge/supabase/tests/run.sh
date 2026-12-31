@@ -44,5 +44,7 @@ sql -f "$here/../14_question_levels.sql" -f "$here/after_07.sql" -f "$here/after
 echo "ok: question levels"
 sql -f "$here/../15_feedback.sql" -f "$here/after_15.sql"
 echo "ok: feedback"
+sql -f "$here/../16_link_taps.sql" -f "$here/after_16.sql"
+echo "ok: link taps"
 sql -f "$here/names.sql"
 echo "ok: names"

@@ -126,6 +126,15 @@ jobs:
             "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/feedback?select=id&limit=1" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
 
+      # And link totals: run forge/supabase/16_link_taps.sql first.
+      - name: Check that the link totals table exists
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            "https://ffstsbwkianjcjpqvmtv.supabase.co/rest/v1/link_taps?select=day&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+
       # 7. Deploy to Cloud Run
       # Rooms and the duel queue live in this server's memory, so there must be
       # exactly one: with two, friends land on different ones and get "Room not
